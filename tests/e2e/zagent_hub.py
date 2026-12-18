@@ -12,6 +12,8 @@ from fastapi.responses import JSONResponse
 
 from qwenpaw.agents.skill_system.store import read_skill_manifest
 from qwenpaw.agents.skill_system.workspace_service import SkillService
+from qwenpaw.drivers.adapters.mcp_card_builder import build_mcp_driver_card
+from qwenpaw.drivers.storage import card_path, dump_card, load_card
 from qwenpaw.hub.control_app import create_hub_app
 from qwenpaw.hub.model_service.api_models import BudgetBody, ModelBody
 from qwenpaw.hub.models import RuntimeSpec, RuntimeState
@@ -41,30 +43,32 @@ def ready(client):
     raise TimeoutError("runtime startup")
 
 
-def configure_mcp(client, record, enabled):
-    available = {
-        m["key"]: m["enabled"]
-        for m in client.get("mcp").raise_for_status().json()
-    }
-    if enabled and "lab" not in available:
-        client.post(
-            "mcp",
-            json={
-                "client_key": "lab",
-                "client": {
-                    "name": "lab",
-                    "command": sys.executable,
-                    "args": [
-                        str(record.working_dir / "plugin_peer.py"),
-                        "stdio",
-                        "0",
-                        "unused",
-                    ],
-                },
-            },
-        ).raise_for_status()
-    elif available.get("lab", False) != enabled:
-        client.patch("mcp/toggle/lab").raise_for_status()
+def configure_mcp(workspace, enabled):
+    """Update the native driver card while stopped, preserving secret refs."""
+    path = card_path(workspace / "drivers", "lab", "mcp")
+    if path.exists():
+        card = load_card(path)
+        if card.enabled == enabled:
+            return
+        card.enabled = enabled
+    elif enabled:
+        card = build_mcp_driver_card(
+            "lab",
+            dict(
+                name="lab",
+                command=sys.executable,
+                args=[
+                    str(workspace.parents[1] / "plugin_peer.py"),
+                    "stdio",
+                    "0",
+                    "unused",
+                ],
+            ),
+            "",
+        )
+    else:
+        return
+    dump_card(card, path)
 
 
 def await_peer(fetch):
@@ -138,16 +142,18 @@ def create_lab(root, transport):
         models = {
             row["name"]: row for row in catalog.rows("hub_managed_models")
         }
-        pro = models["Pro"].copy()
-        users = set(pro["user_ids"])
-        if template["pro"] or extra:
-            users.add(uid)
-        else:
-            users.discard(uid)
-        if users != set(pro["user_ids"]):
-            pro["user_ids"] = sorted(users)
-            model_id = pro.pop("id")
-            catalog.save_model(ModelBody(**pro), model_id)
+        pro = models["Pro"]
+        granted = template["pro"] or bool(extra)
+        if (uid in pro["user_ids"]) != granted:
+            update = pro.copy()
+            users = set(update["user_ids"])
+            if granted:
+                users.add(uid)
+            else:
+                users.remove(uid)
+            update["user_ids"] = sorted(users)
+            model_id = update.pop("id")
+            catalog.save_model(ModelBody(**update), model_id)
         state.model_budgets.set_limit(
             uid,
             BudgetBody(token_limit=template["limit"]),
@@ -198,9 +204,9 @@ def create_lab(root, transport):
         if running:
             with runtime_client(record, vault) as client:
                 ready(client)
-                configure_mcp(client, record, enabled)
             service.stop(record.runtime_id)
         workspace = record.working_dir / "workspaces/default"
+        configure_mcp(workspace, enabled)
         path = workspace / "agent.json"
         config = json.loads(path.read_text())
         config.update(language=template["language"], active_model=slot)
@@ -264,6 +270,19 @@ def create_lab(root, transport):
     def admin(request):
         if not identity(request).is_admin:
             raise HTTPException(403)
+
+    @app.post("/api/p0/me/credential")
+    def matches(body: dict, request: Request):
+        user = identity(request)
+        (record,) = service.list(user.user_id)
+        return (
+            vault.get(
+                tenant_id=record.tenant_id,
+                scope="tenant",
+                name=body["name"],
+            )
+            == body["value"]
+        )
 
     @app.put("/api/p0/templates/{name}")
     def save(name: str, body: dict, request: Request):

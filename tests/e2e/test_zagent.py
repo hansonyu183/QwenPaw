@@ -33,6 +33,16 @@ class Member:
         r.raise_for_status()
         return r.json() if r.content else None
 
+    def save(self, name, template):
+        return self.call("p0/templates/" + name, template, "PUT")
+
+    def bind(self, member, name):
+        return self.call(
+            "p0/members/" + member.uid,
+            {"template": name},
+            "PUT",
+        )
+
     def runtime(self):
         (record,) = self.call("hub/runtimes")["items"]
         assert record["owner_user_id"] == self.uid
@@ -139,7 +149,7 @@ def upstream(request, calls) -> httpx.Response:
     )
 
 
-def data(user):
+def personal_data(user):
     return (
         [
             user.call(f"workspace/files/{file}.md")["content"]
@@ -153,11 +163,11 @@ def tools(call):
     return {t["function"]["name"] for t in call["tools"]}
 
 
-def skill(call):
+def has_docx_skill(call):
     return "docx" in str(call["messages"])
 
 
-def peer(b, calls):
+def verify_mcp_credential(b, calls):
     observed = b.chat(calls, "Pro", "CALL_PEER")
     assert len(observed) == 2
     (result,) = [
@@ -178,22 +188,28 @@ def check_controls(a, b, calls):
     b.call("skills/docx/disable", {}, denied=True)
     b.call("tools/get_current_time/toggle", {}, "PATCH", denied=True)
     time.sleep(1)
-    disabled = a.chat(calls, "Flash")[0]
-    assert not skill(disabled)
+    rejected = a.chat(calls, "Flash", "CALL_PEER")
+    disabled = rejected[0]
+    assert len(rejected) == 2
+    (denied_result,) = [
+        m["content"] for m in rejected[1]["messages"] if m["role"] == "tool"
+    ]
+    assert "ToolNotFoundError" in denied_result
+    assert not has_docx_skill(disabled)
     assert not {"get_current_time", "lab__process_info"} & tools(disabled)
     a.call("skills/docx/enable", {})
     a.call("tools/get_current_time/toggle", {}, "PATCH")
     b.call("mcp/toggle/lab", {}, "PATCH")
     time.sleep(1)
     enabled = a.chat(calls, "Flash")[0]
-    assert skill(enabled) and "get_current_time" in tools(enabled)
+    assert has_docx_skill(enabled) and "get_current_time" in tools(enabled)
     assert "lab__process_info" not in tools(b.chat(calls, "Pro")[0])
     b.call("mcp/lab", {"env": {"MCP_CONTROLLED_ENV": "present"}}, "PUT")
     b.call("mcp/toggle/lab", {}, "PATCH")
     zagent_hub.await_peer(
         lambda: b.client.get("/api/mcp/tools/lab", headers=b.headers),
     )
-    peer(b, calls)
+    verify_mcp_credential(b, calls)
 
     print("P0-04")
 
@@ -230,9 +246,9 @@ def check_controls(a, b, calls):
     assert snapshot() == previous
 
 
-def check_retry(a, b, admin, calls, bind, save, finance, monkeypatch):
+def check_retry(a, b, admin, calls, finance, monkeypatch):
     print("P0-08")
-    assert bind(a, "finance") == "verified"
+    assert admin.bind(a, "finance") == "verified"
     assert "lab__process_info" in tools(a.chat(calls, "Pro")[0])
     finance.update(prompt="Finance-revoked", mcp=False)
     original = zagent_hub.runtime_client
@@ -244,7 +260,7 @@ def check_retry(a, b, admin, calls, bind, save, finance, monkeypatch):
 
     with monkeypatch.context() as patch:
         patch.setattr(zagent_hub, "runtime_client", disconnected)
-        results = save("finance", finance)
+        results = admin.save("finance", finance)
     print("sync", results[a.uid], results[b.uid])
     assert results[b.uid] == "verified" and "ConnectError" in results[a.uid]
     status = "p0/members/" + a.uid
@@ -333,24 +349,14 @@ def test_managed_personal_agents(tmp_path, monkeypatch):
             mcp=True,
         )
 
-        def save(name, template):
-            return admin.call("p0/templates/" + name, template, "PUT")
-
-        def bind(member, name):
-            return admin.call(
-                "p0/members/" + member.uid,
-                {"template": name},
-                "PUT",
-            )
-
         print("P0-01")
-        save("office", office)
-        save("finance", finance)
+        admin.save("office", office)
+        admin.save("finance", finance)
         for user, name, template in [
             (a, "office", office),
             (b, "finance", finance),
         ]:
-            assert bind(user, name) == "verified"
+            assert admin.bind(user, name) == "verified"
             record = user.runtime()
             admin.call("hub/runtimes/" + record["runtime_id"] + "/start", {})
             assert record["security_level"].startswith("isolated-local")
@@ -372,6 +378,7 @@ def test_managed_personal_agents(tmp_path, monkeypatch):
             for key in ("runtime_id", "working_dir", "pid", "secret_dir")
         )
         print("P0-02")
+        credentials = {}
         for user in (a, b):
             for file in ("notes", "PROFILE", "MEMORY"):
                 user.call(
@@ -379,11 +386,11 @@ def test_managed_personal_agents(tmp_path, monkeypatch):
                     {"content": file + user.uid},
                     "PUT",
                 )
-            user.call(
-                "hub/credentials",
-                dict(name="KEY_" + user.uid.upper(), value=uuid4().hex),
-                "PUT",
+            credentials[user] = dict(
+                name="KEY_" + user.uid.upper(),
+                value=uuid4().hex,
             )
+            user.call("hub/credentials", credentials[user], "PUT")
         chats = {}
         for user, name, template in [
             (a, "Flash", office),
@@ -391,7 +398,7 @@ def test_managed_personal_agents(tmp_path, monkeypatch):
         ]:
             first = user.chat(calls, name)[0]
             assert template["prompt"] in str(first["messages"])
-            assert skill(first)
+            assert has_docx_skill(first)
             assert ("get_current_time" in tools(first)) == template["tool"]
             assert ("lab__process_info" in tools(first)) == template["mcp"]
             chats[user] = user.call("chats")[0]["id"]
@@ -416,7 +423,7 @@ def test_managed_personal_agents(tmp_path, monkeypatch):
         )
         before = a.usage()
         office.update(limit=1200000)
-        assert save("office", office) == {a.uid: "verified"}
+        assert admin.save("office", office) == {a.uid: "verified"}
         after = a.usage()
         assert (
             after["actual"] == before["actual"]
@@ -429,7 +436,7 @@ def test_managed_personal_agents(tmp_path, monkeypatch):
         def update_office(**changes):
             old = a.runtime()["pid"]
             office.update(changes)
-            assert save("office", office) == {a.uid: "verified"}
+            assert admin.save("office", office) == {a.uid: "verified"}
             assert old != a.runtime()["pid"]
             assert (
                 a.call("workspace/files/SOUL.md")["content"]
@@ -439,25 +446,29 @@ def test_managed_personal_agents(tmp_path, monkeypatch):
         b_pid = b.runtime()["pid"]
         b_config = b.call("agents/default")
         update_office(prompt="Office-revised")
-        assert not skill(a.chat(calls, "Flash")[0])
+        assert not has_docx_skill(a.chat(calls, "Flash")[0])
         update_office(mandatory=True)
-        assert skill(a.chat(calls, "Flash")[0])
+        assert has_docx_skill(a.chat(calls, "Flash")[0])
         assert (
             b.runtime()["pid"] == b_pid
             and b.call("agents/default") == b_config
         )
 
         print("P0-06")
-        saved = {user: data(user) for user in (a, b)}
+        saved = {user: personal_data(user) for user in (a, b)}
         usage = b.usage()
         route = "hub/runtimes/" + b.runtime()["runtime_id"]
         admin.call(route + "/stop", {})
-        finance.update(prompt="Finance-revised")
-        assert save("finance", finance) == {b.uid: "pending"}
+        finance.update(prompt="Finance-revised", mcp=False)
+        assert admin.save("finance", finance) == {b.uid: "pending"}
         assert b.runtime()["state"] == "stopped"
         admin.call(route + "/start", {})
-        assert data(b) == saved[b] and b.usage() == usage
-        assert finance["prompt"] in str(b.chat(calls, "Pro")[0]["messages"])
+        assert personal_data(b) == saved[b] and b.usage() == usage
+        resumed = b.chat(calls, "Pro")[0]
+        assert finance["prompt"] in str(resumed["messages"])
+        assert "lab__process_info" not in tools(resumed)
+        finance.update(mcp=True)
+        assert admin.save("finance", finance) == {b.uid: "verified"}
 
         print("P0-07")
         assert (
@@ -470,9 +481,9 @@ def test_managed_personal_agents(tmp_path, monkeypatch):
         a.call("models/active", pro, "PUT")
         a.chat(calls, "Pro")
         usage = a.usage()
-        assert bind(a, "finance") == "verified"
+        assert admin.bind(a, "finance") == "verified"
         assert a.call("models/active")["active_llm"]["model"] == models["Pro"]
-        assert bind(a, "office") == "verified"
+        assert admin.bind(a, "office") == "verified"
         assert a.usage() == usage
         assert {m["id"] for m in a.call("hub/me/models")["models"]} == {
             models["Flash"],
@@ -480,7 +491,7 @@ def test_managed_personal_agents(tmp_path, monkeypatch):
         a.call("models/active", pro, "PUT", denied=True)
         assert "lab__process_info" not in tools(a.chat(calls, "Flash")[0])
         for user, other in ((a, b), (b, a)):
-            assert data(user) == saved[user]
+            assert personal_data(user) == saved[user]
             assert saved[user][0] == [
                 file + user.uid for file in ("notes", "PROFILE", "MEMORY")
             ]
@@ -488,6 +499,8 @@ def test_managed_personal_agents(tmp_path, monkeypatch):
                 "KEY_" + user.uid.upper() in saved[user][1]
                 and "KEY_" + other.uid.upper() not in saved[user][1]
             )
+            assert user.call("p0/me/credential", credentials[user])
+            assert not user.call("p0/me/credential", credentials[other])
             assert user.call("chats/" + chats[user])["messages"]
             r = client.get("/api/chats/" + chats[other], headers=user.headers)
             assert r.status_code == 404
@@ -496,6 +509,6 @@ def test_managed_personal_agents(tmp_path, monkeypatch):
                 headers=user.headers,
             )
             assert r.status_code in (403, 404)
-        peer(b, calls)
+        verify_mcp_credential(b, calls)
 
-        check_retry(a, b, admin, calls, bind, save, finance, monkeypatch)
+        check_retry(a, b, admin, calls, finance, monkeypatch)

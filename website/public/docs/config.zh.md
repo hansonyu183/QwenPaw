@@ -161,6 +161,8 @@ QwenPaw 会在单个服务进程内串行写入智能体配置，并拒绝基于
 | `show_tool_details`   | bool           | `true`         | 是否在频道消息中显示工具调用/返回详情 |
 | `user_timezone`       | string         | _（系统时区）_ | IANA 时区名称（如 `"Asia/Shanghai"`） |
 
+默认情况下，启动时会自动创建缺失的内置 QA 智能体。如需跳过创建，在全局 `config.json` 中将 `agents.create_qa_agent` 设为 `false`。已有智能体和工作区会保留。
+
 **`agents.profiles[agent_id]`** 引用字段：
 
 | 字段            | 类型   | 必填 | 说明                                                              |

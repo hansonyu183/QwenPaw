@@ -217,6 +217,8 @@ Stores globally shared configuration:
 | `show_tool_details`   | bool           | `true`              | Whether to show tool call/return details in channel messages |
 | `user_timezone`       | string         | _(system timezone)_ | IANA timezone name (e.g., `"Asia/Shanghai"`)                 |
 
+By default, startup creates the built-in QA agent if it is missing. Set `agents.create_qa_agent` to `false` in the global `config.json` to skip automatic creation. Existing agents and workspaces are preserved.
+
 **`agents.profiles[agent_id]` reference fields:**
 
 | Field           | Type   | Required | Description                                                                   |

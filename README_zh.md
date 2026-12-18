@@ -327,6 +327,8 @@ docker run -p 127.0.0.1:8088:8088 \
 - [配置 Cron](https://qwenpaw.agentscope.io/docs/cron) 实现定时任务与自动化
 - 查看完整 [快速开始指南](https://qwenpaw.agentscope.io/docs/quickstart) 了解所有选项与验证步骤
 
+默认情况下，启动时会自动创建缺失的内置 QA 智能体。如需跳过创建，在全局 `config.json` 中将 `agents.create_qa_agent` 设为 `false`。已有智能体和工作区会保留。
+
 ---
 
 ## 终端界面（TUI）
