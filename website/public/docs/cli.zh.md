@@ -3,7 +3,7 @@
 `qwenpaw` 是 QwenPaw 的命令行工具。本页按「上手 → 配置 → 日常管理」的顺序组织——
 新用户从头读，老用户直接跳到需要的章节。
 
-> 还不清楚「频道」「心跳」「定时任务」是什么？先看 [项目介绍](./intro)。
+> 还不清楚「频道」「心跳」「定时任务」是什么？先看 [项目介绍](/docs/intro)。
 
 ---
 
@@ -66,7 +66,7 @@ qwenpaw tui /path/to/repo       # 将其他目录绑定为本次 TUI 会话的�
 ### 控制台
 
 `qwenpaw app` 启动后，在浏览器打开 `http://127.0.0.1:8088/` 即可进入 **控制台** ——
-一个用于对话、频道、定时任务、技能、模型等的 Web 管理界面。详见 [控制台](./console)。
+一个用于对话、频道、定时任务、技能、模型等的 Web 管理界面。详见 [控制台](/docs/console)。
 
 若未构建前端，根路径会返回类似 `{"message": "QwenPaw Web Console is not available."}` 的提示信息（实际文案可能调整），API 仍可正常使用。
 
@@ -106,7 +106,7 @@ qwenpaw daemon logs -n 50
 ```bash
 qwenpaw doctor                      # 默认检查
 qwenpaw doctor --deep               # 额外：已启用频道出站探测 + 本地 llama 提示
-qwenpaw doctor --port 8088          # 强制指定 API 端口（见下文说明）
+qwenpaw --port 8088 doctor          # 强制指定 API 端口（见下文说明）
 qwenpaw doctor fix --dry-run        # 仅打印计划，不写盘
 qwenpaw doctor fix -y --only …      # 应用白名单内的修复项（详见 --help）
 ```
@@ -117,11 +117,7 @@ qwenpaw doctor fix -y --only …      # 应用白名单内的修复项（详见 
 | `--llm-timeout` | `doctor` | 模型连通性检测超时（默认 15 秒）                   |
 | `--deep`        | `doctor` | 对已启用频道做出站探测；`qwenpaw-local` 时附加说明 |
 
-**`doctor` 连的是哪个 host/port？** 根命令上的 `qwenpaw --host` /
-`--port` 对所有子命令生效（含 `doctor`）。若未指定，CLI 会用
-**`config.json` 里持久化的 `last_api`**（一般在 `qwenpaw app` 启动时写入）
-补全缺省项；**仅当没有 `last_api` 时**才回落到 `127.0.0.1:8088`。若发现
-检查打到了错误端口，可显式加 `--port`，或改配置里的 `last_api`。
+API 探测使用[全局选项](#全局选项)。请将 `--host` 和 `--port` 放在 `doctor` 前面。
 
 **`doctor fix`** 只会在工作目录范围内做保守修复。
 
@@ -202,7 +198,7 @@ qwenpaw models set-llm                 # 只切换模型
 
 #### 本地模型
 
-启用 QwenPaw Local 插件后，可以在控制台管理 GGUF 模型，也可以用 `qwenpaw models download <仓库名>` 下载、`qwenpaw models local` 列出、`qwenpaw models remove-local <模型 ID>` 删除。插件安装、权重导入及启动见[QwenPaw Local 配置](./models#QwenPaw-Local-llamacpp-配置)。Ollama 和 LM Studio 的权重由各自的服务管理。
+启用 QwenPaw Local 插件后，可以在控制台管理 GGUF 模型，也可以用 `qwenpaw models download <仓库名>` 下载、`qwenpaw models local` 列出、`qwenpaw models remove-local <模型 ID>` 删除。插件安装、权重导入及启动见[QwenPaw Local 配置](/docs/models#QwenPaw-Local-llamacpp-配置)。Ollama 和 LM Studio 的权重由各自的服务管理。
 
 #### Ollama 模型
 
@@ -231,7 +227,7 @@ qwenpaw models set-llm          # 切换到其他 Ollama 模型
 - 在 Ollama 中添加或删除权重后，在控制台点击 **更新模型列表** 同步候选模型
 
 > **注意：** API Key 的有效性需要用户自行保证，QwenPaw 不会验证。
-> 详见 [配置 — 模型提供商](./config#模型提供商)。
+> 详见 [配置 — 模型提供商](/docs/config#模型提供商)。
 
 ### qwenpaw env
 
@@ -251,7 +247,7 @@ qwenpaw env delete TAVILY_API_KEY
 ```
 
 > **注意：** QwenPaw 只负责存储和加载，值的有效性需要用户自行保证。
-> 详见 [配置 — 环境变量](./config#环境变量)。
+> 详见 [配置 — 环境变量](/docs/config#环境变量)。
 
 ---
 
@@ -262,17 +258,19 @@ qwenpaw env delete TAVILY_API_KEY
 ### qwenpaw channels
 
 管理频道配置（iMessage / Discord / DingTalk / Feishu / QQ / Console 等）并向频道发送消息。
-**说明**：交互式配置用 `config`（无 `configure` 子命令）；卸载自定义频道用 `remove`（无 `uninstall`）。
+使用 `qwenpaw plugin install <path>` 安装频道插件，使用 `qwenpaw plugin uninstall <plugin_id>` 卸载。
 
 **别名：** 可以用 `qwenpaw channel`（单数）作为 `qwenpaw channels` 的简写。
 
-| 命令                      | 说明                                         |
-| ------------------------- | -------------------------------------------- |
-| `qwenpaw channels list`   | 查看所有频道的状态（密钥脱敏）               |
-| `qwenpaw channels send`   | 向用户/会话单向发送消息（需要全部 5 个参数） |
-| `qwenpaw channels config` | 交互式启用/禁用频道并填写凭据                |
+| 命令                                                                       | 说明                                         |
+| -------------------------------------------------------------------------- | -------------------------------------------- |
+| `qwenpaw channels list`                                                    | 查看所有频道的状态（密钥脱敏）               |
+| `qwenpaw channels send`                                                    | 向用户/会话单向发送消息（需要全部 5 个参数） |
+| `qwenpaw channels config`                                                  | 交互式启用/禁用频道并填写凭据                |
+| `qwenpaw channels receipts --channel <key> list`                           | 列出投递结果未知的归档回执                   |
+| `qwenpaw channels receipts --channel <key> resolve <handle> --note <text>` | 记录人工核对备注，保留未知状态，不重发消息   |
 
-**多智能体支持：** 所有命令都支持 `--agent-id` 参数（默认为 `default`）。
+`send` 需要显式指定 `--agent-id` 并连接运行中的服务。其他频道命令在本地执行，智能体默认为 `default`。
 
 ```bash
 qwenpaw channels list                    # 看默认智能体的频道状态
@@ -292,7 +290,7 @@ qwenpaw channels config --agent-id abc123 # 交互式配置特定智能体
 | **QQ**       | Bot 前缀、App ID、Client Secret                                            |
 | **Console**  | Bot 前缀                                                                   |
 
-> 各平台凭据的获取步骤，请看 [频道配置](./channels)。
+> 各平台凭据的获取步骤，请看 [频道配置](/docs/channels)。
 
 #### 向频道发送消息（主动通知）
 
@@ -466,16 +464,17 @@ qwenpaw agents chat \
 
 ### qwenpaw cron
 
-| 命令                           | 说明                           |
-| ------------------------------ | ------------------------------ |
-| `qwenpaw cron list`            | 列出所有任务                   |
-| `qwenpaw cron get <job_id>`    | 查看任务配置                   |
-| `qwenpaw cron state <job_id>`  | 查看运行状态（下次运行时间等） |
-| `qwenpaw cron create ...`      | 创建任务                       |
-| `qwenpaw cron delete <job_id>` | 删除任务                       |
-| `qwenpaw cron pause <job_id>`  | 暂停任务                       |
-| `qwenpaw cron resume <job_id>` | 恢复暂停的任务                 |
-| `qwenpaw cron run <job_id>`    | 立刻执行一次                   |
+| 命令                           | 说明                                                |
+| ------------------------------ | --------------------------------------------------- |
+| `qwenpaw cron list`            | 列出所有任务                                        |
+| `qwenpaw cron get <job_id>`    | 查看任务配置                                        |
+| `qwenpaw cron state <job_id>`  | 查看运行状态（下次运行时间等）                      |
+| `qwenpaw cron create ...`      | 创建任务                                            |
+| `qwenpaw cron update <job_id>` | 按选项更新指定字段，或用 `-f FILE` 替换完整任务配置 |
+| `qwenpaw cron delete <job_id>` | 删除任务                                            |
+| `qwenpaw cron pause <job_id>`  | 暂停任务                                            |
+| `qwenpaw cron resume <job_id>` | 恢复暂停的任务                                      |
+| `qwenpaw cron run <job_id>`    | 立刻执行一次                                        |
 
 **多智能体支持：** 所有命令都支持 `--agent-id` 参数（默认为 `default`）。
 
@@ -694,15 +693,19 @@ qwenpaw skills test ./my_skill --workspace /path/to/workspace --json
 `config`、`enable`、`disable` 只适用于 workspace，因为共享 Pool 没有启用/禁用状态。
 支持 `--pool` 的命令中，`--pool` 与 `--agent-id` 不能同时使用。
 
-> 内置技能说明和自定义技能编写方法，请看 [技能](./skills)。
+> 内置技能说明和自定义技能编写方法，请看 [技能](/docs/skills)。
 
 ---
 
 ## 维护
 
+### qwenpaw history check
+
+用 `qwenpaw history check <database>` 检查已有的 Scroll 历史数据库。如需重建损坏的全文索引，先停止所属智能体，再加 `--repair-fts` 重新检查。
+
 ### qwenpaw clean
 
-清空工作目录（默认 `~/.qwenpaw`）下的所有内容。
+先用 `--dry-run` 查看删除范围。清理会删除工作目录（默认 `~/.qwenpaw`）中除 `.telemetry_collected` 外的内容。默认的密钥目录和备份目录位于工作目录之外。
 
 ```bash
 qwenpaw clean             # 交互确认
@@ -714,23 +717,24 @@ qwenpaw clean --dry-run   # 只列出会被删的内容，不删
 
 ## 全局选项
 
-所有子命令都继承以下选项：
+全局选项放在子命令前。API 客户端从受管运行时地址补全未指定的主机和端口，独立运行时使用上次记录的 API 地址（`last_api`）。两者都没有时使用下表默认值。
 
-| 选项            | 默认值      | 说明                                        |
-| --------------- | ----------- | ------------------------------------------- |
-| `--host`        | `127.0.0.1` | API 地址（自动检测上次 `qwenpaw app` 的值） |
-| `--port`        | `8088`      | API 端口（自动检测上次 `qwenpaw app` 的值） |
-| `-h` / `--help` |             | 显示帮助                                    |
+| 选项            | 默认值      | 说明         |
+| --------------- | ----------- | ------------ |
+| `--host`        | `127.0.0.1` | API 地址     |
+| `--port`        | `8088`      | API 端口     |
+| `--version`     |             | 显示安装版本 |
+| `-h` / `--help` |             | 显示帮助     |
 
 如果服务运行在非默认地址，全局传入即可：
 
 ```bash
-qwenpaw --host 0.0.0.0 --port 9090 cron list
+qwenpaw --host 127.0.0.1 --port 9090 cron list
 ```
 
 ## 工作目录
 
-配置和数据都在 `~/.qwenpaw`（默认）：
+工作目录默认为 `~/.qwenpaw`：
 
 - **全局配置**: `config.json`（提供商、环境变量、智能体列表）
 - **智能体工作区**: `workspaces/{agent_id}/`（每个智能体独立的配置和数据）
@@ -754,34 +758,38 @@ qwenpaw --host 0.0.0.0 --port 9090 cron list
 | `QWENPAW_WORKING_DIR` | 覆盖工作目录路径 |
 | `QWENPAW_CONFIG_FILE` | 覆盖配置文件路径 |
 
-详见 [配置与工作目录](./config) 和 [多智能体](./multi-agent)。
+详见 [配置与工作目录](/docs/config) 和 [多智能体](/docs/multi-agent)。
 
 ---
 
 ## 命令总览
 
-| 命令                | 子命令                                                                               |  需要服务运行？   |
-| ------------------- | ------------------------------------------------------------------------------------ | :---------------: |
-| `qwenpaw init`      | —                                                                                    |        否         |
-| `qwenpaw app`       | —                                                                                    | —（启动服务本身） |
-| `qwenpaw desktop`   | —                                                                                    | —（启动服务本身） |
-| `qwenpaw doctor`    | `fix`                                                                                |        否         |
-| `qwenpaw daemon`    | `status` · `restart` · `reload-config` · `version` · `logs`                          |        否         |
-| `qwenpaw models`    | `list` · `config` · `config-key` · `set-llm` · `download` · `local` · `remove-local` |        否         |
-| `qwenpaw env`       | `list` · `set` · `delete`                                                            |        否         |
-| `qwenpaw channels`  | `list` · `send` · `install` · `add` · `remove` · `config`                            |      **是**       |
-| `qwenpaw agents`    | `list` · `create` · `delete` · `chat`                                                |    部分需要 ¹     |
-| `qwenpaw cron`      | `list` · `get` · `state` · `create` · `delete` · `pause` · `resume` · `run`          |      **是**       |
-| `qwenpaw chats`     | `list` · `get` · `create` · `update` · `delete`                                      |      **是**       |
-| `qwenpaw skills`    | `install` · `uninstall` · `list` · `config` · `enable` · `disable` · `info` · `test` |        否         |
-| `qwenpaw task`      | —                                                                                    |        否         |
-| `qwenpaw auth`      | `reset-password`                                                                     |        否         |
-| `qwenpaw plugin`    | `install` · `list` · `info` · `uninstall` · `validate` · `dependency-upgrade`        |        否         |
-| `qwenpaw acp`       | —                                                                                    |        否         |
-| `qwenpaw clean`     | —                                                                                    |        否         |
-| `qwenpaw shutdown`  | —                                                                                    |        否         |
-| `qwenpaw update`    | —                                                                                    |        否         |
-| `qwenpaw uninstall` | —                                                                                    |        否         |
+| 命令                       | 子命令                                                                                                                                    |  需要服务运行？   |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | :---------------: |
+| `qwenpaw init`             | —                                                                                                                                         |        否         |
+| `qwenpaw app`              | —                                                                                                                                         | —（启动服务本身） |
+| [`qwenpaw hub`](/docs/hub) | —                                                                                                                                         |        否         |
+| `qwenpaw tui`              | —                                                                                                                                         |        否         |
+| `qwenpaw history`          | `check`                                                                                                                                   |        否         |
+| `qwenpaw auto`             | 用 `qwenpaw auto --help` 查看自动生成的 API 操作                                                                                          |        是         |
+| `qwenpaw desktop`          | —                                                                                                                                         | —（启动服务本身） |
+| `qwenpaw doctor`           | `fix`                                                                                                                                     |        否         |
+| `qwenpaw daemon`           | `status` · `restart` · `reload-config` · `version` · `logs`                                                                               |        否         |
+| `qwenpaw models`           | `list` · `config` · `config-key` · `set-llm` · `add-provider` · `remove-provider` · `add-model` · `remove-model`                          |        否         |
+| `qwenpaw env`              | `list` · `set` · `delete`                                                                                                                 |        否         |
+| `qwenpaw channels`         | `list` · `config` · `receipts` · `send`                                                                                                   |     仅 `send`     |
+| `qwenpaw agents`           | `list` · `create` · `delete` · `chat`                                                                                                     |    部分需要 ¹     |
+| `qwenpaw cron`             | `list` · `get` · `state` · `create` · `update` · `delete` · `pause` · `resume` · `run`                                                    |      **是**       |
+| `qwenpaw chats`            | `list` · `get` · `create` · `update` · `delete`                                                                                           |      **是**       |
+| `qwenpaw skills`           | `install` · `uninstall` · `list` · `config` · `enable` · `disable` · `info` · `test`                                                      |        否         |
+| `qwenpaw task`             | —                                                                                                                                         |        否         |
+| `qwenpaw auth`             | `reset-password`                                                                                                                          |        否         |
+| `qwenpaw plugin`           | `install` · `list` · `info` · `uninstall` · `validate` · `dependency-upgrade` · `preset` · `prepare-upgrade` · `migrate-legacy-harnesses` |        否         |
+| `qwenpaw acp`              | —                                                                                                                                         |        否         |
+| `qwenpaw clean`            | —                                                                                                                                         |        否         |
+| `qwenpaw shutdown`         | —                                                                                                                                         |        否         |
+| `qwenpaw update`           | —                                                                                                                                         |        否         |
+| `qwenpaw uninstall`        | —                                                                                                                                         |        否         |
 
 ¹ `create` 不需要服务运行；`list`、`delete`、`chat` 需要服务运行。
 
@@ -789,11 +797,11 @@ qwenpaw --host 0.0.0.0 --port 9090 cron list
 
 ## 相关页面
 
-- [项目介绍](./intro) —— QwenPaw 可以做什么
-- [控制台](./console) —— Web 管理界面
-- [频道配置](./channels) —— 钉钉、飞书、iMessage、Discord、QQ 详细步骤
-- [心跳](./heartbeat) —— 定时自检/摘要
-- [插件管理](./plugins#插件管理) —— 安装插件和确认共享包升级
-- [技能](./skills) —— 内置技能与自定义技能
-- [配置与工作目录](./config) —— 工作目录与 config.json
-- [多智能体](./multi-agent) —— 多智能体配置、管理与协作
+- [项目介绍](/docs/intro) —— QwenPaw 可以做什么
+- [控制台](/docs/console) —— Web 管理界面
+- [频道配置](/docs/channels) —— 钉钉、飞书、iMessage、Discord、QQ 详细步骤
+- [心跳](/docs/heartbeat) —— 定时自检/摘要
+- [插件管理](/docs/plugins#插件管理) —— 安装插件和确认共享包升级
+- [技能](/docs/skills) —— 内置技能与自定义技能
+- [配置与工作目录](/docs/config) —— 工作目录与 config.json
+- [多智能体](/docs/multi-agent) —— 多智能体配置、管理与协作
