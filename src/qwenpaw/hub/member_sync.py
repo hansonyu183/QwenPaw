@@ -47,7 +47,13 @@ class MemberSync:
         )
         deadline = time.monotonic() + 60
         with httpx.Client(
-            base_url=self.runtime_url(record, scheme="http", path="/api/"),
+            # The proxy URL may include an empty query. HTTPX joins a
+            # relative path after the question mark unless it is removed.
+            base_url=self.runtime_url(
+                record,
+                scheme="http",
+                path="/api/",
+            ).copy_with(query=None),
             headers={"X-QwenPaw-Runtime-Token": token},
             trust_env=False,
         ) as client:
