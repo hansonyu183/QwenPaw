@@ -194,6 +194,7 @@ def _do_migrate_legacy_workspace() -> bool:
     # CRITICAL: Preserve legacy agent fields in root config for downgrade
     # compatibility. Old versions expect these fields to have valid values.
     config.agents = AgentsConfig(
+        create_qa_agent=legacy_agents.create_qa_agent,
         active_agent="default",
         profiles={
             "default": AgentProfileRef(
@@ -825,6 +826,8 @@ def _do_ensure_qa_agent() -> None:
     from ..services.agent_setup import initialize_agent_workspace
 
     config = load_config()
+    if not config.agents.create_qa_agent:
+        return
     qa_id = BUILTIN_QA_AGENT_ID
 
     if qa_id in config.agents.profiles:

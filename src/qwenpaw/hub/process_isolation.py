@@ -295,6 +295,7 @@ class MacOSSeatbeltIsolator(ProcessIsolator):
             prepare_reader_scope,
             state_root,
         )
+        from ..plugins.execution.dependencies import dependency_sites
         from ..plugins.execution.environment import shared_dependency_paths
 
         runtime_root = canonical(_runtime_root(record))
@@ -317,7 +318,11 @@ class MacOSSeatbeltIsolator(ProcessIsolator):
             raise ProcessIsolationError("Invalid runtime dependency target.")
         target = canonical(target)
         scope = hashlib.sha256(os.fsencode(runtime_root)).hexdigest()
-        sites = tuple(dict.fromkeys((*shared, *host_sites(), target)))
+        # Editable installs add source trees to the plugin observer's roots.
+        sources = dependency_sites(
+            environment.get("PYTHONPATH", "").split(os.pathsep),
+        )
+        sites = tuple(dict.fromkeys((*shared, *host_sites(), *sources, target)))
         reader_directories = prepare_reader_scope(sites, scope)
         sandbox_environment = dict(environment)
         sandbox_environment.update(
