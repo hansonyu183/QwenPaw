@@ -729,11 +729,9 @@ class TestSessionBatchDelete:
         log_test_step("7. Confirm deletion (if a confirm dialog appears)")
         # Source: Modal.confirm, okType="danger"
         # Explicitly wait for the dialog to appear
-        modal_visible = False
         try:
             modal = sessions_page.page.locator('.qwenpaw-modal, .ant-modal').first
             modal.wait_for(state="visible", timeout=5000)
-            modal_visible = True
             logger.info("Confirm dialog appeared")
         except Exception:
             logger.warning("No dialog detected, trying to match the confirm button directly")

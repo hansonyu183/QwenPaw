@@ -118,3 +118,45 @@ async def test_market_search_multiple_providers_aggregates(
         "clawhub.ai",
         "www.modelscope.cn",
     }
+
+
+@pytest.mark.integration
+@pytest.mark.p1
+@pytest.mark.parametrize(
+    "provider,category_param,host,author",
+    [
+        (QwenPawProvider(), "category", "platform.agentscope.io", "owner"),
+        (ModelScopeProvider(), "filter.category", "modelscope.cn", "tester"),
+    ],
+)
+async def test_skill_api_provider_fields(
+    monkeypatch,
+    provider,
+    category_param,
+    host,
+    author,
+):
+    def upstream(request):
+        assert request.url.params[category_param] == "office"
+        item = {
+            "id": "@tester/my skill",
+            "owner": "owner",
+            "locales": {
+                "zh": {"description": "中文"},
+                "en": {"category": "Office"},
+            },
+            "downloads": " 0 ",
+            "view_count": False,
+        }
+        return httpx.Response(200, json={"data": {"skills": [item]}})
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(upstream),
+    ) as client:
+        monkeypatch.setattr(hub, "_async_client", client)
+        results, _, _ = await provider.search("", 5, 1, "zh", "office")
+    (result,) = results
+    assert result.author == author
+    assert result.source_url == f"https://{host}/skills/@tester/my%20skill"
+    assert result.description == "中文"
+    assert result.stats == {"downloads": 0, "category": "Office"}

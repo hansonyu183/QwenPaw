@@ -5,13 +5,11 @@ import { Link } from "@/components/Link";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, Eye } from "lucide-react";
 import { BLOG_POSTS, resolveBlogCover } from "./blogData";
-import { BASE_URL } from "@/lib/base-path";
+import { fetchBlogPost } from "./fetchBlogPost";
 import {
   compareBlogPostsByDateDesc,
   formatBlogDate,
-  parseBlogMarkdown,
   type BlogFrontmatter,
-  type ParsedBlogPost,
 } from "@/lib/parseBlogMarkdown";
 import {
   fetchBlogViewCounts,
@@ -34,26 +32,6 @@ function formatViewCount(n: number, locale: string): string {
   } catch {
     return String(n);
   }
-}
-
-const DEVELOPER_DAY_COLLECTION_SLUG = "qwenpaw-developer-day-collection";
-
-async function fetchBlogPost(
-  slug: string,
-  isZh: boolean,
-): Promise<ParsedBlogPost | null> {
-  const base = BASE_URL.replace(/\/$/, "") || "";
-  const langSuffix = isZh ? "zh" : "en";
-  let response = await fetch(`${base}/blog/${slug}.${langSuffix}.md`);
-  if (!response.ok && isZh) {
-    response = await fetch(`${base}/blog/${slug}.en.md`);
-  }
-  if (!response.ok) return null;
-  const md = await response.text();
-  if (!md.trimStart().startsWith("---")) return null;
-  return parseBlogMarkdown(md, {
-    sessionList: slug === DEVELOPER_DAY_COLLECTION_SLUG,
-  });
 }
 
 function BlogCover({ title, cover }: { title: string; cover?: string }) {

@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { Link } from "@/components/Link";
 import { useParams } from "@/lib/router-compat";
-import { BASE_URL } from "@/lib/base-path";
+import { fetchBlogPost } from "./fetchBlogPost";
 import { useTranslation } from "react-i18next";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -16,7 +16,6 @@ import { BLOG_POSTS, getNextBlogSlug, getPrevBlogSlug } from "./blogData";
 import {
   compareBlogPostsByDateDesc,
   formatBlogDate,
-  parseBlogMarkdown,
   type ParsedBlogPost,
 } from "@/lib/parseBlogMarkdown";
 import { ImageZoom } from "@/components/ImageZoom";
@@ -37,26 +36,6 @@ function linkifySessionUrls(body: string): string {
     /^((?:会议链接|Meeting link)[：:]\s*)(https?:\/\/\S+)$/gm,
     (_, prefix, url) => `${prefix}[${url}](${url})`,
   );
-}
-
-const DEVELOPER_DAY_COLLECTION_SLUG = "qwenpaw-developer-day-collection";
-
-async function fetchBlogPost(
-  slug: string,
-  isZh: boolean,
-): Promise<ParsedBlogPost | null> {
-  const base = BASE_URL.replace(/\/$/, "") || "";
-  const langSuffix = isZh ? "zh" : "en";
-  let response = await fetch(`${base}/blog/${slug}.${langSuffix}.md`);
-  if (!response.ok && isZh) {
-    response = await fetch(`${base}/blog/${slug}.en.md`);
-  }
-  if (!response.ok) return null;
-  const md = await response.text();
-  if (!md.trimStart().startsWith("---")) return null;
-  return parseBlogMarkdown(md, {
-    sessionList: slug === DEVELOPER_DAY_COLLECTION_SLUG,
-  });
 }
 
 function BlogPostShell({ children }: { children: ReactNode }) {

@@ -3,6 +3,7 @@
 
 import json
 import sqlite3
+from functools import cached_property
 from typing import Annotated
 from uuid import uuid4
 
@@ -21,31 +22,44 @@ class Policy(StrictBody):
     default_model_id: str | None = None
     token_limit: int | None = Field(default=None, ge=0, le=2**63 - 1)
 
-    def validate_references(self, db):
-        if self.capabilities and set(self.capabilities).difference(
-            r[0] for r in db.execute("SELECT key FROM hub_capabilities")
-        ):
+
+class _PolicyValidator:
+    """Reuse the capability directory within one write transaction."""
+
+    def __init__(self, db):
+        self.db = db
+
+    @cached_property
+    def capability_keys(self):
+        return {
+            row[0]
+            for row in self.db.execute("SELECT key FROM hub_capabilities")
+        }
+
+    def validate(self, policy: Policy):
+        capabilities = policy.capabilities
+        if capabilities and not capabilities.keys() <= self.capability_keys:
             raise HTTPException(422, "Unknown capability")
         if (
             any(
                 key.startswith("mcp/") and mode != "forbidden"
-                for key, mode in self.capabilities.items()
+                for key, mode in capabilities.items()
             )
-            and self.capabilities.get("plugin/qwenpaw-mcp") != "required"
+            and capabilities.get("plugin/qwenpaw-mcp") != "required"
         ):
             raise HTTPException(
                 422,
                 "MCP services require the qwenpaw-mcp plugin",
             )
-        ids = set(self.model_ids or [])
+        ids = set(policy.model_ids or [])
         if (
-            self.default_model_id is not None
-            and self.default_model_id not in ids
+            policy.default_model_id is not None
+            and policy.default_model_id not in ids
         ):
             raise HTTPException(422, "Default model must be assigned")
         if ids and ids.difference(
             row[0]
-            for row in db.execute(
+            for row in self.db.execute(
                 "SELECT m.id FROM hub_managed_models m JOIN hub_model_connections c ON c.id=m.connection_id "
                 "WHERE json_extract(m.value_json,'$.enabled') AND json_extract(c.value_json,'$.enabled')",
             )
@@ -170,7 +184,9 @@ def template_router(catalog, budgets, sync, require_admin):
                 ),
             )
             after = effective(db, uid, directory)
-            Policy(capabilities=after["capabilities"]).validate_references(db)
+            _PolicyValidator(db).validate(
+                Policy(capabilities=after["capabilities"]),
+            )
             previous = json.loads(row["delta"] or "{}").get("models", {})
             if body.models.keys() - directory.models.keys():
                 raise HTTPException(422, "Unknown model")
@@ -280,7 +296,8 @@ def template_router(catalog, budgets, sync, require_admin):
                 ).fetchone()
                 if not old:
                     raise HTTPException(404, "Unknown template")
-            body.policy.validate_references(db)
+            validator = _PolicyValidator(db)
+            validator.validate(body.policy)
             policy = body.policy.model_dump_json(exclude_defaults=True)
             fields = [
                 field
@@ -339,9 +356,9 @@ def template_router(catalog, budgets, sync, require_admin):
                         current = effective(db, uid, directory)
                         if previous == current:
                             continue
-                    Policy(
-                        capabilities=current.get("capabilities", {}),
-                    ).validate_references(db)
+                    validator.validate(
+                        Policy(capabilities=current.get("capabilities", {})),
+                    )
                 changed.append(uid)
             if changed:
                 store.bump(db)

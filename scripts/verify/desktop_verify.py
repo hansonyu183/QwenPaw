@@ -575,44 +575,6 @@ class PlaywrightDriver(UIDriver):
         )
         self._screenshot("01-page-loaded")
 
-    # Same 4-channel disabled detection as e2e/pages/chat_page.py:
-    #   1. button.disabled property
-    #   2. disabled attribute
-    #   3. aria-disabled="true"
-    #   4. framework-injected disabled / loading class
-    _JS_SEND_DISABLED = """() => {
-      const btn = document.querySelector(
-        'button.qwenpaw-sender-actions-btn.qwenpaw-btn-primary'
-      );
-      if (!btn) return true;
-      if (btn.disabled === true) return true;
-      if (btn.hasAttribute('disabled')) return true;
-      if (btn.getAttribute('aria-disabled') === 'true') return true;
-      const cls = btn.className || '';
-      if (/qwenpaw-btn-disabled|qwenpaw-btn-loading|is-disabled|is-loading/.test(cls)) {
-        return true;
-      }
-      return false;
-    }"""
-
-    def _wait_for_send_enabled(self, timeout: int) -> None:
-        """Block until the send button is clickable (or timeout).
-
-        The chat UI throttles the button while a previous round is still
-        streaming. Trying to fill+click during that window produces a
-        no-op and leaves the verifier waiting on a bubble that never
-        comes.
-        """
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            disabled = self._page.evaluate(self._JS_SEND_DISABLED)
-            if not disabled:
-                return
-            time.sleep(0.5)
-        raise RuntimeError(
-            f"Send button never became enabled within {timeout}s",
-        )
-
     # End-of-streaming detection JS shared with e2e/pages/chat_page.py.
     # Two paths, whichever fires first releases the wait:
     #   Path A: send button went through a disabled -> enabled transition

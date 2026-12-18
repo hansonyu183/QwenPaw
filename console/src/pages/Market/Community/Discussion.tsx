@@ -571,6 +571,59 @@ function accountOf(connection?: CommunityConnectionStatus) {
 export const QUESTION_COMPOSE_ID = "__question_compose__";
 export const ANSWER_COMPOSE_ID = "__answer_compose__";
 
+function useCommentComposer(
+  id: string,
+  accountId: string | undefined,
+  list: CommentListState,
+) {
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string>();
+  const [images, setImages] = useState<CommentImageAttachment[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const submit = async () => {
+    const content = draft.trim();
+    if (!accountId || !content || sending || uploading) return;
+    setSending(true);
+    setError(undefined);
+    try {
+      const created = await communityPostsApi.comment(
+        id,
+        content,
+        accountId,
+        undefined,
+        "comment",
+        commentMediaIds(images),
+      );
+      list.setItems((prev) => [created, ...prev]);
+      list.setTotal((prev) => prev + 1);
+      setDraft("");
+      setImages([]);
+    } catch (err) {
+      setError(communityErrorKey(err));
+    } finally {
+      setSending(false);
+    }
+  };
+  const onReplied = (parentId: string, reply: Comment) => {
+    list.setItems((prev) => upsertReply(prev, parentId, reply));
+    list.setTotal((prev) => prev + 1);
+  };
+  return {
+    draft,
+    setDraft,
+    sending,
+    error,
+    setError,
+    images,
+    setImages,
+    uploading,
+    setUploading,
+    submit,
+    onReplied,
+  };
+}
+
 /** Article detail: title + always-on composer + flat comment list. */
 export function ArticleComments({
   id,
@@ -599,11 +652,18 @@ export function ArticleComments({
   // still the active composer (the user may have opened another one since).
   const closeReply = (id: string) =>
     onOpenComposer((prev) => (prev === id ? null : prev));
-  const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string>();
-  const [images, setImages] = useState<CommentImageAttachment[]>([]);
-  const [uploading, setUploading] = useState(false);
+  const {
+    draft,
+    setDraft,
+    sending,
+    error,
+    images,
+    setImages,
+    uploading,
+    setUploading,
+    submit,
+    onReplied,
+  } = useCommentComposer(id, accountId, list);
   const editor = useRef<CommentRichInputHandle | null>(null);
   // Anchor for the logged-out fallback scroll: the small composer/hint area,
   // not the whole (often viewport-tall) section.
@@ -628,33 +688,6 @@ export function ArticleComments({
     });
     return () => window.cancelAnimationFrame(raf);
   }, [focusRequest, openComposerId]);
-  const submit = async () => {
-    if (!accountId || !draft.trim() || sending || uploading) return;
-    setSending(true);
-    setError(undefined);
-    try {
-      const created = await communityPostsApi.comment(
-        id,
-        draft.trim(),
-        accountId,
-        undefined,
-        "comment",
-        commentMediaIds(images),
-      );
-      list.setItems((prev) => [created, ...prev]);
-      list.setTotal((prev) => prev + 1);
-      setDraft("");
-      setImages([]);
-    } catch (err) {
-      setError(communityErrorKey(err));
-    } finally {
-      setSending(false);
-    }
-  };
-  const onReplied = (parentId: string, reply: Comment) => {
-    list.setItems((prev) => upsertReply(prev, parentId, reply));
-    list.setTotal((prev) => prev + 1);
-  };
   return (
     <section
       className={styles.discussion}
@@ -783,11 +816,19 @@ export function QuestionComments({
   const closeReply = (id: string) =>
     onOpenComposer((prev) => (prev === id ? null : prev));
   const composeOpen = openComposerId === QUESTION_COMPOSE_ID;
-  const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string>();
-  const [images, setImages] = useState<CommentImageAttachment[]>([]);
-  const [uploading, setUploading] = useState(false);
+  const {
+    draft,
+    setDraft,
+    sending,
+    error,
+    setError,
+    images,
+    setImages,
+    uploading,
+    setUploading,
+    submit,
+    onReplied,
+  } = useCommentComposer(id, accountId, list);
   const section = useRef<HTMLDivElement>(null);
   const editor = useRef<CommentRichInputHandle | null>(null);
   useEffect(() => {
@@ -801,33 +842,6 @@ export function QuestionComments({
     const raf = window.requestAnimationFrame(() => editor.current?.focus());
     return () => window.cancelAnimationFrame(raf);
   }, [composeRequest, composeOpen]);
-  const submit = async () => {
-    if (!accountId || !draft.trim() || sending || uploading) return;
-    setSending(true);
-    setError(undefined);
-    try {
-      const created = await communityPostsApi.comment(
-        id,
-        draft.trim(),
-        accountId,
-        undefined,
-        "comment",
-        commentMediaIds(images),
-      );
-      list.setItems((prev) => [created, ...prev]);
-      list.setTotal((prev) => prev + 1);
-      setDraft("");
-      setImages([]);
-    } catch (err) {
-      setError(communityErrorKey(err));
-    } finally {
-      setSending(false);
-    }
-  };
-  const onReplied = (parentId: string, reply: Comment) => {
-    list.setItems((prev) => upsertReply(prev, parentId, reply));
-    list.setTotal((prev) => prev + 1);
-  };
   return (
     <div className={styles.questionThread} ref={section}>
       {composeOpen &&
