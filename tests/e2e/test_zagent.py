@@ -876,11 +876,14 @@ def test_capability_catalog(tmp_path):
         select("Flash")
         before = b.usage()
         assert before["token_limit"] == 3000000
+        finance["policy"]["default_model_id"] = models["Flash"]
         finance["policy"]["token_limit"] = 4000000
         admin.call(url + "/" + key, finance, "PUT")
         after = b.usage()
         assert after["actual"] == before["actual"] > 0
         assert after["token_limit"] == 4000000
+        finance["policy"]["default_model_id"] = models["Pro"]
+        admin.call(url + "/" + key, finance, "PUT")
         b.chat(calls, "Flash")
         select("Pro")
         admin.call(

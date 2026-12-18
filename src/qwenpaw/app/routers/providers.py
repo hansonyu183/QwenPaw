@@ -1250,6 +1250,7 @@ async def set_active_model(
 
         def apply_active_model(agent_config: AgentProfileConfig) -> None:
             agent_config.active_model = slot
+            agent_config.hub_model_selected = slot.provider_id == PROVIDER_ID
 
         await update_agent_config_async(
             workspace.agent_id,

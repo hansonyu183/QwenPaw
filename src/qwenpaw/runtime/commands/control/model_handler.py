@@ -384,6 +384,7 @@ class ModelCommandHandler(BaseControlCommandHandler):
 
         def apply_active_model(persisted: Any) -> None:
             persisted.active_model = new_slot
+            persisted.hub_model_selected = provider_id == PROVIDER_ID
 
         # Save to agent.json off the event loop (chat hot path)
         try:

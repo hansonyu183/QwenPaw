@@ -143,7 +143,7 @@ def apply_capabilities(app, config, profile, workspace, items):
     if (
         not selected
         or selected.provider_id != PROVIDER_ID
-        or selected.model == preferences.get("default_model_id")
+        or not profile.hub_model_selected
         or selected.model not in {m["id"] for m in models["models"]}
     ):
         profile.active_model = (
@@ -151,7 +151,7 @@ def apply_capabilities(app, config, profile, workspace, items):
             if default
             else None
         )
-    preferences["default_model_id"] = default
+        profile.hub_model_selected = False
     modes = {}
     for key, item in items.items():
         fields = {"mode": item["mode"]}
