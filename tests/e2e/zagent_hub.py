@@ -54,16 +54,16 @@ def configure_mcp(workspace, enabled):
     elif enabled:
         card = build_mcp_driver_card(
             "lab",
-            dict(
-                name="lab",
-                command=sys.executable,
-                args=[
+            {
+                "name": "lab",
+                "command": sys.executable,
+                "args": [
                     str(workspace.parents[1] / "plugin_peer.py"),
                     "stdio",
                     "0",
                     "unused",
                 ],
-            ),
+            },
             "",
         )
     else:
@@ -158,10 +158,10 @@ def create_lab(root, transport):
             uid,
             BudgetBody(token_limit=template["limit"]),
         )
-        return dict(
-            provider_id="hub-managed",
-            model=models["Pro" if template["pro"] else "Flash"]["id"],
-        )
+        return {
+            "provider_id": "hub-managed",
+            "model": models["Pro" if template["pro"] else "Flash"]["id"],
+        }
 
     def initialize(uid):
         record = service.create(

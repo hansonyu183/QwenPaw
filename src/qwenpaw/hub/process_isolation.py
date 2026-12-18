@@ -323,7 +323,7 @@ class MacOSSeatbeltIsolator(ProcessIsolator):
             environment.get("PYTHONPATH", "").split(os.pathsep),
         )
         sites = tuple(
-            dict.fromkeys((*shared, *host_sites(), *sources, target))
+            dict.fromkeys((*shared, *host_sites(), *sources, target)),
         )
         reader_directories = prepare_reader_scope(sites, scope)
         sandbox_environment = dict(environment)

@@ -58,19 +58,19 @@ class Member:
         path = "console/chat/task"
         task = self.call(
             path,
-            dict(
-                channel="console",
-                user_id=self.uid,
-                session_id="console:" + uuid4().hex,
-                input=[
-                    dict(
-                        role="user",
-                        type="message",
-                        content=[dict(type="text", text=text)],
-                    ),
+            {
+                "channel": "console",
+                "user_id": self.uid,
+                "session_id": "console:" + uuid4().hex,
+                "input": [
+                    {
+                        "role": "user",
+                        "type": "message",
+                        "content": [{"type": "text", "text": text}],
+                    },
                 ],
-                request_context={"approval_level": "off"},
-            ),
+                "request_context": {"approval_level": "off"},
+            },
         )
         deadline = time.monotonic() + 45
         while time.monotonic() < deadline:
@@ -97,12 +97,12 @@ def upstream(request, calls) -> httpx.Response:
     body = json.loads(request.content)
     calls.append(body)
 
-    chunk = dict(
-        id="chatcmpl-p0",
-        object="chat.completion.chunk",
-        created=1,
-        model=body["model"],
-    )
+    chunk = {
+        "id": "chatcmpl-p0",
+        "object": "chat.completion.chunk",
+        "created": 1,
+        "model": body["model"],
+    }
     delta: dict = {"role": "assistant", "content": "ok"}
     tool = body["messages"][-1]["role"] == "user" and "CALL_PEER" in str(
         body["messages"][-1],
@@ -122,18 +122,18 @@ def upstream(request, calls) -> httpx.Response:
                 },
             ],
         }
-    choice = dict(index=0, delta=delta, finish_reason=None)
-    usage = dict(prompt_tokens=10, completion_tokens=3, total_tokens=13)
+    choice = {"index": 0, "delta": delta, "finish_reason": None}
+    usage = {"prompt_tokens": 10, "completion_tokens": 3, "total_tokens": 13}
     parts: list[dict] = [
         dict(chunk, choices=[choice]),
         dict(
             chunk,
             choices=[
-                dict(
-                    index=0,
-                    delta={},
-                    finish_reason="tool_calls" if tool else "stop",
-                ),
+                {
+                    "index": 0,
+                    "delta": {},
+                    "finish_reason": "tool_calls" if tool else "stop",
+                },
             ],
         ),
         dict(chunk, choices=[], usage=usage),
@@ -287,7 +287,7 @@ def test_managed_personal_agents(tmp_path, monkeypatch):
     with TestClient(lab, client=("127.0.0.1", 1234)) as client:
 
         def login(name):
-            credentials = dict(username=name, password=uuid4().hex)
+            credentials = {"username": name, "password": uuid4().hex}
             if name != "admin":
                 admin.call("hub/admin/users", credentials)
             path = "register" if name == "admin" else "login"
@@ -299,55 +299,55 @@ def test_managed_personal_agents(tmp_path, monkeypatch):
         a, b = login("office"), login("finance")
         conn = admin.call(
             "hub/admin/model-connections",
-            dict(
-                name="lab",
-                quota_scope="lab",
-                base_url="http://lab.invalid/v1",
-                api_key=uuid4().hex,
-            ),
+            {
+                "name": "lab",
+                "quota_scope": "lab",
+                "base_url": "http://lab.invalid/v1",
+                "api_key": uuid4().hex,
+            },
         )
         models = {}
         for name in ["Flash", "Pro"]:
             models[name] = admin.call(
                 "hub/admin/models",
-                dict(
-                    name=name,
-                    connection_id=conn["id"],
-                    upstream_model=name,
-                    all_members=name == "Flash",
-                    input_token_limit=64000,
-                    output_token_limit=1024,
-                    budget_verified=True,
-                    supports_tool_calling=True,
-                ),
+                {
+                    "name": name,
+                    "connection_id": conn["id"],
+                    "upstream_model": name,
+                    "all_members": name == "Flash",
+                    "input_token_limit": 64000,
+                    "output_token_limit": 1024,
+                    "budget_verified": True,
+                    "supports_tool_calling": True,
+                },
             )["id"]
         policy = admin.call("hub/admin/model-policy")
         admin.call(
             "hub/admin/model-policy",
-            dict(
-                revision=policy["revision"],
-                default_model_id=models["Flash"],
-            ),
+            {
+                "revision": policy["revision"],
+                "default_model_id": models["Flash"],
+            },
             "PUT",
         )
-        office: dict = dict(
-            prompt="Office-P0",
-            language="zh",
-            limit=1000000,
-            pro=False,
-            mandatory=False,
-            tool=True,
-            mcp=False,
-        )
-        finance: dict = dict(
-            prompt="Finance-P0",
-            language="en",
-            limit=3000000,
-            pro=True,
-            mandatory=True,
-            tool=False,
-            mcp=True,
-        )
+        office: dict = {
+            "prompt": "Office-P0",
+            "language": "zh",
+            "limit": 1000000,
+            "pro": False,
+            "mandatory": False,
+            "tool": True,
+            "mcp": False,
+        }
+        finance: dict = {
+            "prompt": "Finance-P0",
+            "language": "en",
+            "limit": 3000000,
+            "pro": True,
+            "mandatory": True,
+            "tool": False,
+            "mcp": True,
+        }
 
         print("P0-01")
         admin.save("office", office)
@@ -386,10 +386,10 @@ def test_managed_personal_agents(tmp_path, monkeypatch):
                     {"content": file + user.uid},
                     "PUT",
                 )
-            credentials[user] = dict(
-                name="KEY_" + user.uid.upper(),
-                value=uuid4().hex,
-            )
+            credentials[user] = {
+                "name": "KEY_" + user.uid.upper(),
+                "value": uuid4().hex,
+            }
             user.call("hub/credentials", credentials[user], "PUT")
         chats = {}
         for user, name, template in [
@@ -402,12 +402,12 @@ def test_managed_personal_agents(tmp_path, monkeypatch):
             assert ("get_current_time" in tools(first)) == template["tool"]
             assert ("lab__process_info" in tools(first)) == template["mcp"]
             chats[user] = user.call("chats")[0]["id"]
-        pro = dict(
-            provider_id="hub-managed",
-            model=models["Pro"],
-            scope="agent",
-            agent_id="default",
-        )
+        pro = {
+            "provider_id": "hub-managed",
+            "model": models["Pro"],
+            "scope": "agent",
+            "agent_id": "default",
+        }
         a.call("models/active", pro, "PUT", denied=True)
         b.call("models/active", pro, "PUT")
         b.chat(calls, "Pro")
