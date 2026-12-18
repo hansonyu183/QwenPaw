@@ -313,6 +313,9 @@ def test_managed_personal_agents(tmp_path, monkeypatch):
         admin = login("admin")
         a, b = login("office"), login("finance")
         models = configure_models(admin)
+        install_peer(admin)
+        admin.call("hub/admin/capabilities/skill/docx", {}, "PUT")
+        admin.call("hub/admin/capabilities/tool/get_current_time", {}, "PUT")
         office: dict = {
             "prompt": "Office-P0",
             "language": "zh",
@@ -623,6 +626,44 @@ def test_template_onboarding(tmp_path):
         assert [personal_data(user) for user in (a, b)] == data_before
 
 
+def install_peer(admin):
+    catalog = "hub/admin/capabilities"
+    root = Path(__file__).resolve().parents[2]
+    package = io.BytesIO()
+    with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as archive:
+        source = root / "plugins/protocol/mcp"
+        for file in source.rglob("*"):
+            if file.is_file() and "__pycache__" not in file.parts:
+                archive.write(file, file.relative_to(source))
+        archive.write(
+            root / "tests/fixtures/mcp/plugin_peer.py",
+            "peer.py",
+        )
+    plugin = "plugin/qwenpaw-mcp"
+    admin.call(
+        catalog + "/" + plugin,
+        {"archive": base64.b64encode(package.getvalue()).decode()},
+        "PUT",
+    )
+    admin.call(
+        catalog + "/mcp/lab",
+        {
+            "service": {
+                "command": sys.executable,
+                "args": [
+                    "plugins/qwenpaw-mcp/peer.py",
+                    "stdio",
+                    "0",
+                    "unused",
+                ],
+                "credentials": ["MCP_CONTROLLED_ENV"],
+            },
+        },
+        "PUT",
+    )
+    return plugin
+
+
 def configure_models(admin):
     conn = admin.call(
         "hub/admin/model-connections",
@@ -722,39 +763,7 @@ def test_capability_catalog(tmp_path):
             {"archive": base64.b64encode(bundle.getvalue()).decode()},
             "PUT",
         )
-        root = Path(__file__).resolve().parents[2]
-        package = io.BytesIO()
-        with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as archive:
-            source = root / "plugins/protocol/mcp"
-            for file in source.rglob("*"):
-                if file.is_file() and "__pycache__" not in file.parts:
-                    archive.write(file, file.relative_to(source))
-            archive.write(
-                root / "tests/fixtures/mcp/plugin_peer.py",
-                "peer.py",
-            )
-        plugin = "plugin/qwenpaw-mcp"
-        admin.call(
-            catalog + "/" + plugin,
-            {"archive": base64.b64encode(package.getvalue()).decode()},
-            "PUT",
-        )
-        admin.call(
-            catalog + "/mcp/lab",
-            {
-                "service": {
-                    "command": sys.executable,
-                    "args": [
-                        "plugins/qwenpaw-mcp/peer.py",
-                        "stdio",
-                        "0",
-                        "unused",
-                    ],
-                    "credentials": ["MCP_CONTROLLED_ENV"],
-                },
-            },
-            "PUT",
-        )
+        plugin = install_peer(admin)
         admin.call(
             catalog + "/tool/read_file",
             {"parameters": {"file_path": "SOUL.md"}},
@@ -851,6 +860,20 @@ def test_capability_catalog(tmp_path):
             "PUT",
             denied=True,
         )
+
+        def select(model):
+            b.call(
+                "models/active",
+                dict(
+                    provider_id="hub-managed",
+                    model=models[model],
+                    scope="agent",
+                    agent_id="default",
+                ),
+                "PUT",
+            )
+
+        select("Flash")
         before = b.usage()
         assert before["token_limit"] == 3000000
         finance["policy"]["token_limit"] = 4000000
@@ -858,6 +881,8 @@ def test_capability_catalog(tmp_path):
         after = b.usage()
         assert after["actual"] == before["actual"] > 0
         assert after["token_limit"] == 4000000
+        b.chat(calls, "Flash")
+        select("Pro")
         admin.call(
             url + "/assign",
             dict(template_id=key, user_ids=[a.uid]),
@@ -885,3 +910,11 @@ def test_capability_catalog(tmp_path):
         assert (
             b.call("tools/assignments")["skill/handbook"]["mode"] == "allowed"
         )
+        admin.call(
+            url + "/assign",
+            dict(template_id=office_id, user_ids=[a.uid]),
+            "PUT",
+        )
+        restored = a.chat(calls, "Flash")[0]
+        assert "handbook-two" not in str(restored["messages"])
+        assert "get_current_time" not in tools(restored)

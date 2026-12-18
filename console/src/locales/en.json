@@ -4976,7 +4976,6 @@
       "forbidden": "Forbidden"
     },
     "templates": {
-      "credentialKey": "Environment variable name",
       "credentialValue": "Personal credential",
       "template": "Templates",
       "create": "New template",

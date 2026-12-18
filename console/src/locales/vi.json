@@ -649,7 +649,6 @@
       "forbidden": "Bị cấm"
     },
     "templates": {
-      "credentialKey": "Tên biến môi trường",
       "credentialValue": "Thông tin xác thực cá nhân",
       "template": "Mẫu cấu hình",
       "create": "Tạo mẫu",

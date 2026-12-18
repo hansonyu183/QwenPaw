@@ -161,7 +161,6 @@ class GovernanceStore:
                     "UPDATE hub_managed_models SET value_json=?, revision=revision+1 WHERE id=?",
                     (json.dumps(model), row["id"]),
                 )
-                self.bump(db)
 
     def bump(self, db) -> None:
         """Advance the catalog revision within the caller transaction."""

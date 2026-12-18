@@ -306,14 +306,7 @@ def runtime_model_router(catalog, gateway):
         from ..capabilities import assignments
 
         with catalog.store.connect() as db:
-            db.execute("BEGIN")
-            uid = identity["user_id"]
-            template = db.execute(
-                "SELECT language,prompt FROM hub_templates t JOIN hub_bindings b "
-                "ON t.id=b.template_id WHERE b.user_id=?",
-                (uid,),
-            ).fetchone()
-            return dict(template, capabilities=assignments(db, uid))
+            return assignments(db, identity["user_id"])
 
     @router.get("/model-runtime/catalog")
     def runtime_catalog(identity=Depends(require_runtime)):

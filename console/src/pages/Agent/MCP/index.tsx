@@ -354,13 +354,13 @@ function MCPPage({
         {error && <Alert type="error" message={error} />}
         <List
           loading={loading}
-          dataSource={clients.filter((client) => hub["mcp/" + client.key])}
+          dataSource={clients.filter((client) => hub[`mcp/${client.key}`])}
           renderItem={(client) => (
             <List.Item
               extra={
                 <Switch
                   aria-label={client.name}
-                  disabled={hub["mcp/" + client.key].mode !== "allowed"}
+                  disabled={hub[`mcp/${client.key}`].mode !== "allowed"}
                   checked={client.enabled}
                   onChange={() => void toggleEnabled(client)}
                 />
@@ -369,17 +369,16 @@ function MCPPage({
               <List.Item.Meta
                 title={client.name}
                 description={
-                  !!hub["mcp/" + client.key].credentials.length && (
+                  !!hub[`mcp/${client.key}`].credentials.length && (
                     <Form
                       layout="inline"
                       onFinish={async (values) => {
-                        const field =
-                          client.transport === "stdio" ? "env" : "headers";
+                        const { field } = hub[`mcp/${client.key}`];
                         if (await updateClient(client.key, { [field]: values }))
                           await refreshClients();
                       }}
                     >
-                      {hub["mcp/" + client.key].credentials.map((name) => (
+                      {hub[`mcp/${client.key}`].credentials.map((name) => (
                         <Form.Item
                           key={name}
                           name={[name]}

@@ -23,7 +23,7 @@ class Policy(StrictBody):
     token_limit: int | None = Field(default=None, ge=0, le=2**63 - 1)
 
     def validate_references(self, db):
-        if set(self.capabilities).difference(
+        if self.capabilities and set(self.capabilities).difference(
             r[0] for r in db.execute("SELECT key FROM hub_capabilities")
         ):
             raise HTTPException(422, "Unknown capability")

@@ -182,7 +182,15 @@ export default function Templates({
             submit(
               editing?.id ? endpoint + "/" + editing.id : endpoint,
               editing?.id ? "PUT" : "POST",
-              values,
+              {
+                ...values,
+                policy: {
+                  ...values.policy,
+                  capabilities:
+                    values.policy?.capabilities ??
+                    editing?.policy?.capabilities,
+                },
+              },
             )
           }
         >

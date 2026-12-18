@@ -10,6 +10,12 @@ If you only use QwenPaw on your own computer, keep using the desktop App. Deploy
 
 ![Hub sign-in page and Terms dialog](https://img.alicdn.com/imgextra/i1/O1CN01ekXDHk6VliD3FPfU_!!6000000004647-2-tps-1600-1000.png)
 
+## ZAgent capabilities in this fork
+
+In User Management, open **Capabilities** to install a packaged Skill or upload SKILL.md, a single-Skill ZIP or a plugin ZIP. Install only trusted packages. Register built-in tools with any required argument values as a JSON object. For MCP, register a service and declare personal field names in `credentials`. Members supply the values in their own MCP settings.
+
+Open **Templates** to assign models, a default model, a monthly token limit and capabilities. Require the qwenpaw-mcp plugin for templates using MCP services. Required items stay on, optional items have personal switches and unassigned or forbidden items are unavailable. The Tools page includes plugin switches. Updating a shared item restarts running instances using it and can interrupt active work.
+
 ## When to use Hub
 
 Hub is designed for companies, labs, and small teams that want to run QwenPaw for trusted members on their own server. Administrators can:
@@ -262,17 +268,17 @@ Future releases are planned to add resource-usage accounting, Kubernetes support
 
 ## Organization models, invitations, and token budgets
 
-Administrators save upstream connections and API keys in **Models**, then configure model display names, access grants, and the organization default. The gateway currently supports the OpenAI Chat Completions protocol. Members select authorized models through the **Hub** provider on the existing model settings page without configuring a key. Upstream addresses, connections, and keys remain private to Hub. Personal providers can coexist with organization models; their requests do not consume Hub budgets or appear in Hub usage reports.
+Administrators save upstream connections and API keys in **Models**, then configure model display names, access grants, and the organization default. The gateway currently supports the OpenAI Chat Completions protocol. Members select authorized models through the **Hub** provider on the existing model settings page without configuring a key. Upstream addresses, connections, and keys remain private to Hub. Managed members cannot add personal providers.
 
 API keys can only be written or replaced; even administrator APIs never return their original values. Refresh before updating connections or models to avoid overwriting another administrator's changes. Key rotation, unpublishing, and access revocation apply to new requests; requests already admitted still settle normally.
 
-Hub supplies organization models without a separate managed-model toggle. Catalog and grant changes take effect on the next access without restarting runtimes. Each runtime receives a dedicated model endpoint and a runtime-specific credential. The endpoint exposes only the catalog and inference, not the management UI or administrator APIs. These model routes are not exposed on the control-plane port, and ordinary Hub login tokens cannot authenticate to the model endpoint.
+Hub supplies organization models without a separate managed-model toggle. Model catalog and grant changes take effect on the next access without restarting runtimes. Each runtime receives a dedicated model endpoint and a runtime-specific credential. The endpoint exposes the model catalog, runtime capability assignments and inference, not the management UI or administrator APIs. These model routes are not exposed on the control-plane port, and ordinary Hub login tokens cannot authenticate to the model endpoint.
 
 The model listener never binds to all interfaces. Local runtimes use `127.0.0.1`. Docker Desktop and macOS/Windows container VMs use `host.docker.internal` to reach the host's loopback listener. Native Linux Docker Engine adds a listener on the default Docker bridge's detected private IPv4 gateway, and containers use that exact address. Hub prepares the interfaces required by available runtime backends at startup and persists one shared port. If discovery or binding fails, Hub reports an error instead of falling back to `0.0.0.0`. Runtime startup verifies authenticated connectivity from inside the runtime. After changing Docker networking, restart Hub; configure host networking to allow the container-to-bridge connection without exposing the port externally. Colima deployments must ensure that container DNS resolves `host.docker.internal` through Colima's internal resolver.
 
-An existing runtime without a model credential can continue using personal providers and ordinary runtime APIs. Restart it through Hub to provision organization-model access. Upgrade runtime programs or container images through the normal deployment process; Hub does not retrofit credentials into a running process.
+Restart older runtimes through Hub to provision model credentials. Upgrade runtime programs or container images through the normal deployment process; Hub does not retrofit credentials into a running process.
 
-In **Users → Invitation codes**, administrators can generate batches of up to 100 single-use codes, valid for seven days by default. First select invitation registration in **System settings → Access and registration**. Members then redeem a code to choose their username and password; each code creates one ordinary member. Models granted to everyone are inherited automatically, and invitations may add specific model grants and a personal budget. Codes are displayed only once: download them immediately and distribute them yourself. Revoking a batch affects only unredeemed codes.
+In **Users → Invitation codes**, administrators can generate batches of up to 100 single-use codes, valid for seven days by default. First select invitation registration in **System settings → Access and registration**. Members then redeem a code to choose their username and password; each code creates one ordinary member. Members inherit organization grants unless their template limits the model list, and invitations may add specific model grants and a personal budget. Codes are displayed only once: download them immediately and distribute them yourself. Revoking a batch affects only unredeemed codes.
 
 Administrators can reset ordinary members' passwords in **Users**. The old password and login credentials become invalid immediately; conversations, files, user identity, and the runtime are preserved. Resetting a password does not re-enable a disabled member.
 

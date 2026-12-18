@@ -663,7 +663,6 @@
       "forbidden": "Dilarang"
     },
     "templates": {
-      "credentialKey": "Nama variabel lingkungan",
       "credentialValue": "Kredensial pribadi",
       "template": "Templat",
       "create": "Templat baru",

@@ -4190,7 +4190,6 @@
       "forbidden": "Proibido"
     },
     "templates": {
-      "credentialKey": "Nome da variável de ambiente",
       "credentialValue": "Credencial pessoal",
       "template": "Modelos de configuração",
       "create": "Nova configuração",

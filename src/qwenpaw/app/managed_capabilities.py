@@ -19,13 +19,16 @@ from ..agents.skill_system.store import (
     staged_skill_dir,
 )
 from ..agents.skill_system.workspace_service import SkillService
+from ..config.config import ModelSlotConfig
 from ..config.utils import get_plugins_dir
 from ..drivers.adapters.mcp_card_builder import build_mcp_driver_card
 from ..drivers.storage import card_path, dump_card, list_card_paths, load_card
 from ..hub.capabilities import skill_source, unpack_plugin
 from ..plugins.architecture import PluginType
 from ..plugins.discovery import discover_plugins
-from ..plugins.settings import clear_plugin_intent
+from ..plugins.settings import clear_plugin_intent, is_plugin_enabled
+from ..providers.hub_managed import PROVIDER_ID, directory
+from ..utils.io_utils import read_json, write_json_atomic
 
 
 def require_optional(request, key):
@@ -34,13 +37,17 @@ def require_optional(request, key):
         raise HTTPException(403, "Managed by ZAgent")
 
 
-def apply_plugins(config, items):
+def definitions(items, kind):
+    prefix = kind + "/"
+    for key, item in items.items():
+        if key.startswith(prefix):
+            yield key.removeprefix(prefix), item
+
+
+def apply_plugins(config, items, enabled):
     root = get_plugins_dir()
     root.mkdir(exist_ok=True, parents=True)
-    for key, item in items.items():
-        kind, name = key.split("/")
-        if kind != "plugin":
-            continue
+    for name, item in definitions(items, "plugin"):
         target = root / name
         with tempfile.TemporaryDirectory(dir=root) as staging:
             source = unpack_plugin(
@@ -58,9 +65,9 @@ def apply_plugins(config, items):
                 raise
         clear_plugin_intent(name, plugins_dir=root)
         settings = config.plugins.setdefault(name, {})
-        settings["enabled"] = item["mode"] == "required" or settings.get(
-            "enabled",
-            True,
+        settings["enabled"] = enabled(
+            "plugin/" + name,
+            is_plugin_enabled(settings),
         )
 
     blocked = {
@@ -73,7 +80,11 @@ def apply_plugins(config, items):
         and "plugin/" + manifest.id not in items
     }
     for name in blocked:
-        config.plugins.setdefault(name, {})["enabled"] = False
+        settings = config.plugins.setdefault(name, {})
+        settings["enabled"] = enabled(
+            "plugin/" + name,
+            is_plugin_enabled(settings),
+        )
     return blocked
 
 
@@ -81,25 +92,23 @@ def credential_field(service):
     return "env" if service["transport"] == "stdio" else "headers"
 
 
-def apply_services(workspace, items):
+def apply_services(workspace, items, enabled):
     directory = workspace / "drivers"
     existing = {}
     for path in list_card_paths(directory, protocols=["mcp"]):
         old = load_card(path)
         if "mcp/" + old.name in items:
             existing[old.name] = old
-        elif old.enabled:
+        elif old.enabled != enabled("mcp/" + old.name, old.enabled):
             old.enabled = False
             dump_card(old, path)
-    for key, item in items.items():
-        kind, name = key.split("/")
-        if kind != "mcp":
-            continue
+    for name, item in definitions(items, "mcp"):
         service = item["service"]
         path = card_path(directory, name, "mcp")
         card = build_mcp_driver_card(name, service, "")
-        if old := existing.get(name):
-            card.enabled = item["mode"] == "required" or old.enabled
+        old = existing.get(name)
+        card.enabled = enabled("mcp/" + name, old.enabled if old else True)
+        if old:
             section = credential_field(service)
             if all(
                 old.endpoint.get(k) == v
@@ -116,6 +125,33 @@ def apply_services(workspace, items):
 
 
 def apply_capabilities(app, config, profile, workspace, items):
+    # Keep preferences separate while policy overrides the native toggles.
+    path = workspace / ".hub-preferences.json"
+    preferences = read_json(path) if path.exists() else {}
+    suspended = preferences.setdefault("suspended", {})
+
+    def enabled(key, current):
+        mode = items.get(key, {}).get("mode")
+        if mode == "allowed":
+            return suspended.pop(key, current)
+        suspended.setdefault(key, current)
+        return mode == "required"
+
+    models = directory()
+    default = models["default_model_id"]
+    selected = profile.active_model
+    if (
+        not selected
+        or selected.provider_id != PROVIDER_ID
+        or selected.model == preferences.get("default_model_id")
+        or selected.model not in {m["id"] for m in models["models"]}
+    ):
+        profile.active_model = (
+            ModelSlotConfig(provider_id=PROVIDER_ID, model=default)
+            if default
+            else None
+        )
+    preferences["default_model_id"] = default
     modes = {}
     for key, item in items.items():
         fields = {"mode": item["mode"]}
@@ -124,27 +160,23 @@ def apply_capabilities(app, config, profile, workspace, items):
             fields["field"] = credential_field(service)
         modes[key] = fields
     app.state.managed_capabilities = modes
-    app.state.blocked_plugins = apply_plugins(config, items)
-    apply_services(workspace, items)
+    app.state.blocked_plugins = apply_plugins(config, items, enabled)
+    apply_services(workspace, items, enabled)
     for name, tool in profile.tools.builtin_tools.items():
         item = items.get("tool/" + name)
         if item and item.get("parameters"):
             tool.config["managed_parameters"] = item["parameters"]
         else:
             tool.config.pop("managed_parameters", None)
-        tool.enabled = bool(
-            item and (item["mode"] == "required" or tool.enabled),
-        )
-    apply_skills(workspace, items)
+        tool.enabled = enabled("tool/" + name, tool.enabled)
+    apply_skills(workspace, items, enabled)
+    write_json_atomic(path, preferences)
 
 
-def apply_skills(workspace, items):
+def apply_skills(workspace, items, enabled):
     previous = read_skill_manifest(workspace)["skills"]
     root = get_workspace_skills_dir(workspace)
-    for key, item in items.items():
-        kind, name = key.split("/")
-        if kind != "skill":
-            continue
+    for name, item in definitions(items, "skill"):
         target = safe_skill_dir(root, name)
         with skill_source(name, item) as source, staged_skill_dir(
             name,
@@ -155,16 +187,11 @@ def apply_skills(workspace, items):
     entries = reconcile_workspace_manifest(workspace)["skills"]
     service = SkillService(workspace)
     for name, entry in entries.items():
-        item = items.get("skill/" + name)
-        enabled = bool(
-            item
-            and (
-                item["mode"] == "required"
-                or name not in previous
-                or entry["enabled"]
-            ),
+        desired = enabled(
+            "skill/" + name,
+            entry["enabled"] if name in previous else True,
         )
-        if enabled != entry["enabled"]:
-            change = service.enable_skill if enabled else service.disable_skill
+        if desired != entry["enabled"]:
+            change = service.enable_skill if desired else service.disable_skill
             if not change(name)["success"]:
                 raise ValueError("Cannot apply Skill " + name)

@@ -3,10 +3,12 @@ import { HubModeContext } from "@/contexts/HubModeContext";
 import { request } from "@/api/request";
 import { message } from "antd";
 
-type Assignments = Record<
-  string,
-  { mode: "allowed" | "required"; credentials: string[] }
->;
+type Mode = { mode: "allowed" | "required" };
+type Assignments = Record<string, Mode> &
+  Record<
+    `mcp/${string}`,
+    Mode & { field: "env" | "headers"; credentials: string[] }
+  >;
 export function useAssignments() {
   const hub = useContext(HubModeContext);
   const [items, setItems] = useState<Assignments>({});
