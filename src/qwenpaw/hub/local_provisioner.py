@@ -375,7 +375,11 @@ class LocalProcessRuntimeProvisioner(RuntimeProvisioner):
         runtime_token = credentials.get("QWENPAW_RUNTIME_INTERNAL_TOKEN")
         if runtime_token:
             environment["QWENPAW_RUNTIME_INTERNAL_TOKEN"] = runtime_token
-        for name in ("QWENPAW_HUB_MODEL_URL", "QWENPAW_HUB_MODEL_TOKEN"):
+        for name in (
+            "QWENPAW_HUB_MODEL_URL",
+            "QWENPAW_HUB_MODEL_TOKEN",
+            "QWENPAW_HUB_TEMPLATE",
+        ):
             if credentials.get(name):
                 environment[name] = credentials[name]
         environment["QWENPAW_RUNTIME_PROVISIONER"] = "local"

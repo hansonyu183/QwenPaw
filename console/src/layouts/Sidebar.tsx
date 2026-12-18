@@ -862,73 +862,75 @@ export default function Sidebar({
                   <SparkOperateRightLine size={18} />
                 </button>
               </Tooltip>
-              <Popover
-                open={agentPopoverOpen}
-                onOpenChange={(open) => {
-                  setAgentPopoverOpen(open);
-                  if (open && agents.length === 0) {
-                    void refreshAgents().catch(() => {});
-                  }
-                }}
-                placement="rightTop"
-                trigger="click"
-                arrow={false}
-                classNames={{ root: styles.collapsedAgentPopover }}
-                content={
-                  <div className={styles.collapsedAgentPanel}>
-                    <div className={styles.collapsedPanelTitle}>
-                      {t("agent.selectAgent")}
+              {!hubMode && (
+                <Popover
+                  open={agentPopoverOpen}
+                  onOpenChange={(open) => {
+                    setAgentPopoverOpen(open);
+                    if (open && agents.length === 0) {
+                      void refreshAgents().catch(() => {});
+                    }
+                  }}
+                  placement="rightTop"
+                  trigger="click"
+                  arrow={false}
+                  classNames={{ root: styles.collapsedAgentPopover }}
+                  content={
+                    <div className={styles.collapsedAgentPanel}>
+                      <div className={styles.collapsedPanelTitle}>
+                        {t("agent.selectAgent")}
+                      </div>
+                      <div className={styles.collapsedAgentList}>
+                        {availableAgents.map((agent) => (
+                          <button
+                            key={agent.id}
+                            type="button"
+                            className={`${styles.collapsedAgentOption} ${
+                              agent.id === selectedAgent
+                                ? styles.collapsedAgentOptionActive
+                                : ""
+                            }`}
+                            onClick={() => {
+                              setSelectedAgent(agent.id);
+                              setAgentPopoverOpen(false);
+                              message.success(t("agent.switchSuccess"));
+                            }}
+                          >
+                            <AgentStatusIndicator
+                              status={agent.startup_status}
+                              enabled={agent.enabled}
+                            />
+                            <SparkAgentLine size={18} />
+                            <span className={styles.collapsedAgentName}>
+                              {getAgentDisplayName(agent, t)}
+                            </span>
+                            {agent.id === selectedAgent && <Check size={16} />}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                    <div className={styles.collapsedAgentList}>
-                      {availableAgents.map((agent) => (
-                        <button
-                          key={agent.id}
-                          type="button"
-                          className={`${styles.collapsedAgentOption} ${
-                            agent.id === selectedAgent
-                              ? styles.collapsedAgentOptionActive
-                              : ""
-                          }`}
-                          onClick={() => {
-                            setSelectedAgent(agent.id);
-                            setAgentPopoverOpen(false);
-                            message.success(t("agent.switchSuccess"));
-                          }}
-                        >
-                          <AgentStatusIndicator
-                            status={agent.startup_status}
-                            enabled={agent.enabled}
-                          />
-                          <SparkAgentLine size={18} />
-                          <span className={styles.collapsedAgentName}>
-                            {getAgentDisplayName(agent, t)}
-                          </span>
-                          {agent.id === selectedAgent && <Check size={16} />}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                }
-              >
-                <Tooltip
-                  title={
-                    currentAgent
-                      ? getAgentDisplayName(currentAgent, t)
-                      : t("agent.selectAgent")
                   }
-                  placement="right"
-                  mouseEnterDelay={0.5}
                 >
-                  <button
-                    type="button"
-                    className={styles.collapsedNavItem}
-                    aria-label={t("agent.selectAgent")}
-                    aria-expanded={agentPopoverOpen}
+                  <Tooltip
+                    title={
+                      currentAgent
+                        ? getAgentDisplayName(currentAgent, t)
+                        : t("agent.selectAgent")
+                    }
+                    placement="right"
+                    mouseEnterDelay={0.5}
                   >
-                    <SparkAgentLine size={18} />
-                  </button>
-                </Tooltip>
-              </Popover>
+                    <button
+                      type="button"
+                      className={styles.collapsedNavItem}
+                      aria-label={t("agent.selectAgent")}
+                      aria-expanded={agentPopoverOpen}
+                    >
+                      <SparkAgentLine size={18} />
+                    </button>
+                  </Tooltip>
+                </Popover>
+              )}
               <Tooltip
                 title={t("chat.newTask", "New task")}
                 placement="right"
@@ -1007,7 +1009,11 @@ export default function Sidebar({
                   onClick={toggleToolsFromHeader}
                 />
                 <div className={skin.agent}>
-                  <AgentSelector compact />
+                  {hubMode ? (
+                    <strong>ZAgent</strong>
+                  ) : (
+                    <AgentSelector compact />
+                  )}
                 </div>
                 <button
                   type="button"
@@ -1206,7 +1212,7 @@ export default function Sidebar({
                     <small>
                       {cloudAccount?.display_name ||
                         (hubUsername
-                          ? "QwenPaw Hub"
+                          ? "ZAgent"
                           : authEnabled
                           ? t("sidebar.consoleAccount")
                           : t("sidebar.localMode"))}

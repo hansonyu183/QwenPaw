@@ -98,6 +98,12 @@ class GovernanceStore:
         with self.connect() as db:
             db.executescript(SCHEMA)
             db.execute(
+                "UPDATE hub_invites SET policy_json=json_set(policy_json, "
+                "'$.max_uses',1,'$.used',redeemed_by IS NOT NULL, "
+                "'$.template_id',(SELECT id FROM hub_templates WHERE is_default=1)) "
+                "WHERE json_extract(policy_json,'$.max_uses') IS NULL",
+            )
+            db.execute(
                 "INSERT OR IGNORE INTO hub_governance_settings "
                 "VALUES (1, ?, 1)",
                 (json.dumps(DEFAULTS),),

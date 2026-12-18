@@ -4782,6 +4782,25 @@
     }
   },
   "hub": {
+    "templates": {
+      "template": "配置模板",
+      "create": "新建模板",
+      "name": "名称",
+      "default": "默认模板",
+      "language": "语言",
+      "members": "关联用户",
+      "actions": "操作",
+      "assign": "分配用户",
+      "edit": "编辑模板",
+      "copy": "复制",
+      "delete": "删除",
+      "confirmDelete": "删除模板「{{name}}」？",
+      "description": "描述",
+      "prompt": "基础系统提示词",
+      "warning": "更换模板将清空原岗位的模型授权和额度例外，并重启运行中的实例。",
+      "saved": "已保存",
+      "uses": "每个邀请码可用次数"
+    },
     "brand": {
       "title": "Hub 管理中心",
       "subtitle": "本地工作空间",
@@ -4797,7 +4816,7 @@
       "settings": "系统设置"
     },
     "actions": {
-      "backToQwenPaw": "返回 QwenPaw",
+      "backToQwenPaw": "返回 ZAgent",
       "useLightTheme": "使用浅色主题",
       "useDarkTheme": "使用深色主题",
       "signOut": "退出登录",

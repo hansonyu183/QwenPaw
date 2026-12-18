@@ -4957,6 +4957,25 @@
     }
   },
   "hub": {
+    "templates": {
+      "template": "Templates",
+      "create": "New template",
+      "name": "Name",
+      "default": "Default template",
+      "language": "Language",
+      "members": "Assigned users",
+      "actions": "Actions",
+      "assign": "Assign users",
+      "edit": "Edit template",
+      "copy": "Copy",
+      "delete": "Delete",
+      "confirmDelete": "Delete template “{{name}}”?",
+      "description": "Description",
+      "prompt": "Base system prompt",
+      "warning": "Changing templates clears individual model and budget overrides and restarts running instances.",
+      "saved": "Saved",
+      "uses": "Uses per invitation code"
+    },
     "brand": {
       "title": "Hub administration",
       "subtitle": "Local workspace",
@@ -4972,7 +4991,7 @@
       "settings": "System settings"
     },
     "actions": {
-      "backToQwenPaw": "Back to QwenPaw",
+      "backToQwenPaw": "Back to ZAgent",
       "useLightTheme": "Use light theme",
       "useDarkTheme": "Use dark theme",
       "signOut": "Sign out",

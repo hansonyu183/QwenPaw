@@ -43,6 +43,8 @@ def _set_mode(database: Path, mode: str) -> None:
 def _issue(service: InvitationService, **overrides) -> dict:
     """Create one single-code batch through the real issuance path."""
     values = {
+        "template_id": None,
+        "max_uses": 1,
         "valid_days": 7,
         "request_id": uuid.uuid4().hex,
         "model_ids": [],
@@ -237,3 +239,15 @@ def test_concurrent_redemption_consumes_code_once(
     assert len(wins) == 1
     assert len(losses) == 1
     assert losses[0].reason == "already_used"
+
+
+def test_invitation_use_limit(tmp_path):
+    service, database = _service(tmp_path)
+    _set_mode(database, "invite")
+    code = _issue(service, max_uses=2)["codes"][0]["code"]
+    service.redeem(code, "first", "safe-password")
+    service.redeem(code, "second", "safe-password")
+    with pytest.raises(InvitationError, match="already used"):
+        service.redeem(code, "third", "safe-password")
+    (batch,) = service.list_batches()
+    assert batch["total"] == batch["redeemed"] == 2

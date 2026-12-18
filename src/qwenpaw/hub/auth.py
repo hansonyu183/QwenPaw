@@ -19,6 +19,7 @@ from typing import NoReturn
 from .user_profile import HubUserProfile
 from .credentials import TenantCredentialVault
 from .database import (
+    resolve_template,
     connect_hub_database,
     ensure_tenant,
     initialize_hub_database,
@@ -217,6 +218,7 @@ class HubAuthService:  # pylint: disable=too-many-public-methods
         username: str,
         password: str,
         role: str = "user",
+        template_id: str | None = None,
     ) -> HubUser:
         """Create an account with a stable ID and PBKDF2 password hash."""
         prepared = self.prepare_user(username, password)
@@ -224,7 +226,12 @@ class HubAuthService:  # pylint: disable=too-many-public-methods
             raise ValueError(f"Invalid role: {role}")
         try:
             with self._connect() as connection:
-                return self._insert_user(connection, prepared, role)
+                return self._insert_user(
+                    connection,
+                    prepared,
+                    role,
+                    template_id,
+                )
         except sqlite3.IntegrityError as exc:
             raise ValueError(
                 f"Username already exists: {prepared.username}",
@@ -234,9 +241,15 @@ class HubAuthService:  # pylint: disable=too-many-public-methods
         self,
         connection: sqlite3.Connection,
         prepared: _PreparedUser,
+        template_id: str | None = None,
     ) -> str:
         """Insert a prepared ordinary member in the caller's transaction."""
-        return self._insert_user(connection, prepared, "user").user_id
+        return self._insert_user(
+            connection,
+            prepared,
+            "user",
+            template_id,
+        ).user_id
 
     def prepare_user(self, username: str, password: str) -> _PreparedUser:
         """Validate and hash credentials before a database write lock."""
@@ -256,6 +269,7 @@ class HubAuthService:  # pylint: disable=too-many-public-methods
         connection: sqlite3.Connection,
         prepared: _PreparedUser,
         role: str,
+        template_id: str | None = None,
     ) -> HubUser:
         """Insert one prepared user through the caller-owned transaction."""
         ensure_tenant(
@@ -285,6 +299,10 @@ class HubAuthService:  # pylint: disable=too-many-public-methods
                 prepared.created_at,
                 prepared.created_at,
             ),
+        )
+        connection.execute(
+            "INSERT INTO hub_bindings(user_id,template_id) VALUES (?,?)",
+            (prepared.user_id, resolve_template(connection, template_id)),
         )
         row = connection.execute(
             "SELECT * FROM hub_users WHERE user_id = ?",

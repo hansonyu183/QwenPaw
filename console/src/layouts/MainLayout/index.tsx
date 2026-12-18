@@ -1,6 +1,12 @@
 import { useCallback, useMemo } from "react";
 import { Layout, Spin } from "antd";
-import { Routes, Route, useLocation, useNavigate } from "react-router-dom";
+import {
+  Navigate,
+  Routes,
+  Route,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import Sidebar from "../Sidebar";
 import AmbientLight from "../AmbientLight";
@@ -25,7 +31,6 @@ import {
   type ApprovalNotificationTarget,
 } from "../../notifications/approvalNavigation";
 
-import { HubModeContext } from "../../contexts/HubModeContext";
 import { SettingsSearchNavigation } from "../../pages/SettingsCenter/SettingsSearchNavigation";
 import { usePluginSettingsNavigation } from "../../pages/SettingsCenter/usePluginSettingsNavigation";
 
@@ -105,89 +110,90 @@ export default function MainLayout({ hubMode = false }: { hubMode?: boolean }) {
   );
 
   return (
-    <HubModeContext.Provider value={hubMode}>
-      <Layout className={styles.mainLayout}>
-        <SettingsSearchNavigation />
-        <SessionListPollingController />
-        <RouteDocumentTitle
-          title={pageTitle}
-          sessionId={
-            selectedKey === "core.chat"
-              ? getSessionIdFromPath(currentPath)
-              : undefined
-          }
-        />
-        <a
-          className={styles.skipLink}
-          href="#main-content"
-          onClick={() => document.getElementById("main-content")?.focus()}
+    <Layout className={styles.mainLayout}>
+      <SettingsSearchNavigation />
+      <SessionListPollingController />
+      <RouteDocumentTitle
+        title={pageTitle}
+        sessionId={
+          selectedKey === "core.chat"
+            ? getSessionIdFromPath(currentPath)
+            : undefined
+        }
+      />
+      <a
+        className={styles.skipLink}
+        href="#main-content"
+        onClick={() => document.getElementById("main-content")?.focus()}
+      >
+        {t("accessibility.skipToContent", "Skip to content")}
+      </a>
+      <AmbientLight />
+      {!settingsCenterActive && (
+        <Sidebar selectedKey={selectedKey} hubMode={hubMode} />
+      )}
+      <Layout className={styles.mainContentLayout}>
+        <Header showBrand={settingsCenterActive} />
+        <Content
+          id="main-content"
+          role="main"
+          tabIndex={-1}
+          className="page-container"
         >
-          {t("accessibility.skipToContent", "Skip to content")}
-        </a>
-        <AmbientLight />
-        {!settingsCenterActive && (
-          <Sidebar selectedKey={selectedKey} hubMode={hubMode} />
-        )}
-        <Layout className={styles.mainContentLayout}>
-          <Header showBrand={settingsCenterActive} />
-          <Content
-            id="main-content"
-            role="main"
-            tabIndex={-1}
-            className="page-container"
-          >
-            <ConsolePollService
-              onOpenApprovals={openApprovals}
-              onOpenNotification={navigate}
-            />
-            <AgentStatusPollingController />
-            <Slot name="content.statusBar" kind="fill" />
-            <div className="page-content">
-              <ChunkErrorBoundary
-                resetKey={currentPath}
-                canRestartRuntime={hubMode}
+          <ConsolePollService
+            onOpenApprovals={openApprovals}
+            onOpenNotification={navigate}
+          />
+          <AgentStatusPollingController />
+          <Slot name="content.statusBar" kind="fill" />
+          <div className="page-content">
+            <ChunkErrorBoundary
+              resetKey={currentPath}
+              canRestartRuntime={hubMode}
+            >
+              <ChunkRecoverySuspense
+                fallback={
+                  <Spin
+                    aria-label={t("common.loading")}
+                    style={{ display: "block", margin: "20vh auto" }}
+                  />
+                }
               >
-                <ChunkRecoverySuspense
-                  fallback={
-                    <Spin
-                      aria-label={t("common.loading")}
-                      style={{ display: "block", margin: "20vh auto" }}
+                <Routes>
+                  {hubMode && (
+                    <Route path="*" element={<Navigate to="/chat" replace />} />
+                  )}
+                  {renderableRoutes.map((r) => (
+                    <Route
+                      key={r.id}
+                      path={r.path}
+                      caseSensitive={r.caseSensitive}
+                      element={
+                        <PageShell
+                          title={getRouteTitle(r, i18n.language)}
+                          mode="compat"
+                        >
+                          {SettingsCenterPage &&
+                          pluginSettingsContext &&
+                          r.id === selectedKey ? (
+                            <SettingsCenterPage
+                              routeId={r.id}
+                              pluginContext={pluginSettingsContext}
+                            />
+                          ) : (
+                            <r.Component />
+                          )}
+                        </PageShell>
+                      }
                     />
-                  }
-                >
-                  <Routes>
-                    {renderableRoutes.map((r) => (
-                      <Route
-                        key={r.id}
-                        path={r.path}
-                        caseSensitive={r.caseSensitive}
-                        element={
-                          <PageShell
-                            title={getRouteTitle(r, i18n.language)}
-                            mode="compat"
-                          >
-                            {SettingsCenterPage &&
-                            pluginSettingsContext &&
-                            r.id === selectedKey ? (
-                              <SettingsCenterPage
-                                routeId={r.id}
-                                pluginContext={pluginSettingsContext}
-                              />
-                            ) : (
-                              <r.Component />
-                            )}
-                          </PageShell>
-                        }
-                      />
-                    ))}
-                  </Routes>
-                </ChunkRecoverySuspense>
-              </ChunkErrorBoundary>
-            </div>
-          </Content>
-        </Layout>
-        <Slot name="overlay.global" kind="fill" />
+                  ))}
+                </Routes>
+              </ChunkRecoverySuspense>
+            </ChunkErrorBoundary>
+          </div>
+        </Content>
       </Layout>
-    </HubModeContext.Provider>
+      <Slot name="overlay.global" kind="fill" />
+    </Layout>
   );
 }

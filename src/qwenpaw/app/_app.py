@@ -60,6 +60,7 @@ from .auth import (
 from .exception_handlers import register_exception_handlers
 from .response_compression import ResponseCompressionMiddleware
 from .migration import (
+    apply_personal_template,
     ensure_default_agent_exists,
     ensure_qa_agent_exists,
     migrate_legacy_skills_to_skill_pool,
@@ -345,7 +346,10 @@ async def _application_lifespan(  # pylint: disable=too-many-statements,too-many
     migrate_legacy_workspace_to_default_agent()
     ensure_default_agent_exists()
     migrate_legacy_skills_to_skill_pool()
-    ensure_qa_agent_exists()
+    if os.environ.get("QWENPAW_HUB_TEMPLATE"):
+        apply_personal_template()
+    else:
+        ensure_qa_agent_exists()
 
     from ..config.utils import get_agent_dirs
     from ..portability.transaction_journal import recover_import_transactions

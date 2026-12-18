@@ -512,3 +512,92 @@ def test_managed_personal_agents(tmp_path, monkeypatch):
         verify_mcp_credential(b, calls)
 
         check_retry(a, b, admin, calls, finance, monkeypatch)
+
+
+@pytest.mark.skipif(
+    os.getenv("QWENPAW_LOCAL_RUNTIME_E2E") != "1",
+    reason="requires native Local sandbox",
+)
+def test_template_onboarding(tmp_path):
+    from qwenpaw.hub.config import HubConfig
+    from qwenpaw.hub.control_app import create_hub_app
+
+    config = HubConfig()
+    config.control_plane.registration.mode = "invite"
+    hub = create_hub_app(root_dir=tmp_path, hub_config=config)
+    with TestClient(hub, client=("127.0.0.1", 1234)) as client:
+
+        def login(name, **extra):
+            credentials = {"username": name, "password": uuid4().hex}
+            if name == "alice":
+                admin.call("hub/admin/users", credentials)
+                path = "login"
+            else:
+                path = "register"
+            response = client.post(
+                "/api/auth/" + path,
+                json={**credentials, **extra},
+            )
+            return Member(client, response.raise_for_status().json())
+
+        admin = login("owner")
+        url = "hub/admin/templates"
+        (base,) = admin.call(url)
+        body = {"name": "Office", "language": "en", "prompt": "first"}
+        key = admin.call(url, body)["id"]
+        code = admin.call(
+            "hub/admin/invite-batches",
+            {
+                "template_id": key,
+                "request_id": uuid4().hex,
+            },
+        )["codes"][0]["code"]
+        admin.call(url + "/" + key, {**body, "prompt": "current"}, "PUT")
+        a = login("alice")
+        b = login("bob", invite_code=code)
+
+        def snapshot(user):
+            return (
+                [agent["id"] for agent in user.call("agents")["agents"]],
+                user.call("workspace/language")["language"],
+                user.call("workspace/files/SOUL.md")["content"],
+            )
+
+        assert snapshot(a) == (["default"], base["language"], base["prompt"])
+        assert snapshot(b) == (["default"], "en", "current")
+        assert a.runtime()["pid"] != b.runtime()["pid"]
+        for user in (a, b):
+            user.call(
+                "workspace/files/PROFILE.md",
+                {"content": user.uid},
+                "PUT",
+            )
+        for path, method in [
+            ("hub/runtimes", "POST"),
+            ("agents", "POST"),
+            ("agents/default/copy", "POST"),
+            ("agents/default", "DELETE"),
+            ("skills", "POST"),
+            ("models/custom-providers", "POST"),
+            ("workspace/files/SOUL.md", "PUT"),
+            (url + "/assign", "PUT"),
+        ]:
+            a.call(
+                path,
+                {"runtime_id": "extra"} if path == "hub/runtimes" else {},
+                method,
+                denied=True,
+            )
+        assert snapshot(a) == (["default"], base["language"], base["prompt"])
+        admin.call(
+            url + "/assign",
+            {"template_id": key, "user_ids": [a.uid, b.uid]},
+            "PUT",
+        )
+        a.call("hub/me/runtime/restart", {})
+        for user in (a, b):
+            assert snapshot(user) == (["default"], "en", "current")
+            assert (
+                user.call("workspace/files/PROFILE.md")["content"] == user.uid
+            )
+            user.runtime()

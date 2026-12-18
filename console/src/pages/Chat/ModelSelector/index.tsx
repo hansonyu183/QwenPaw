@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { HubModeContext } from "@/contexts/HubModeContext";
 import {
   BillingTag,
   CapabilityTags,
@@ -113,10 +115,12 @@ export default function ModelSelector({
   onPick,
   selectedSlot,
   onSelected,
-  showAdvancedModelControls = false,
+  showAdvancedModelControls: advanced = false,
   sessionId,
   chatId,
 }: ModelSelectorProps) {
+  const hubMode = useContext(HubModeContext);
+  const showAdvancedModelControls = advanced && !hubMode;
   const { t } = useTranslation();
   const [saving, setSaving] = useState(false);
   const [addingKey, setAddingKey] = useState<string | null>(null);
@@ -875,38 +879,40 @@ export default function ModelSelector({
             )}
           </>
         )}
-        <button
-          type="button"
-          className={styles.manageModelsEntry}
-          aria-expanded={isManagingProvider}
-          onClick={() => {
-            if (isManagingProvider) {
-              setAddingProvider(null);
-              return;
-            }
-            setCollapsedProviders((previous) => {
-              const next = new Set(previous);
-              next.delete(provider.id);
-              return next;
-            });
-            setManagingModels(true);
-            setAddingProvider(provider.id);
-          }}
-        >
-          <Plus size={14} />
-          <span>
-            {t(
-              provider.models.length
-                ? "modelSelector.manageModels"
-                : "modelSelector.addModels",
+        {!hubMode && (
+          <button
+            type="button"
+            className={styles.manageModelsEntry}
+            aria-expanded={isManagingProvider}
+            onClick={() => {
+              if (isManagingProvider) {
+                setAddingProvider(null);
+                return;
+              }
+              setCollapsedProviders((previous) => {
+                const next = new Set(previous);
+                next.delete(provider.id);
+                return next;
+              });
+              setManagingModels(true);
+              setAddingProvider(provider.id);
+            }}
+          >
+            <Plus size={14} />
+            <span>
+              {t(
+                provider.models.length
+                  ? "modelSelector.manageModels"
+                  : "modelSelector.addModels",
+              )}
+            </span>
+            {isManagingProvider ? (
+              <ChevronUp size={14} />
+            ) : (
+              <ChevronRight size={14} />
             )}
-          </span>
-          {isManagingProvider ? (
-            <ChevronUp size={14} />
-          ) : (
-            <ChevronRight size={14} />
-          )}
-        </button>
+          </button>
+        )}
       </div>
     );
   };
@@ -1130,7 +1136,9 @@ export default function ModelSelector({
                 : t("modelSelector.noProviders")}
             </strong>
           </div>
-          {!trimmedSearch && <p>{t("modelSelector.configureProviderHint")}</p>}
+          {!hubMode && !trimmedSearch && (
+            <p>{t("modelSelector.configureProviderHint")}</p>
+          )}
           {trimmedSearch ? (
             <button
               type="button"
@@ -1140,18 +1148,20 @@ export default function ModelSelector({
               {t("modelSelector.clearSearch")}
             </button>
           ) : (
-            <button
-              type="button"
-              className={styles.emptyAction}
-              onClick={() => {
-                setOpen(false);
-                navigate("/models");
-              }}
-            >
-              <Plus size={14} />
-              <span>{t("modelSelector.addProvider")}</span>
-              <ChevronRight size={14} />
-            </button>
+            !hubMode && (
+              <button
+                type="button"
+                className={styles.emptyAction}
+                onClick={() => {
+                  setOpen(false);
+                  navigate("/models");
+                }}
+              >
+                <Plus size={14} />
+                <span>{t("modelSelector.addProvider")}</span>
+                <ChevronRight size={14} />
+              </button>
+            )
           )}
         </div>
       );
@@ -1208,52 +1218,56 @@ export default function ModelSelector({
               <XCircle size={15} />
             </button>
           )}
-          <Tooltip title={t("modelSelector.freeModelsOnly")}>
-            <button
-              type="button"
-              className={styles.manageButton}
-              aria-label={t("modelSelector.freeModelsOnly")}
-              aria-pressed={activeTab === "free"}
-              onClick={() =>
-                setActiveTab(activeTab === "free" ? "pro" : "free")
-              }
-            >
-              <Gift size={17} />
-            </button>
-          </Tooltip>
-          <Tooltip
-            title={t(
-              managingModels
-                ? "common.done"
-                : "modelSelector.manageSelectorModels",
-            )}
-          >
-            <button
-              type="button"
-              className={[
-                styles.manageButton,
-                managingModels ? styles.manageDoneButton : "",
-              ].join(" ")}
-              aria-label={t(
-                managingModels
-                  ? "common.done"
-                  : "modelSelector.manageSelectorModels",
-              )}
-              onClick={() => {
-                setManagingModels((value) => !value);
-                setAddingProvider(null);
-              }}
-            >
-              {managingModels ? (
-                <>
-                  <Check size={15} />
-                  <span>{t("common.done")}</span>
-                </>
-              ) : (
-                <Settings size={17} />
-              )}
-            </button>
-          </Tooltip>
+          {!hubMode && (
+            <>
+              <Tooltip title={t("modelSelector.freeModelsOnly")}>
+                <button
+                  type="button"
+                  className={styles.manageButton}
+                  aria-label={t("modelSelector.freeModelsOnly")}
+                  aria-pressed={activeTab === "free"}
+                  onClick={() =>
+                    setActiveTab(activeTab === "free" ? "pro" : "free")
+                  }
+                >
+                  <Gift size={17} />
+                </button>
+              </Tooltip>
+              <Tooltip
+                title={t(
+                  managingModels
+                    ? "common.done"
+                    : "modelSelector.manageSelectorModels",
+                )}
+              >
+                <button
+                  type="button"
+                  className={[
+                    styles.manageButton,
+                    managingModels ? styles.manageDoneButton : "",
+                  ].join(" ")}
+                  aria-label={t(
+                    managingModels
+                      ? "common.done"
+                      : "modelSelector.manageSelectorModels",
+                  )}
+                  onClick={() => {
+                    setManagingModels((value) => !value);
+                    setAddingProvider(null);
+                  }}
+                >
+                  {managingModels ? (
+                    <>
+                      <Check size={15} />
+                      <span>{t("common.done")}</span>
+                    </>
+                  ) : (
+                    <Settings size={17} />
+                  )}
+                </button>
+              </Tooltip>
+            </>
+          )}
         </div>
       )}
 

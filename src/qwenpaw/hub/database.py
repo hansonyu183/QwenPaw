@@ -70,6 +70,16 @@ def initialize_hub_database(database_path: Path) -> None:
         _validate_existing_columns(connection)
         connection.executescript(_SCHEMA_SQL)
         connection.execute("BEGIN IMMEDIATE")
+        connection.execute(
+            "INSERT INTO hub_templates "
+            "SELECT 'default', 'ZAgent', '', 'zh', '你是 ZAgent，用户的专属助手。', 1 "
+            "WHERE NOT EXISTS (SELECT 1 FROM hub_templates)",
+        )
+        connection.execute(
+            "INSERT OR IGNORE INTO hub_bindings(user_id, template_id) "
+            "SELECT user_id, id FROM hub_users CROSS JOIN hub_templates "
+            "WHERE is_default=1 AND deleted_at IS NULL",
+        )
         migrated = migrate_hub_settings(connection, utc_now())
         connection.execute(
             "INSERT OR IGNORE INTO hub_schema(key, value) VALUES (?, ?)",
@@ -92,6 +102,17 @@ def initialize_hub_database(database_path: Path) -> None:
         logging.getLogger(__name__).info(
             "Upgraded legacy Hub registration and model settings",
         )
+
+
+def resolve_template(db: sqlite3.Connection, template_id: str | None) -> str:
+    """Resolve the default inside the caller's onboarding transaction."""
+    row = db.execute(
+        "SELECT id FROM hub_templates WHERE id=? OR (? IS NULL AND is_default=1)",
+        (template_id, template_id),
+    ).fetchone()
+    if not row:
+        raise ValueError("Unknown template")
+    return row[0]
 
 
 def ensure_tenant(
@@ -297,6 +318,22 @@ CREATE TABLE IF NOT EXISTS hub_users (
     deleted_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS hub_templates (
+    id TEXT PRIMARY KEY,
+    name TEXT UNIQUE NOT NULL,
+    description TEXT NOT NULL,
+    language TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    is_default INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS hub_one_default
+    ON hub_templates(is_default) WHERE is_default=1;
+CREATE TABLE IF NOT EXISTS hub_bindings (
+    user_id TEXT PRIMARY KEY REFERENCES hub_users(user_id),
+    template_id TEXT NOT NULL REFERENCES hub_templates(id)
+);
+CREATE INDEX IF NOT EXISTS hub_template_members ON hub_bindings(template_id);
+
 CREATE TABLE IF NOT EXISTS runtimes (
     runtime_id TEXT PRIMARY KEY,
     tenant_id TEXT NOT NULL,
@@ -412,6 +449,15 @@ _REQUIRED_COLUMNS = {
         "revision",
         "deleted_at",
     },
+    "hub_templates": {
+        "id",
+        "name",
+        "description",
+        "language",
+        "prompt",
+        "is_default",
+    },
+    "hub_bindings": {"user_id", "template_id"},
     "hub_users": {
         "user_id",
         "profile_json",

@@ -67,16 +67,14 @@ export default function HubShell(props: Props) {
           <Activity size={23} />
         </span>
         <div>
-          <strong>
-            QwenPaw <b>Hub</b>
-          </strong>
+          <strong>ZAgent</strong>
           <small>{t("hub.brand.controlPlane")}</small>
         </div>
       </div>
       <div className={styles.workspace}>
         <span className={styles.workspaceMark}>Q</span>
         <span>
-          QwenPaw<small>{t("hub.overview.localIsolation")}</small>
+          ZAgent<small>{t("hub.overview.localIsolation")}</small>
         </span>
       </div>
       <nav

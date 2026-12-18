@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { HubModeContext } from "@/contexts/HubModeContext";
 import {
   useCallback,
   useEffect,
@@ -356,6 +358,7 @@ export default function SettingsCenter({
   const { isDark } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
+  const hubMode = useContext(HubModeContext);
   const routes = useRoutes();
   const pluginSearch = usePluginSettingsSearch();
   const selectedAgent = useAgentStore((state) => state.selectedAgent);
@@ -861,7 +864,8 @@ export default function SettingsCenter({
               ]),
             }))}
           />
-          {activePage?.routeId &&
+          {!hubMode &&
+            activePage?.routeId &&
             SETTINGS_GROUPS[1].pages.some(
               (page) => page.key === activePage.key,
             ) && <SettingsAgentSelector />}
@@ -895,7 +899,7 @@ export default function SettingsCenter({
               {visibleGroups.map((group) => (
                 <section key={group.key} className={styles.navGroup}>
                   <h2>{t(group.labelKey, group.fallback)}</h2>
-                  {group.key === "agent-configuration" && (
+                  {!hubMode && group.key === "agent-configuration" && (
                     <SettingsAgentSelector />
                   )}
                   {group.pages.map((page) => {

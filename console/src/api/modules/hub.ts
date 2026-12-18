@@ -304,10 +304,15 @@ export const hubApi = {
     request<void>(`/hub/runtimes/${runtimeId}`, { method: "DELETE" }),
   listUsers: (params: HubUserListParams = {}) =>
     request<HubPage<HubUser>>(listPath("/hub/admin/users", params)),
-  createUser: (username: string, password: string, role: HubUser["role"]) =>
+  createUser: (
+    username: string,
+    password: string,
+    role: HubUser["role"],
+    template_id?: string,
+  ) =>
     request<HubUser>("/hub/admin/users", {
       method: "POST",
-      body: JSON.stringify({ username, password, role }),
+      body: JSON.stringify({ username, password, role, template_id }),
     }),
   updateUser: (
     userId: string,

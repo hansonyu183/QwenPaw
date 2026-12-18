@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body, HTTPException, Path, Request
@@ -222,6 +223,10 @@ async def update_mcp_client(
     updates: MCPClientUpdateRequest = Body(...),
 ) -> MCPClientInfo:
     """Update an existing MCP client configuration."""
+    if os.getenv(
+        "QWENPAW_RUNTIME_MODE",
+    ) == "hub" and updates.model_fields_set != {"env"}:
+        raise HTTPException(403, "Hub manages MCP configuration")
     agent = await _agent_for_request(request)
     return await _mcp_service(agent).update_client(client_key, updates)
 

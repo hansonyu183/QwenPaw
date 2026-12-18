@@ -17,7 +17,7 @@ from qwenpaw.drivers.storage import card_path, dump_card, load_card
 from qwenpaw.hub.control_app import create_hub_app
 from qwenpaw.hub.model_service.api_models import BudgetBody, ModelBody
 from qwenpaw.hub.models import RuntimeSpec, RuntimeState
-from qwenpaw.utils.io_utils import write_json_atomic, write_text_atomic
+from qwenpaw.utils.io_utils import write_json_atomic
 
 
 def runtime_client(record, vault):
@@ -116,6 +116,23 @@ def create_lab(root, transport):
                 raise HTTPException(403)
             return json.loads(row["body"]), row
 
+    # P0 varies capabilities independently of the shipping P1 template store.
+    credentials = service.credential_provider
+
+    def lab_credentials(record):
+        template, _ = member(record.owner_user_id)
+        return {
+            **credentials(record),
+            "QWENPAW_HUB_TEMPLATE": json.dumps(
+                {
+                    "language": template["language"],
+                    "prompt": template["prompt"],
+                },
+            ),
+        }
+
+    service.credential_provider = lab_credentials
+
     def sync(uid):
         try:
             result = apply(uid)
@@ -209,7 +226,7 @@ def create_lab(root, transport):
         configure_mcp(workspace, enabled)
         path = workspace / "agent.json"
         config = json.loads(path.read_text())
-        config.update(language=template["language"], active_model=slot)
+        config.update(active_model=slot)
         tool = bool(template["tool"] and prefs["tool"])
         config["tools"]["builtin_tools"]["get_current_time"]["enabled"] = tool
         skill = bool(template["mandatory"] or prefs["skill"])
@@ -222,7 +239,6 @@ def create_lab(root, transport):
             if not update("docx")["success"]:
                 raise ValueError("skill update failed")
         write_json_atomic(path, config)
-        write_text_atomic(workspace / "SOUL.md", template["prompt"])
         if not running:
             return "pending"
         record = service.start(record.runtime_id)

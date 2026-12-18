@@ -20,6 +20,8 @@ import {
 import { useTranslation } from "react-i18next";
 import enUS from "antd/locale/en_US";
 import { useUiLocale } from "./hooks/useUiLocale";
+import { HubModeContext } from "./contexts/HubModeContext";
+import { useAgentStore } from "./stores/agentStore";
 import MainLayout from "./layouts/MainLayout";
 import { useTheme } from "./contexts/ThemeContext";
 import { FontSizeProvider } from "./contexts/FontSizeContext";
@@ -365,6 +367,11 @@ function AppInner({
 }) {
   useDesktopTrayLabels();
   const hubMode = backendInfo.mode === "hub";
+  useEffect(() => {
+    if (hubMode && useAgentStore.getState().selectedAgent !== "default") {
+      useAgentStore.getState().setSelectedAgent("default");
+    }
+  }, [hubMode]);
   const basename = getRouterBasename(window.location.pathname);
   const { i18n } = useTranslation();
   const { isDark, previewTheme: userTheme } = useTheme();
@@ -498,7 +505,9 @@ function AppInner({
               authStatus={backendInfo.authStatus}
             >
               <RuntimeAvailabilityGuard enabled={hubMode}>
-                <MainLayout hubMode={hubMode} />
+                <HubModeContext.Provider value={hubMode}>
+                  <MainLayout hubMode={hubMode} />
+                </HubModeContext.Provider>
               </RuntimeAvailabilityGuard>
             </AuthGuard>
           }
