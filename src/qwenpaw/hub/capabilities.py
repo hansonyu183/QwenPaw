@@ -3,7 +3,6 @@
 
 import base64
 import inspect
-import io
 import json
 import shutil
 import tempfile
@@ -37,10 +36,11 @@ class Service(StrictBody):
 def unpack_plugin(archive, directory):
     from ..plugins.archive import find_plugin_root, safe_extract_zip
 
-    with zipfile.ZipFile(
-        io.BytesIO(base64.b64decode(archive, validate=True)),
-    ) as z:
-        safe_extract_zip(z, directory)
+    # Release the decoded buffer before expanding the plugin.
+    with tempfile.TemporaryFile() as package:
+        package.write(base64.b64decode(archive, validate=True))
+        with zipfile.ZipFile(package) as z:
+            safe_extract_zip(z, directory)
     return find_plugin_root(Path(directory))
 
 
@@ -67,7 +67,7 @@ def skill_source(name, definition):
         finally:
             shutil.rmtree(directory)
     elif definition.get("content") is not None:
-        with staged_skill_dir(name) as source:
+        with staged_skill_dir("upload") as source:
             write_skill_to_dir(source, definition["content"])
             yield source
     else:
@@ -155,7 +155,7 @@ class Definition(StrictBody):
                 )
                 if declared != name:
                     raise ValueError("Skill name does not match")
-                scan_skill_dir_or_raise(source, name)
+                scan_skill_dir_or_raise(source, declared)
             return
         fn = builtin_tools().get(name)
         if not fn:
