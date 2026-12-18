@@ -327,6 +327,8 @@ After installation, configure your model in **Console → Settings → Models**,
 - [Configure Cron](https://qwenpaw.agentscope.io/docs/cron) for scheduled tasks and automation
 - See the full [Quick Start guide](https://qwenpaw.agentscope.io/docs/quickstart) for all options and verification steps
 
+By default, startup creates the built-in QA agent if it is missing. Set `agents.create_qa_agent` to `false` in the global `config.json` to skip automatic creation. Existing agents and workspaces are preserved.
+
 ---
 
 ## Terminal UI (TUI)

@@ -2679,6 +2679,8 @@ class AgentProfileConfig(BaseModel):
 class AgentsConfig(BaseModel):
     """Agents configuration (root config.json only contains references)."""
 
+    create_qa_agent: bool = True
+
     active_agent: str = Field(
         default="default",
         description="Currently active agent ID",
