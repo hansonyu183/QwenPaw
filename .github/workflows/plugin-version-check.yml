@@ -2,6 +2,12 @@ name: Plugin Versions
 
 on:
   pull_request:
+    paths-ignore:
+      - '*.md'
+      - 'docs/**/*.md'
+      - 'tests/**/README.md'
+      - 'tests/**/README_zh.md'
+      - 'website/public/docs/**/*.md'
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:

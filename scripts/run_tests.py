@@ -9,13 +9,13 @@ Usage:
 Options:
     -u, --unit [DIR]      Run unit tests (optionally specify subdirectory)
     -i, --integrated      Run integration tests (tests/integration)
-    -a, --all             Run all tests (default)
+    -a, --all             Run all tests
     -c, --coverage        Generate coverage report
     -p, --parallel        Run tests in parallel
     -h, --help            Show this help message
 
 Examples:
-    python scripts/run_tests.py                    # Run all tests
+    python scripts/run_tests.py                    # Test changed paths
     python scripts/run_tests.py -u                 # Run all unit tests
     python scripts/run_tests.py -u providers       # Run unit tests in providers
     python scripts/run_tests.py -i                 # Run integration tests
@@ -23,7 +23,7 @@ Examples:
     python scripts/run_tests.py -p                 # Run tests in parallel
 
 Notes:
-    * The default ``-a`` run executes the complete ``tests/unit`` tree
+    * The explicit ``-a`` run executes the complete ``tests/unit`` tree
       (root-level files included), ``tests/contract`` and
       ``tests/integration`` — the same tiers GitHub Actions runs.
     * A missing test suite directory is reported as an error with a
@@ -244,7 +244,7 @@ def main() -> int:
         "-a",
         "--all",
         action="store_true",
-        help="Run all tests (default)",
+        help="Run all tests",
     )
     parser.add_argument(
         "-c",
@@ -264,6 +264,12 @@ def main() -> int:
     # Get project root
     script_path = Path(__file__).resolve()
     project_root = script_path.parents[1]
+
+    if len(sys.argv) == 1:
+        return subprocess.call(
+            [sys.executable, "scripts/test_plan.py"],
+            cwd=project_root,
+        )
 
     # Check if pytest is installed
     if not check_pytest():

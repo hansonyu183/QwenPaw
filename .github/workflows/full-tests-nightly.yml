@@ -4,8 +4,7 @@ name: Full Tests Nightly
 # E2E Playwright + frontend vitest) with combined four-tier backend
 # coverage plus separately reported frontend coverage.
 #
-# tests.yml runs the PR (p0) and pre-merge (p0+p1) integration tiers
-# gated by event name; this workflow exercises the full integration suite
+# tests.yml selects focused tests or P0/P1 for core changes; this workflow exercises the full integration suite
 # (all markers including p2), the full E2E Playwright suite against a
 # live backend, the console vitest suite with coverage, and re-runs unit /
 # contract on every supported platform/python combo to catch nightly drift.

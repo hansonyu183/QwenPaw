@@ -58,8 +58,7 @@ adding a test, ask:
 
 ### `p0` — Critical (PR smoke gate)
 
-Failure means the product is essentially unusable. Every PR must pass
-these. Covers:
+Failure means the product is essentially unusable. L3 changes must pass these. Covers:
 
 - **Messaging main path** — `/api/messages/send` core flow, default-agent
   routing
@@ -233,6 +232,5 @@ Each worker combines its own subprocess data; the controller merges all at the e
 - **Windows coverage is opt-in**: by default Windows skips subprocess
   coverage. To collect it, trigger `full-tests-nightly.yml` via
   `workflow_dispatch` with `coverage_platforms=windows` (or `all`).
-  Scheduled nightly runs collect all 4 platforms automatically.
-  `tests.yml` (PR/push gate) always collects coverage on ubuntu/py3.10
-  only.
+  Scheduled runs collect integration coverage on Linux, macOS and Windows
+  with Python 3.11. The PR/push gate does not collect coverage.

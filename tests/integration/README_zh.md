@@ -22,8 +22,8 @@ make test-integration
 # 或直接:
 pytest tests/integration/ --no-cov
 
-# 按优先级(PR 必跑 / 每夜回归 / 全面契约)
-pytest tests/integration/ -m p0 --no-cov   # ~2 分钟,PR 必跑冒烟
+# 按优先级(L3 必跑 / 每夜回归 / 全面契约)
+pytest tests/integration/ -m p0 --no-cov   # ~2 分钟,L3 必跑冒烟
 pytest tests/integration/ -m p1 --no-cov   # 每夜 / 合入回归
 pytest tests/integration/ -m p2 --no-cov   # 异常路径与契约
 
@@ -46,9 +46,9 @@ pytest tests/integration/test_agents.py::test_api_agents_list_create_get_delete 
 > *"如果它挂了,用户还能正常发消息并收到回复吗?"*
 > 能 → `p1` 或 `p2`;不能 → `p0`。
 
-### `p0` — 命脉(PR 必跑冒烟)
+### `p0` — 命脉(L3 必跑冒烟)
 
-挂了产品基本不可用,每个 PR 必须通过。覆盖:
+挂了产品基本不可用,L3 改动必须通过。覆盖:
 
 - **消息收发主链路** — `/api/messages/send` 核心流程、默认 agent 路由
 - **Agent / Chat / Skills 核心 CRUD** — 列表、增、查、删、启停、system

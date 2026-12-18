@@ -1,13 +1,19 @@
 # CoPaw Test & Coverage Makefile
 
-.PHONY: test test-unit test-contract test-integration test-channel test-channel-contract coverage-full clean gen-browser-manual install-dev install-mail-mcp
+.PHONY: test test-plan test-all test-unit test-contract test-integration test-channel test-channel-contract coverage-full clean gen-browser-manual install-dev install-mail-mcp
 
 # Cross-platform default (override with: make PYTHON=python3.12 <target>)
 PYTHON ?= python
 PYTEST := $(PYTHON) -m pytest
 
-# Default: run all tests
+# Default: select tests from the working tree and branch diff.
 test:
+	$(PYTHON) scripts/test_plan.py
+
+test-plan:
+	$(PYTHON) scripts/test_plan.py --plan
+
+test-all:
 	$(PYTEST) tests/ -v --tb=short -q
 
 # Unit tests only
