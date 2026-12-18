@@ -107,6 +107,12 @@ def test_node_version_changes_trigger_changedetection_workflows(
     assert f".nvmrc" in push_paths
 
     changes_steps = workflow[f"jobs"][f"changes"][f"steps"]
+    if workflow_name == "tests.yml":
+        assert any(
+            "scripts/test_plan.py" in step.get("run", "")
+            for step in changes_steps
+        )
+        return
     paths_filter = next(
         step[f"with"][f"filters"]
         for step in changes_steps

@@ -67,15 +67,10 @@ docs(skills): document Skills Hub import
 
 ### 4. Code and Quality
 
-- **Required local gate (must pass before push/PR):**
-  ```bash
-  pip install -e ".[dev,test,full]"
-  pre-commit install
-  pre-commit run --all-files
-  pytest
-  ```
-- **If pre-commit modifies files:** Commit those changes, then rerun
-  `pre-commit run --all-files` until it passes cleanly.
+- **Local gate** Run `make test-plan` and then `make test` (also the default for `python scripts/run_tests.py`). The diff uses the merge base with `origin/main` and includes local and untracked files. Documentation alone needs only whitespace and relative file link checks, without pytest or a browser.
+- For code, install `pip install -e ".[dev,test,full]" -r plugins/bundle/cloudpaw/requirements.txt` and run `pre-commit run --from-ref "$(git merge-base origin/main HEAD)" --to-ref HEAD` again after committing fixes.
+- [Backend selection](scripts/test_plan.py) skips unrelated changes at L0 and runs changed unit files at L1. L2 defaults to module unit, contract, integration and startup checks. Direct contract or integration test edits select those files. Shared runtime, access controls, app entry point, build settings and shared test infrastructure use L3 (unit, contract and P0/P1). Mixed changes combine targets at the highest applicable tier.
+- Use `make test-all` for the full Python tree. Reserve L4 for explicit full runs, nightly and release verification. Console changes also run Vitest with UI smoke in CI. Runtime Markdown and fixtures count as code.
 - **CI policy:** Pull requests with failing pre-commit checks are not merge-ready.
 - **Frontend formatting:** If your changes involve the `console` or `website` directories, run the formatter before committing:
   ```bash
