@@ -6,9 +6,9 @@
 > [AgentScope Runtime 协议文档（中文）](https://runtime.agentscope.io/zh/protocol.html)
 
 > ⚠️ **安全提醒**：
-> 如果您的 QwenPaw 实例对**公网开放**，强烈建议启用 [Web 登录认证](./security#Web-登录认证)！
+> 如果您的 QwenPaw 实例对**公网开放**，强烈建议启用 [Web 登录认证](/docs/security#Web-登录认证)！
 > 未启用认证的公网实例存在严重安全风险，任何人都可以访问和控制您的 Agent。
-> 详见文档末尾的 [Web 认证令牌](#web-认证令牌可选) 章节。
+> 详见文档末尾的 [Web 认证令牌](/docs/api-tutorial#Web-认证令牌可选) 章节。
 
 ## 概述
 
@@ -44,14 +44,9 @@ POST /api/console/chat
 2. Agent ID 通常显示在 Agent 选择器中
 3. 默认的 Agent ID 为 `default`
 
-### Localhost 自动免认证
+### 本地与远程请求
 
-⚠️ **重要提示**：
-
-- **来自 `localhost` (127.0.0.1 或 ::1) 的请求会自动跳过 Web 认证**
-- 这是为了方便本地开发和 CLI 工具（`qwenpaw`）使用
-- 即使启用了 Web 认证，本地请求也**不需要**提供 `Authorization` 令牌
-- 如果从**远程机器**访问，则必须提供有效的认证令牌
+以下示例假设独立运行的 App 已启用 Web 认证并注册用户，且 `security.allow_no_auth_hosts` 使用默认值。本机回环直连默认免认证。远程请求请携带有效的 Bearer 令牌。
 
 **示例**：
 
@@ -60,17 +55,15 @@ POST /api/console/chat
 curl -X POST http://localhost:8088/api/console/chat \
   -H "Content-Type: application/json" \
   -H "X-Agent-Id: default" \
-  -d '{"input": [...]}'
+  -d '{"input":[{"role":"user","content":[{"type":"text","text":"你好"}]}],"channel":"console"}'
 
 # 远程请求 - 需要 Authorization 令牌
-curl -X POST http://your-server.com:8088/api/console/chat \
+curl -X POST https://your-server.example/api/console/chat \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <YOUR_TOKEN>" \
   -H "X-Agent-Id: default" \
-  -d '{"input": [...]}'
+  -d '{"input":[{"role":"user","content":[{"type":"text","text":"你好"}]}],"channel":"console"}'
 ```
-
-> **提示**：如果启用了 [Web 登录认证](./security#Web-登录认证)并从远程访问，需要提供身份验证令牌。详见文档末尾的 [Web 认证令牌](#web-认证令牌可选) 部分。
 
 ## 请求格式
 
@@ -605,7 +598,7 @@ curl -X POST http://localhost:8088/api/console/chat \
 
 ### Web 认证令牌（可选）
 
-如果启用了 [Web 登录认证](./security#Web-登录认证)（`QWENPAW_AUTH_ENABLED=true`），所有 API 请求都需要提供身份验证令牌。
+独立 App 启用 [Web 登录认证](/docs/security#Web-登录认证)（`QWENPAW_AUTH_ENABLED=true`）并完成用户注册后，访问受保护的 API 需要令牌，符合免认证条件的客户端除外。注册和登录接口保持公开。
 
 #### 注册账号
 
@@ -776,7 +769,6 @@ curl -X POST http://localhost:8088/api/console/chat \
   - 最长：100 年
 - **格式**：HMAC-SHA256 签名令牌
 - **存储**：建议安全存储，不要硬编码在代码中
-- **本地免认证**：来自 `127.0.0.1` 或 `::1` 的请求自动跳过认证
 - **多令牌共存**：
   - ⚠️ 每次登录都会创建新令牌，旧令牌不会自动失效
   - 只要令牌未过期且签名有效，多个令牌可以同时使用
@@ -928,15 +920,15 @@ curl http://localhost:8088/api/version
 
 ## 相关文档
 
-- [Console 使用指南](./console)
-- [安全设置](./security)
-- [多智能体](./multi-agent)
-- [频道配置](./channels)
+- [Console 使用指南](/docs/console)
+- [安全设置](/docs/security)
+- [多智能体](/docs/multi-agent)
+- [频道配置](/docs/channels)
 
 ## 获取帮助
 
 如果你在使用 API 时遇到问题：
 
-1. 查看 [FAQ](./faq) 了解常见问题
-2. 加入 [社区](./community) 寻求帮助
+1. 查看 [FAQ](/docs/faq) 了解常见问题
+2. 加入 [社区](/docs/community) 寻求帮助
 3. 在 GitHub 上提交 [Issue](https://github.com/agentscope-ai/QwenPaw/issues)

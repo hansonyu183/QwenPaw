@@ -28,7 +28,7 @@ The sidebar on the left lists all features in four groups — **Chat**, **Contro
 walk through each feature in order.
 
 > **Not seeing the Console?** Make sure the frontend has been built. See
-> [CLI](./cli).
+> [CLI](/docs/cli).
 
 ## Reverse-proxy subpath deployment
 
@@ -202,7 +202,7 @@ After new-mail automation is enabled for an agent, each message not blocked by
 mail access control creates an event here. When processing finishes, Inbox also
 shows the final summary and tool execution trace. The first monitor start only establishes the current UID
 baseline; it does not process historical messages. See
-[Mailbox Management](./mailbox#Automate-New-Mail) for the full pipeline.
+[Mailbox Management](/docs/mailbox#Automate-New-Mail) for the full pipeline.
 
 **Mail access control:**
 When mailbox access control is enabled, Inbox shows a **Mail access control**
@@ -228,13 +228,13 @@ iMessage, etc.): enable/disable and credentials.
 
 1. Click the channel card you want to configure.
 2. A settings panel slides out on the right. Turn on **Enable**.
-3. Fill in required credentials — each channel differs; see [Channels](./channels).
+3. Fill in required credentials — each channel differs; see [Channels](/docs/channels).
 4. Click **Save**. Changes take effect in seconds, no restart required.
 
 **Disable a channel:**
 Open the same panel, turn off **Enable**, then click **Save**.
 
-> For credential setup details, see [Channels](./channels).
+> For credential setup details, see [Channels](/docs/channels).
 
 ---
 
@@ -326,7 +326,7 @@ optionally deliver the reply to a chosen target.
 - **Active hours** (optional) — Only fire within a daily window to avoid night
   noise.
 
-Click **Save** to apply. See [Heartbeat](./heartbeat) for wording and semantics.
+Click **Save** to apply. See [Heartbeat](/docs/heartbeat) for wording and semantics.
 
 ---
 
@@ -341,7 +341,7 @@ Edit files that define QwenPaw's persona and behavior — `SOUL.md`, `AGENTS.md`
 > You can run multiple independent agents in one QwenPaw instance, each with its own
 > workspace, configuration, memory, and history. Agents can collaborate. Use the
 > switcher at the top of the Console to change the active agent. See
-> [Multi-Agent](./multi-agent).
+> [Multi-Agent](/docs/multi-agent).
 
 ![Files](https://img.alicdn.com/imgextra/i4/O1CN01t4qBnMuxFiE3FPfU_!!6000000007331-2-tps-1600-1000.png)
 
@@ -368,7 +368,7 @@ memory backends do not expose the Tags tab or clickable preview tags.
 
 **Workspace backup and restore:**
 Use **Settings → Backup** to create, export, import, and restore backups.
-See [Backup & Restore](./backup).
+See [Backup & Restore](/docs/backup).
 
 The legacy `GET /api/workspace/download` and `POST /api/workspace/upload`
 endpoints, including their `/api/agents/{agentId}/workspace/...` variants,
@@ -383,7 +383,7 @@ individual files locally and upload them through Files if needed.
 > Sidebar: **Workspace → Skills**
 
 Manage skills that extend QwenPaw (e.g. read PDF, create Word, fetch news). More
-detail: [Skills](./skills).
+detail: [Skills](/docs/skills).
 
 ![Skills](https://img.alicdn.com/imgextra/i1/O1CN01WZVqv54JHFG3FPfU_!!6000000003648-2-tps-1600-1000.png)
 
@@ -442,7 +442,7 @@ to the **current agent** immediately.
 The **browser** tool card carries one extra button that switches between the
 **New (Beta)** and **Legacy (compat)** browser implementations. It is written to
 the global configuration, applies to every agent, and takes effect only after a
-service restart — see [Browser](./browser).
+service restart — see [Browser](/docs/browser).
 
 ---
 
@@ -487,7 +487,7 @@ Agent reload. If a previously selected plugin is unavailable, the Console keeps
 the selection visible as unavailable instead of silently changing the Agent to
 another memory store.
 
-For mechanics, see [Context](./context), [Long-term Memory](./memory), [Embedding Models](./embedding), and [Config & working directory](./config).
+For mechanics, see [Context](/docs/context), [Long-term Memory](/docs/memory), [Embedding Models](/docs/embedding), and [Config & working directory](/docs/config).
 
 ---
 
@@ -502,14 +502,14 @@ when multiple agents collaborate — write a clear role.
 
 **Current agent** at the top-left of the Console selects which agent you operate
 on; this page edits each agent's metadata (name, description, custom workspace
-path, etc.). See [Multi-Agent](./multi-agent).
+path, etc.). See [Multi-Agent](/docs/multi-agent).
 
 For a native QwenPaw agent, this page also configures **Email Management**.
 Connect an existing personal mailbox or prepare a dedicated mailbox for later
 registration, then keep automation off or wake the agent for every new message.
 Mail access control is available when automation is on. Third-party agent
 backends do not support mail configuration. See
-[Mailbox Management and Automation](./mailbox) for setup and supported providers.
+[Mailbox Management and Automation](/docs/mailbox) for setup and supported providers.
 
 ---
 
@@ -517,7 +517,7 @@ backends do not support mail configuration. See
 
 > Sidebar: **Settings → Models**
 
-Configure LLM providers and select the default model for agents. See [Models](./models) for details on provider and model configuration.
+Configure LLM providers and select the default model for agents. See [Models](/docs/models) for details on provider and model configuration.
 
 ![Global defaults and cloud providers](https://img.alicdn.com/imgextra/i3/O1CN01HJqMiEzR7MJ3FPfU_!!6000000005835-2-tps-1600-1000.png)
 
@@ -534,7 +534,7 @@ On this page you can:
 
 > Sidebar: **Settings → Skill pool**
 
-Global skill management. More detail: [Skills](./skills).
+Global skill management. More detail: [Skills](/docs/skills).
 
 ![Skill pool](https://img.alicdn.com/imgextra/i3/O1CN01bNwK3sTtDPG3FPfU_!!6000000005932-2-tps-1600-1000.png)
 
@@ -580,7 +580,7 @@ Select rows → click **Delete** in the toolbar → confirm.
 > **Note:** Variable validity is your responsibility. QwenPaw only stores and loads
 > values.
 >
-> See [Config — Environment variables](./config#environment-variables).
+> See [Config — Environment variables](/docs/config#Environment-Variables).
 
 ---
 
@@ -592,7 +592,7 @@ Skills, MCP, plugins, and scheduled tasks into the selected QwenPaw agent.
 Select a destination agent using the native QwenPaw backend, then follow
 **Applications → Choose content → Import**. Plugins are not selected by default.
 Afterwards, check Skill/MCP activation and review imported schedules separately.
-Import endpoints allow local access only. See [Import](./import) for the
+Import endpoints allow local access only. See [Import](/docs/import) for the
 complete workflow.
 
 ---
@@ -623,7 +623,7 @@ Tabs for **tool guard**, **file guard**, **skill scanner**, etc.: control
 dangerous-tool parameter blocking, sensitive path access, and skill package
 scanning policy.
 
-Click **Save** after changing toggles or rules. Details: [Security](./security).
+Click **Save** after changing toggles or rules. Details: [Security](/docs/security).
 
 ---
 
@@ -644,7 +644,7 @@ Ask e.g. "How many tokens have I used?" or "Show token usage." The agent calls
 `get_token_usage` and returns stats.
 
 > Data is stored in `~/.qwenpaw/token_usage.json`. Override the filename with
-> `QWENPAW_TOKEN_USAGE_FILE`. See [Config — Environment variables](./config#environment-variables).
+> `QWENPAW_TOKEN_USAGE_FILE`. See [Config — Environment variables](/docs/config#Environment-Variables).
 
 ---
 
@@ -664,7 +664,7 @@ model (same settings apply to voice input in chat and channel voice messages).
 
 **Whisper API setup:**
 
-1. Add an OpenAI-compatible provider under [Models](#models).
+1. Add an OpenAI-compatible provider under [Models](/docs/console#Models).
 2. Make sure the provider supports `audio/transcriptions` and has a valid API
    key.
 3. Return here and select that provider as the Whisper API backend.
@@ -729,15 +729,15 @@ Password submissions require `Content-Type: application/json`; plain-text and fo
 
 ## Related Pages
 
-- [Config & working directory](./config) — Config fields, providers, env vars
-- [Channels](./channels) — Per-channel setup and credentials
-- [Skills](./skills) — Built-in skills and custom skills
-- [Mailbox Management](./mailbox) — Connect, triage, and control mail access
-- [Browser](./browser) — Browser tool tracks, identities, and settings
-- [Chrome extension](./chrome) — Connect QwenPaw to your own Chrome
-- [Heartbeat](./heartbeat) — Heartbeat configuration
-- [Context](./context) — Compaction and context
-- [Security](./security) — Web login, tool guard, file guard
-- [CLI](./cli) — Command-line reference
-- [Multi-Agent](./multi-agent) — Multi-agent setup, management, collaboration
-- [Mobile Web App](./mobile) — Platform connection, phone sign-in, and home-screen installation
+- [Config & working directory](/docs/config) — Config fields, providers, env vars
+- [Channels](/docs/channels) — Per-channel setup and credentials
+- [Skills](/docs/skills) — Built-in skills and custom skills
+- [Mailbox Management](/docs/mailbox) — Connect, triage, and control mail access
+- [Browser](/docs/browser) — Browser tool tracks, identities, and settings
+- [Chrome extension](/docs/chrome) — Connect QwenPaw to your own Chrome
+- [Heartbeat](/docs/heartbeat) — Heartbeat configuration
+- [Context](/docs/context) — Compaction and context
+- [Security](/docs/security) — Web login, tool guard, file guard
+- [CLI](/docs/cli) — Command-line reference
+- [Multi-Agent](/docs/multi-agent) — Multi-agent setup, management, collaboration
+- [Mobile Web App](/docs/mobile) — Platform connection, phone sign-in, and home-screen installation

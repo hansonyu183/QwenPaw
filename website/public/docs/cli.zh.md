@@ -117,7 +117,7 @@ qwenpaw doctor fix -y --only …      # 应用白名单内的修复项（详见 
 | `--llm-timeout` | `doctor` | 模型连通性检测超时（默认 15 秒）                   |
 | `--deep`        | `doctor` | 对已启用频道做出站探测；`qwenpaw-local` 时附加说明 |
 
-API 探测使用[全局选项](#全局选项)。请将 `--host` 和 `--port` 放在 `doctor` 前面。
+API 探测使用[全局选项](/docs/cli#全局选项)。请将 `--host` 和 `--port` 放在 `doctor` 前面。
 
 **`doctor fix`** 只会在工作目录范围内做保守修复。
 

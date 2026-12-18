@@ -141,7 +141,7 @@ Tavily is an AI-optimized web search service that enables agents to perform real
 
 > **Built-in Support**: A `tavily_search` client is automatically created at system startup. It auto-enables when the `TAVILY_API_KEY` environment variable is set. You can also directly modify the tavily mcp configuration.
 
-This configures the Tavily **MCP client**. QwenPaw's built-in `web_search` tool can use Tavily, AnySearch, or Firecrawl; see [Web Search](#Web-Search-web_search) below for its configuration.
+This configures the Tavily **MCP client**. QwenPaw's built-in `web_search` tool can use Tavily, AnySearch, or Firecrawl; see [Web Search](/docs/mcp#Tool-Details) below for its configuration.
 
 #### Remote MCP Service
 
@@ -177,7 +177,7 @@ again preserves the existing enabled state, tool scope, and access policy.
 You do not create this client manually on the general MCP page, but a source
 installation must include the mail package. Load the built-in `mailbox` Skill as
 well so the agent has the account setup, contact, automation, and safety workflow.
-See [Mailbox Management and Automation](./mailbox) for installation, providers,
+See [Mailbox Management and Automation](/docs/mailbox) for installation, providers,
 tools, and security details.
 
 ---
@@ -233,9 +233,9 @@ QwenPaw provides a set of ready-to-use built-in tools that agents can directly c
 - **Enabled**: Tool is loaded into agent context and can be called in conversations
 - **Disabled**: Tool is not available in agent's tool list and cannot be called
 
-> For optimal performance, enable only the tools you need to reduce context overhead. Configuration changes are hot-reloaded automatically—except switching the Browser stable/experimental track, which requires a service restart. See [Browser](./browser).
+> For optimal performance, enable only the tools you need to reduce context overhead. Configuration changes are hot-reloaded automatically—except switching the Browser stable/experimental track, which requires a service restart. See [Browser](/docs/browser).
 
-> **Multi-Agent Support**: Each agent has independent tool configuration. After switching agents in the agent selector at the top of the Console, you'll see that agent's dedicated tool configuration. See [Multi-Agent](./multi-agent) for details.
+> **Multi-Agent Support**: Each agent has independent tool configuration. After switching agents in the agent selector at the top of the Console, you'll see that agent's dedicated tool configuration. See [Multi-Agent](/docs/multi-agent) for details.
 
 ---
 
@@ -378,8 +378,8 @@ Configure this option on the `execute_shell_command` tool card (only this tool s
 **Browser Automation**
 
 - `browser(code)`: Execute async Python against QwenPaw's built-in Browser SDK to drive a real browser — navigate, locate elements, act, and read visible page state. The complete SDK API is delivered to the agent automatically on first use.
-  - Works with a standalone browser launched by QwenPaw, or with your own signed-in Chrome (requires the [Chrome extension](./chrome))
-  - See [Browser](./browser) for identities, backends, and every setting
+  - Works with a standalone browser launched by QwenPaw, or with your own signed-in Chrome (requires the [Chrome extension](/docs/chrome))
+  - See [Browser](/docs/browser) for identities, backends, and every setting
 
 **Screenshots and Images**
 

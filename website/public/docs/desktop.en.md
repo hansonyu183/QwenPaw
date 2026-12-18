@@ -24,10 +24,10 @@ This guide explains how to install and use the QwenPaw Desktop application on Wi
 
 ## Table of Contents
 
-- [Windows Guide](#windows-guide)
-- [macOS Guide](#macos-guide)
-- [Linux Guide](#linux-guide)
-- [Technical Support](#technical-support)
+- [Windows Guide](/docs/desktop#Windows-Guide)
+- [macOS Guide](/docs/desktop#macOS-Guide)
+- [Linux Guide](/docs/desktop#Linux-Guide)
+- [Technical Support](/docs/desktop#Technical-Support)
 
 ---
 
@@ -103,7 +103,7 @@ The code is completely open source, and the build process is transparently verif
 - **Operating System**: macOS 14 (Sonoma) or later
 - **Architecture**:
   - ✅ **Apple Silicon (M1/M2/M3/M4)** - Recommended
-  - Intel Macs: the macOS desktop release targets Apple Silicon; use the [Python installation](./quickstart) on Intel.
+  - Intel Macs: the macOS desktop release targets Apple Silicon; use the [Python installation](/docs/quickstart) on Intel.
 
 ### Installation Steps
 
@@ -222,7 +222,7 @@ A: Follow the "Bypassing System Security Restrictions" steps above
 A: Drag `QwenPaw Desktop.app` to the Trash, then delete the `~/.qwenpaw` configuration folder
 
 **Q: Can I use it on Intel Mac?**
-A: The desktop release targets Apple Silicon. On Intel, use the [Python installation](./quickstart) and open the web Console. The optional QwenPaw Local plugin has a separate macOS x64 inference engine.
+A: The desktop release targets Apple Silicon. On Intel, use the [Python installation](/docs/quickstart) and open the web Console. The optional QwenPaw Local plugin has a separate macOS x64 inference engine.
 
 **Q: Why is the app not signed, and why does the system show a risk warning?**
 

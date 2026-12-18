@@ -1,8 +1,8 @@
 # Architecture
 
-This page gives a high-level view of how QwenPaw is built: the **Agent OS** it implements and the **AgentScope** foundation it runs on. It sticks to the parts of the design that stay stable and avoids naming individual modules and classes, which change often. Anything not yet built is called out and linked to the [Roadmap](./roadmap).
+This page gives a high-level view of how QwenPaw is built: the **Agent OS** it implements and the **AgentScope** foundation it runs on. It sticks to the parts of the design that stay stable and avoids naming individual modules and classes, which change often. Anything not yet built is called out and linked to the [Roadmap](/docs/roadmap).
 
-If you only want to _use_ QwenPaw, start with [Introduction](./intro) and [Quick start](./quickstart). This page is for contributors and anyone who wants to understand what runs under the hood.
+If you only want to _use_ QwenPaw, start with [Introduction](/docs/intro) and [Quick start](/docs/quickstart). This page is for contributors and anyone who wants to understand what runs under the hood.
 
 ---
 
@@ -137,7 +137,7 @@ Everything else here — the workspace boundary, the request lifecycle, the reso
 
 A **workspace** is the unit of isolation. One installation can run many agents, and each agent gets exactly one workspace: an on-disk directory plus the live services that operate on it. Workspaces load lazily the first time an agent is addressed, and shut down cleanly on stop. No agent can see another's files, memory, or conversations unless it explicitly messages the other.
 
-Each workspace bundles two things: the **services** an agent needs at runtime (session and history, memory, connectors, channels, chats, scheduling), and a set of **extension registries** for tools, hooks, commands, prompt fragments, and memory backends. Third-party **plugins** add to these registries — model providers, tools, memory stores, hooks, slash commands, prompt sections, HTTP routes, and agent middleware — so you can extend the platform without forking it. Startup-critical channel and memory plugins register before workspaces are created. See [Plugins](./plugins).
+Each workspace bundles two things: the **services** an agent needs at runtime (session and history, memory, connectors, channels, chats, scheduling), and a set of **extension registries** for tools, hooks, commands, prompt fragments, and memory backends. Third-party **plugins** add to these registries — model providers, tools, memory stores, hooks, slash commands, prompt sections, HTTP routes, and agent middleware — so you can extend the platform without forking it. Startup-critical channel and memory plugins register before workspaces are created. See [Plugins](/docs/plugins).
 
 <svg viewBox="0 0 860 420" width="100%" role="img" aria-label="Workspace anatomy: a registry holds multiple isolated per-agent workspaces; each workspace bundles services and an on-disk directory." xmlns="http://www.w3.org/2000/svg" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif">
   <defs>
@@ -184,7 +184,7 @@ Each workspace bundles two things: the **services** an agent needs at runtime (s
   <text x="572" y="324" text-anchor="middle" font-size="10.5" fill="currentColor" fill-opacity="0.6">Files stay human-readable and portable — the whole workspace can be backed up and restored.</text>
 </svg>
 
-The on-disk layout is transparent: configuration is plain JSON, memory is Markdown, and skills are folders. You can read, edit, and version-control any of it without QwenPaw running. The [Backup &amp; Restore](./backup) feature packs a workspace into a signed archive you can move between machines.
+The on-disk layout is transparent: configuration is plain JSON, memory is Markdown, and skills are folders. You can read, edit, and version-control any of it without QwenPaw running. The [Backup &amp; Restore](/docs/backup) feature packs a workspace into a signed archive you can move between machines.
 
 ---
 
@@ -267,10 +267,10 @@ QwenPaw's agent runs a **ReAct (reason-then-act) loop** bounded by a max-iterati
 
 Tools carry **activation conditions** — which modes, skills, features, or sandbox resources they need — so each request sees only the tools it is allowed to use. Built-in tools cover file I/O, code and text search, shell execution, browser control and screenshots, media viewing, and multi-agent coordination.
 
-Multiple agents coordinate two ways (see [Multi-Agent](./multi-agent)):
+Multiple agents coordinate two ways (see [Multi-Agent](/docs/multi-agent)):
 
 - **Internally** — one QwenPaw agent can message or spawn another in the same installation.
-- **Externally** — through **ACP** (Agent Client Protocol), QwenPaw can spawn an external agent process and stream its work back as tool results, including handing a permission request back to the host for approval. See [ACP Integration](./acp-integration).
+- **Externally** — through **ACP** (Agent Client Protocol), QwenPaw can spawn an external agent process and stream its work back as tool results, including handing a permission request back to the host for approval. See [ACP Integration](/docs/acp-integration).
 
 ---
 
@@ -322,9 +322,9 @@ can instead own remote storage, configuration validation, tools, and retrieval
 behavior. Each workspace passes the selected backend a stable context containing
 the Agent identity, workspace, language, and that Agent's plugin configuration;
 an unavailable backend fails explicitly rather than receiving another store as
-a fallback. See [Memory](./memory), [Memory-Evolving &amp; Proactive](./memory-evolving-and-proactive), and [Plugins](./plugins#memory-backend-plugins).
+a fallback. See [Memory](/docs/memory), [Memory-Evolving &amp; Proactive](/docs/memory-evolving-and-proactive), and [Plugins](/docs/plugins#Plugin-Development).
 
-**Context** management is pluggable too. By default QwenPaw summarizes older turns once the window fills. The opt-in **Scroll** strategy instead keeps every turn in a durable store, maintains a compact index of what has scrolled out, and gives the agent a tool to replay any earlier span on demand, so long conversations stay fully recallable. See [Context](./context).
+**Context** management is pluggable too. By default QwenPaw summarizes older turns once the window fills. The opt-in **Scroll** strategy instead keeps every turn in a durable store, maintains a compact index of what has scrolled out, and gives the agent a tool to replay any earlier span on demand, so long conversations stay fully recallable. See [Context](/docs/context).
 
 ---
 
@@ -332,9 +332,9 @@ a fallback. See [Memory](./memory), [Memory-Evolving &amp; Proactive](./memory-e
 
 Skills are how QwenPaw's abilities grow. A **skill is a folder**: instructions and metadata, plus an optional set of executable scripts. Built-in skills ship in language variants.
 
-QwenPaw resolves which skills are active for a given workspace and channel, drawing from a per-workspace set and a shared pool. Each active skill becomes a tool the agent can invoke (or call as a `/skill-name` command). Skills install from external sources — GitHub, ModelScope, and others — through the [Skill Market](./skills).
+QwenPaw resolves which skills are active for a given workspace and channel, drawing from a per-workspace set and a shared pool. Each active skill becomes a tool the agent can invoke (or call as a `/skill-name` command). Skills install from external sources — GitHub, ModelScope, and others — through the [Skill Market](/docs/skills).
 
-Because skills can carry executable code, installation goes through the **skill scanner** (see the trust spine below) before a skill becomes usable. Read more in [Skills](./skills).
+Because skills can carry executable code, installation goes through the **skill scanner** (see the trust spine below) before a skill becomes usable. Read more in [Skills](/docs/skills).
 
 ---
 
@@ -342,9 +342,9 @@ Because skills can carry executable code, installation goes through the **skill 
 
 QwenPaw distinguishes **channels** (how _people_ reach the agent) from **drivers** (how the agent reaches _external systems_).
 
-**Channels** are the messaging surfaces. Each one converts its platform's native payloads to and from a common request/response shape, with access control, debouncing, and streaming. Built-in channels include DingTalk, Feishu, WeCom, WeChat, Discord, Slack, Telegram, QQ, and more, plus the web Console. See [Channels](./channels).
+**Channels** are the messaging surfaces. Each one converts its platform's native payloads to and from a common request/response shape, with access control, debouncing, and streaming. Built-in channels include DingTalk, Feishu, WeCom, WeChat, Discord, Slack, Telegram, QQ, and more, plus the web Console. See [Channels](/docs/channels).
 
-**Drivers** are a protocol-neutral **connector layer**. A connector declares its endpoint, its credential reference, and its policy; the system resolves credentials from an encrypted store and gates each call through policy and an approval step. The protocol implemented today is **MCP** (Model Context Protocol), which turns external tool servers into tools the agent can call. The abstraction is broader than MCP, so other connector protocols can slot in behind the same credential and policy model. See [MCP &amp; Built-in Tools](./mcp).
+**Drivers** are a protocol-neutral **connector layer**. A connector declares its endpoint, its credential reference, and its policy; the system resolves credentials from an encrypted store and gates each call through policy and an approval step. The protocol implemented today is **MCP** (Model Context Protocol), which turns external tool servers into tools the agent can call. The abstraction is broader than MCP, so other connector protocols can slot in behind the same credential and policy model. See [MCP &amp; Built-in Tools](/docs/mcp).
 
 ---
 
@@ -357,7 +357,7 @@ The model is the engine the agent thinks with, kept behind a stable interface so
 - Each agent names the model it uses; capability probing records whether a model supports images or video, so unsupported inputs are rejected early.
 - A **personalization** path can fine-tune a per-user model and serve the result like any other provider.
 
-See [Models](./models) for configuration.
+See [Models](/docs/models) for configuration.
 
 ---
 
@@ -411,7 +411,7 @@ The layers:
 - **Skill scanner** — statically analyzes a skill's files before installation.
 - **Encrypted secrets** — provider keys and connector credentials are encrypted at rest.
 
-See [Security](./security) for the full policy model and configuration.
+See [Security](/docs/security) for the full policy model and configuration.
 
 ---
 
@@ -454,20 +454,20 @@ QwenPaw runs as a **long-lived service**, on your own machine or a server you co
 
 ### Surfaces
 
-- **Console** — the primary web interface and management hub: real-time streaming chat plus configuration for agents, channels, models, skills and the skill market, connectors, security and approvals, backups, token usage, scheduled jobs, and a proactive-message inbox. See [Console](./console).
-- **Desktop app** — the Console packaged as a cross-platform desktop application (Beta) with a bundled runtime and automatic updates, so it runs with no terminal and no manual setup. See [Desktop App](./desktop).
-- **Terminal UI** — a full-screen terminal interface for chatting and managing agents from the shell, including project-scoped coding sessions; the bare `qwenpaw` command launches it. See [Terminal UI](./tui).
-- **CLI** — scriptable `qwenpaw` commands for agents, providers, channels, skills, connectors, and scheduling, plus `qwenpaw doctor` for one-shot diagnostics and guided fixes. See [CLI](./cli).
-- **Chat channels** — every messaging platform is itself a surface: people reach the agent from DingTalk, Feishu, Slack, Discord, and more. See [Channels](./channels).
+- **Console** — the primary web interface and management hub: real-time streaming chat plus configuration for agents, channels, models, skills and the skill market, connectors, security and approvals, backups, token usage, scheduled jobs, and a proactive-message inbox. See [Console](/docs/console).
+- **Desktop app** — the Console packaged as a cross-platform desktop application (Beta) with a bundled runtime and automatic updates, so it runs with no terminal and no manual setup. See [Desktop App](/docs/desktop).
+- **Terminal UI** — a full-screen terminal interface for chatting and managing agents from the shell, including project-scoped coding sessions; the bare `qwenpaw` command launches it. See [Terminal UI](/docs/tui).
+- **CLI** — scriptable `qwenpaw` commands for agents, providers, channels, skills, connectors, and scheduling, plus `qwenpaw doctor` for one-shot diagnostics and guided fixes. See [CLI](/docs/cli).
+- **Chat channels** — every messaging platform is itself a surface: people reach the agent from DingTalk, Feishu, Slack, Discord, and more. See [Channels](/docs/channels).
 
 ### Operations
 
 These capabilities make it practical to leave QwenPaw running unattended:
 
-- **Scheduling and heartbeat** — run the agent on a timer and deliver the result to any channel (a morning digest, a periodic check-in). Scheduled runs use an isolated memory context, so automation never pollutes your interactive history. See [Cron Jobs](./cron) and [Heartbeat](./heartbeat).
-- **Proactive inbox** — the agent can reach out on its own (reminders, digests, reflections), and those messages collect in a Console inbox you can review and route. See [Memory-Evolving &amp; Proactive](./memory-evolving-and-proactive).
-- **Backup and restore** — a complete workspace (configuration, memory, skills, and optionally secrets) exports to a signed archive and restores wholesale or selectively. See [Backup &amp; Restore](./backup).
+- **Scheduling and heartbeat** — run the agent on a timer and deliver the result to any channel (a morning digest, a periodic check-in). Scheduled runs use an isolated memory context, so automation never pollutes your interactive history. See [Cron Jobs](/docs/cron) and [Heartbeat](/docs/heartbeat).
+- **Proactive inbox** — the agent can reach out on its own (reminders, digests, reflections), and those messages collect in a Console inbox you can review and route. See [Memory-Evolving &amp; Proactive](/docs/memory-evolving-and-proactive).
+- **Backup and restore** — a complete workspace (configuration, memory, skills, and optionally secrets) exports to a signed archive and restores wholesale or selectively. See [Backup &amp; Restore](/docs/backup).
 
 ---
 
-This page covers QwenPaw as it works today. For what's planned next, see the [Roadmap](./roadmap).
+This page covers QwenPaw as it works today. For what's planned next, see the [Roadmap](/docs/roadmap).

@@ -304,7 +304,7 @@ senders remain pending until allowed, at which point every message saved in the
 pending record is processed; denied senders' later messages are marked read and
 skipped. Among the tools, `delete_message` is permanent, while `delete_thread`
 moves messages to Trash; verify the target before either action. See
-[Mailbox Management and Automation](./mailbox#Mail-Access-Control).
+[Mailbox Management and Automation](/docs/mailbox#Mail-Access-Control).
 
 ---
 
@@ -801,7 +801,7 @@ In `config.json`:
    - **Client-level** — A default effect that applies to all capabilities in the client
    - **Tool-level** — Override the default for specific tools (e.g., allow most tools but deny `dangerous_tool`)
 4. **Source-aware rules** — Rules can match based on where the request comes from (e.g., only from Console, only from DingTalk) and who is making the request (e.g., a specific user)
-5. **Priority resolution** — When multiple rules match, the most specific rule wins (see [Policy evaluation](#policy-evaluation) below)
+5. **Priority resolution** — When multiple rules match, the most specific rule wins (see [Policy evaluation](/docs/security#Policy-evaluation) below)
 
 ### Policy model
 
@@ -999,7 +999,7 @@ QwenPaw supports optional web login authentication to protect the Console from u
    - Set `QWENPAW_AUTH_USERNAME` and `QWENPAW_AUTH_PASSWORD` environment variables
    - QwenPaw automatically creates the admin account on startup, skipping web registration
    - Useful for Docker, Kubernetes, server management panels, and other automated deployments
-5. **Localhost bypass** — Requests from localhost (`127.0.0.1` / `::1`) automatically skip authentication; CLI commands (`qwenpaw app`, `qwenpaw chat`, etc.) work without a token
+5. **Localhost bypass** — For a loopback client to skip Web authentication, its address must be in `security.allow_no_auth_hosts` and the direct TCP peer must also be a loopback address.
 
 **Security features**:
 
@@ -1200,7 +1200,7 @@ Click the **Logout** button at the bottom of the sidebar in the Console:
 | Token storage         | Browser localStorage, cleared on logout or 401 response                                    |
 | External dependencies | None — uses only Python standard library (`hashlib`, `hmac`, `secrets`)                    |
 | File permissions      | `auth.json` written with `0o600` (owner read/write only)                                   |
-| Localhost bypass      | Requests from `127.0.0.1` / `::1` skip auth (CLI access unaffected)                        |
+| Localhost bypass      | Direct loopback requests are exempt by default                                             |
 | CORS preflight        | `OPTIONS` requests pass through without auth check                                         |
 | WebSocket auth        | Token passed via query parameter, restricted to upgrade requests only                      |
 | Protected routes      | Only `/api/*` routes require authentication                                                |

@@ -19,7 +19,7 @@ QwenPaw is a **personal assistant** that runs in your own environment.
 - **Scheduled execution** — Run tasks automatically on your configured schedule.
 - **Powered by Skills — unlimited possibilities** — Built-in skills include
   scheduled tasks, PDF and forms, Word/Excel/PPT document processing, news
-  summaries, file reading, and more. Extend capabilities through [Skills](./skills).
+  summaries, file reading, and more. Extend capabilities through [Skills](/docs/skills).
 - **Local model support** — Run large language models locally without API keys,
   completely offline.
 - **All data stays local** — No third-party hosting.
@@ -32,7 +32,7 @@ QwenPaw is built by the [AgentScope team](https://github.com/agentscope-ai) on
 [ReMe](https://github.com/agentscope-ai/ReMe).
 
 For a high-level tour of how QwenPaw is put together — the Agent OS design and its
-AgentScope foundation — see [Architecture](./architecture).
+AgentScope foundation — see [Architecture](/docs/architecture).
 
 ---
 
@@ -66,31 +66,31 @@ you've enabled.
 ## Key concepts in the documentation
 
 - **Console** — QwenPaw's built-in web management interface. Chat, configure
-  channels, manage skills, set up models, and more. See [Console](./console).
+  channels, manage skills, set up models, and more. See [Console](/docs/console).
 - **Channel** — Where you talk to QwenPaw (DingTalk, Feishu, QQ, Discord,
-  iMessage, etc.). Configure step by step in [Channels](./channels).
+  iMessage, etc.). Configure step by step in [Channels](/docs/channels).
 - **Heartbeat** — Ask QwenPaw your prepared questions at fixed intervals, and
   optionally send the answers to your last active channel. See
-  [Heartbeat](./heartbeat).
+  [Heartbeat](/docs/heartbeat).
 - **Scheduled tasks** — Multiple tasks, each with independent time configuration
   (send X daily at 9am, ask QwenPaw Y every 2 hours, etc.), managed through the
-  Console or [CLI](./cli).
+  Console or [CLI](/docs/cli).
 - **Skill pool and workspace skills** — The skill pool is a shared skill
   repository. Workspace skills are local copies that an agent actually uses
-  when running. See [Skills](./skills).
+  when running. See [Skills](/docs/skills).
 - **MCP and tools** — MCP (Model Context Protocol) is a standard protocol for
   connecting external tool servers to extend capabilities. Tools are QwenPaw's
   built-in core abilities (reading/writing files, executing commands, browser,
-  etc.). See [MCP and Tools](./mcp).
+  etc.). See [MCP and Tools](/docs/mcp).
 - **Agent/Workspace** — Starting from v0.1.0, QwenPaw supports multi-agent,
   allowing multiple independent AI agents to run. Each agent has its own
   workspace, configuration, memory, skills, and conversation history. Agents
   can communicate and collaborate through collaboration skills to complete
-  complex tasks. See [Multi-Agent](./multi-agent).
+  complex tasks. See [Multi-Agent](/docs/multi-agent).
 - **Security mechanisms** — QwenPaw provides multi-layer security, including
   tool protection (intercept dangerous command parameters), file protection
   (restrict sensitive path access), and skill scanner (check skill package
-  security). See [Security](./security).
+  security). See [Security](/docs/security).
 
 Each concept is explained in detail in its corresponding chapter.
 
@@ -98,20 +98,20 @@ Each concept is explained in detail in its corresponding chapter.
 
 ## Suggested reading and setup order
 
-1. **[Quick start](./quickstart)** — Get the service running in three commands.
-2. **[Console](./console)** — After the service starts, open the Console in
+1. **[Quick start](/docs/quickstart)** — Get the service running in three commands.
+2. **[Console](/docs/console)** — After the service starts, open the Console in
    your browser (`http://127.0.0.1:8088/`). **This is the central hub for
    configuring and using QwenPaw.** Start by chatting and configuring models in
    the Console to understand how QwenPaw works.
-3. **[Models](./models)** — Configure API keys for cloud LLM providers or
+3. **[Models](/docs/models)** — Configure API keys for cloud LLM providers or
    download local models. This is a **required prerequisite** for using QwenPaw.
 4. **Configure and use as needed**:
-   - [Channels](./channels) — Connect DingTalk / Feishu / WeChat / Discord / Telegram to chat with QwenPaw in those apps;
-   - [Skills](./skills) — Understand and extend QwenPaw's capabilities;
-   - [MCP and Tools](./mcp) — Connect external MCP tool servers;
-   - [Magic Commands](./commands) — Use special commands to quickly control conversation state (like `/new` for new conversation, `/clear` to clear history, `/stop` to stop tasks, `/restart` to restart service, etc.) without waiting for AI to understand;
-   - [Security](./security) — Configure tool protection, file protection, skill security scanning, and other security mechanisms;
-   - [Heartbeat](./heartbeat) — Set up scheduled check-ins or digests (optional);
-   - [Scheduled tasks](./console#scheduled-tasks) or [CLI](./cli) — Scheduled tasks, `qwenpaw doctor` diagnostics, `qwenpaw doctor fix`, and more;
-   - [Multi-Agent](./multi-agent) — Multi-agent configuration, management, and collaboration (v0.1.0+ feature);
-   - [Config & working directory](./config) — Working directory and config file details.
+   - [Channels](/docs/channels) — Connect DingTalk / Feishu / WeChat / Discord / Telegram to chat with QwenPaw in those apps;
+   - [Skills](/docs/skills) — Understand and extend QwenPaw's capabilities;
+   - [MCP and Tools](/docs/mcp) — Connect external MCP tool servers;
+   - [Magic Commands](/docs/commands) — Use special commands to quickly control conversation state (like `/new` for new conversation, `/clear` to clear history, `/stop` to stop tasks, `/restart` to restart service, etc.) without waiting for AI to understand;
+   - [Security](/docs/security) — Configure tool protection, file protection, skill security scanning, and other security mechanisms;
+   - [Heartbeat](/docs/heartbeat) — Set up scheduled check-ins or digests (optional);
+   - [Scheduled tasks](/docs/console#Cron-Jobs) or [CLI](/docs/cli) — Scheduled tasks, `qwenpaw doctor` diagnostics, `qwenpaw doctor fix`, and more;
+   - [Multi-Agent](/docs/multi-agent) — Multi-agent configuration, management, and collaboration (v0.1.0+ feature);
+   - [Config & working directory](/docs/config) — Working directory and config file details.

@@ -6,7 +6,7 @@ automatically at specific times, for example:
 - Remind you to stand up every 25 minutes during work hours.
 - Generate and deliver a daily tech brief at 09:30 on weekdays.
 
-Unlike [Heartbeat](./heartbeat), scheduled tasks support **multiple jobs in
+Unlike [Heartbeat](/docs/heartbeat), scheduled tasks support **multiple jobs in
 parallel**. Each job can have its own timing, content, and delivery target.
 
 ---
@@ -99,7 +99,7 @@ review upcoming plans. Click a task to open its edit page.
 
 ## Import Scheduled Tasks
 
-[Import](./import) brings convertible Codex and Qoder schedules into the
+[Import](/docs/import) brings convertible Codex and Qoder schedules into the
 selected agent as **agent** jobs. They start disabled, with tool safety enabled,
 Console delivery, and results saved to the Inbox. Source execution queues and
 run history are not resumed.
@@ -122,7 +122,7 @@ job.
 
 Conversation-bound Codex heartbeat tasks require their source conversations and
 continue in the imported sessions. Ordinary imported jobs use dedicated task
-sessions. This does not change QwenPaw's [Heartbeat](./heartbeat) configuration.
+sessions. This does not change QwenPaw's [Heartbeat](/docs/heartbeat) configuration.
 
 ---
 
@@ -148,7 +148,7 @@ session, with `default` as user ID.
 
 ### Method 3: CLI
 
-See [CLI `qwenpaw cron` section](./cli#qwenpaw-cron). Common commands:
+See [CLI `qwenpaw cron` section](/docs/cli#qwenpaw-cron). Common commands:
 
 ```bash
 qwenpaw cron list
@@ -257,8 +257,8 @@ QwenPaw uses five-field cron: **minute hour day month weekday** (no seconds).
 
 ## Related Pages
 
-- [Console](./console) — Manage scheduled tasks in the web UI
-- [CLI `qwenpaw cron` section](./cli#qwenpaw-cron) — command reference
-- [Heartbeat](./heartbeat) — Fixed periodic self-check / digest
-- [FAQ](./faq#scheduled-task-troubleshooting) — Common troubleshooting
-- [Config & working dir](./config) — `jobs.json` and workspace details
+- [Console](/docs/console) — Manage scheduled tasks in the web UI
+- [CLI `qwenpaw cron` section](/docs/cli#qwenpaw-cron) — command reference
+- [Heartbeat](/docs/heartbeat) — Fixed periodic self-check / digest
+- [FAQ](/docs/faq#Troubleshooting-scheduled-cron-tasks) — Common troubleshooting
+- [Config & working dir](/docs/config) — `jobs.json` and workspace details

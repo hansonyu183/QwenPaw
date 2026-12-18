@@ -24,9 +24,9 @@
 
 ## 目录
 
-- [Windows 使用指南](#windows-使用指南)
-- [macOS 使用指南](#macos-使用指南)
-- [Linux 使用指南](#linux-使用指南)
+- [Windows 使用指南](/docs/desktop#Windows-使用指南)
+- [macOS 使用指南](/docs/desktop#macOS-使用指南)
+- [Linux 使用指南](/docs/desktop#Linux-使用指南)
 - [技术支持](#技术支持)
 
 ---
@@ -103,7 +103,7 @@ A: 应用未经过 **Microsoft 代码签名**（成本 $200-800/年），Windows
 - **操作系统**: macOS 14 (Sonoma) 或更高版本
 - **架构**:
   - ✅ **Apple Silicon (M1/M2/M3/M4)** - 推荐
-  - Intel Mac：macOS 桌面发行包面向 Apple Silicon；Intel 用户请使用 [Python 安装方式](./quickstart)。
+  - Intel Mac：macOS 桌面发行包面向 Apple Silicon；Intel 用户请使用 [Python 安装方式](/docs/quickstart)。
 
 ### 安装步骤
 
@@ -222,7 +222,7 @@ A: 按照上述"解除系统安全限制"步骤操作
 A: 将 `QwenPaw Desktop.app` 拖到废纸篓，然后删除 `~/.qwenpaw` 配置文件夹
 
 **Q: Intel Mac 可以用吗？**
-A: 桌面发行包面向 Apple Silicon。Intel Mac 可使用 [Python 安装方式](./quickstart) 并打开网页控制台。可选的 QwenPaw Local 插件另有 macOS x64 推理引擎。
+A: 桌面发行包面向 Apple Silicon。Intel Mac 可使用 [Python 安装方式](/docs/quickstart) 并打开网页控制台。可选的 QwenPaw Local 插件另有 macOS x64 推理引擎。
 
 **Q: 应用为什么没有签名，为什么系统会提示有风险？**
 

@@ -127,7 +127,7 @@ qwenpaw doctor fix -y --only …      # Apply allowlisted fixes (see --help)
 | `--llm-timeout` | `doctor`   | Timeout for model “ping” checks (default 15s)                         |
 | `--deep`        | `doctor`   | Outbound probes for enabled channels; extra notes for `qwenpaw-local` |
 
-The API probe uses the [global options](#Global-options). Place `--host` and `--port` before `doctor`.
+The API probe uses the [global options](/docs/cli#Global-options). Place `--host` and `--port` before `doctor`.
 
 **`doctor fix`** applies conservative repairs under the working directory
 only.
