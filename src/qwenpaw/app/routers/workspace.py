@@ -496,25 +496,28 @@ async def write_workspace_file_content(
         raise HTTPException(status_code=422, detail="content must be a string")
     workspace = await get_agent_for_request(request)
     files_root = await _resolve_files_root(request, workspace, root)
+
+    def authorize(target: Path) -> None:
+        projects = (
+            Path(workspace.workspace_dir).resolve() / CODING_PROJECT_SUBDIR
+        )
+        if target.is_relative_to(Path(SECRET_DIR).resolve()) or (
+            target.is_relative_to(Path(WORKING_DIR).resolve())
+            and not target.is_relative_to(projects)
+        ):
+            raise HTTPException(403, "Use the managed workspace APIs")
+
     try:
         async with _FILESYSTEM_SEMAPHORE:
-            if os.environ.get("QWENPAW_RUNTIME_MODE") == "hub":
-                target = resolve_workspace_path(files_root, path)
-                projects = (
-                    Path(workspace.workspace_dir).resolve()
-                    / CODING_PROJECT_SUBDIR
-                )
-                if target.is_relative_to(Path(SECRET_DIR).resolve()) or (
-                    target.is_relative_to(Path(WORKING_DIR).resolve())
-                    and not target.is_relative_to(projects)
-                ):
-                    raise HTTPException(403, "Use the managed workspace APIs")
             return await asyncio.to_thread(
                 save_text_file,
                 files_root,
                 path,
                 content,
                 request.headers.get("if-match"),
+                authorize=authorize
+                if os.environ.get("QWENPAW_RUNTIME_MODE") == "hub"
+                else None,
             )
     except InvalidWorkspacePath as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

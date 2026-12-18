@@ -9,6 +9,7 @@ import os
 import secrets
 import stat
 import threading
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -353,6 +354,8 @@ def save_text_file(
     api_path: str,
     content: str,
     expected_etag: str | None,
+    *,
+    authorize: Callable[[Path], None] | None = None,
 ) -> dict[str, Any]:
     """Atomically save text after an optional optimistic concurrency check."""
     target = resolve_workspace_path(root, api_path)
@@ -367,6 +370,8 @@ def save_text_file(
                 raise FileVersionConflict(api_path)
         elif not exists:
             target = resolve_workspace_path(root, api_path, portable=True)
+        if authorize is not None:
+            authorize(target)
         target.parent.mkdir(parents=True, exist_ok=True)
         token = secrets.token_hex(8)
         temporary = target.with_name(f".{target.name}.{token}.qwenpaw.tmp")
