@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Select the backend checks shared by local development and Actions."""
+"""Select focused local tests or report the backend tier to Actions."""
 
 import argparse
 import json
@@ -143,6 +143,55 @@ def select(paths):
     )
 
 
+def local_tests(paths):
+    """Select changed tests, direct module references and matching test names."""
+    targets = set()
+    references = set()
+    names = set()
+    console = []
+    for name in paths:
+        path = Path(name)
+        if name.startswith("console/src/"):
+            console.append(str(path.relative_to("console")))
+        elif name in POLICY:
+            targets.add("tests/unit/scripts/test_ci_plan.py")
+            if name == "scripts/run_tests.py":
+                targets.add("tests/unit/test_run_tests_script.py")
+        elif name in BACKEND or name == "src/qwenpaw/app/_app.py":
+            targets.add("tests/integration/test_app_startup.py")
+        elif name.startswith("tests/") and path.match("test_*.py"):
+            if path.is_file():
+                targets.add(name)
+        elif path.suffix == ".py" and name.startswith(
+            ("src/", "scripts/", "tests/", "plugins/"),
+        ):
+            module = Path(name.removeprefix("src/")).with_suffix("")
+            parent = re.escape(".".join(module.parent.parts))
+            stem = re.escape(module.name)
+            references.add(rf"{parent}(?:\.|\s+import\s+){stem}")
+            names.add((module.parent.name, module.name))
+
+    if references:
+        pattern = re.compile(r"\b(?:" + "|".join(references) + r")\b")
+        for test in Path("tests").rglob("test_*.py"):
+            text = test.read_text(encoding="utf-8")
+            if pattern.search(text):
+                targets.add(str(test))
+                continue
+            for folder, stem in names:
+                if folder == test.parent.name and re.search(
+                    rf"from \. import {re.escape(stem)}\b",
+                    text,
+                ):
+                    targets.add(str(test))
+                elif (
+                    folder in test.parts
+                    or test.parent == Path("tests/integration")
+                ) and (test.stem + "_").startswith(f"test_{stem}_"):
+                    targets.add(str(test))
+    return sorted(targets), sorted(console)
+
+
 def check_docs(paths, base):
     """Check whitespace and relative file references in changed documents."""
     subprocess.run(["git", "diff", "--check", base], check=True)
@@ -183,12 +232,14 @@ def main():
     if not base or base == "0" * 40:
         base = git("merge-base", "origin/main", "HEAD").strip()
     paths = changed(base, not args.base)
-    level, targets = select(paths)
-    if os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch" and args.ci:
-        level = 4
     docs = all(map(documentation, paths))
-    print(f"Backend L{level} against {base}", *targets, flush=True)
+    if docs and paths and not args.plan:
+        check_docs(paths, base)
     if args.ci:
+        level, targets = select(paths)
+        if os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch":
+            level = 4
+        print(f"Backend L{level} against {base}", *targets, flush=True)
         with open(
             os.environ["GITHUB_OUTPUT"],
             "a",
@@ -198,23 +249,29 @@ def main():
             print(f"docs={str(docs).lower()}", file=output)
             print(f"level={level}", file=output)
             print(f"targets={json.dumps(targets)}", file=output)
-    if docs and paths and not args.plan:
-        check_docs(paths, base)
-    if args.ci or args.plan:
         return
-    if level == 3:
-        changed_p2(targets)
-        targets = [
-            "tests/unit",
-            "tests/contract",
-            "tests/integration",
-            "-m",
-            "not integration or p0 or p1",
-        ]
+
+    targets, console = local_tests(paths)
+    print("Python:", *targets or ["(none)"], flush=True)
+    print("Vitest related:", *console or ["(none)"], flush=True)
+    if args.plan:
+        return
     if targets:
         subprocess.run([sys.executable, "-m", "pytest", *targets], check=True)
-    if any(p.startswith("console/") for p in paths):
-        subprocess.run(["npm", "run", "test:run"], cwd="console", check=True)
+    if console:
+        subprocess.run(
+            [
+                "npm",
+                "test",
+                "--",
+                "related",
+                "--run",
+                "--passWithNoTests",
+                *console,
+            ],
+            cwd="console",
+            check=True,
+        )
 
 
 if __name__ == "__main__":

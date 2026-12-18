@@ -69,8 +69,8 @@ docs(skills): document Skills Hub import
 
 - **本地门禁** 先用 `make test-plan` 查看相对 `origin/main` 共同祖先的变更，再运行 `make test`（等同于无参数的 `python scripts/run_tests.py`）。包含未提交和未跟踪文件。纯文档只查空白和相对文件链接，无需安装应用、pytest 或浏览器。
 - 代码变更安装 `pip install -e ".[dev,test,full]" -r plugins/bundle/cloudpaw/requirements.txt`，运行 `pre-commit run --from-ref "$(git merge-base origin/main HEAD)" --to-ref HEAD`，修正后重新检查。
-- 后端按 [路径规则](scripts/test_plan.py) 选档。L0 跳过后端，L1 运行改动的单元测试，L2 默认运行对应模块的单元、契约、集成及启动测试。直接修改契约或集成测试只跑对应文件。共享运行时、权限、应用入口、构建配置及共享测试设施升至 L3，运行全部单元、契约及 P0/P1。混合改动合并目标，取最高档。
-- `make test-all` 显式执行整个 Python 测试树。L4 保留给手动全量、夜间和发布流程。Console 变更另跑 Vitest，UI 冒烟由 CI 负责。运行时 Markdown 和测试夹具按代码处理。
+- [本地选测](scripts/test_plan.py) 运行 `tests/` 下改动的 Python 测试、直接引用变更模块的测试和名称匹配的测试。构建输入和应用入口改动选启动测试。Console 源码改动使用 Vitest related。CI 单独分级。
+- 间接依赖、共享夹具和动态导入可能漏选，请核对计划。没有匹配时跳过对应测试。全量 Python 测试用 `make test-all`，全量前端测试用 `cd console && npm run test:run`。原生隔离测试仍需显式启用。
 - **CI 策略：** pre-commit 检查失败的 PR 视为未就绪（not merge-ready）。
 - **前端代码格式化：** 如果你的修改涉及到 `console` 或 `website` 目录，请在提交前运行格式化：
   ```bash
