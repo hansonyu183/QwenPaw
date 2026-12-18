@@ -21,28 +21,40 @@ class TokenBudgetService:
     def __init__(self, store):
         self.store = store
 
-    def period(self, db) -> str:
+    def period(self, db, settings=None) -> str:
         """Freeze the monthly period using the deployment's IANA timezone."""
-        zone = ZoneInfo(self.store.settings(db)["timezone"])
+        zone = ZoneInfo((settings or self.store.settings(db))["timezone"])
         return datetime.now(zone).strftime("%Y-%m")
 
-    def limit(self, db, subject):
-        """Distinguish absent overrides from explicit unlimited budgets."""
+    def resolve_limit(self, db, subject, member=None, settings=None):
+        """Return the limit and whether an explicit override exists."""
         row = db.execute(
             "SELECT token_limit FROM hub_token_budgets WHERE subject = ?",
             (subject,),
         ).fetchone()
         if row is not None:
-            return row["token_limit"]
+            return row["token_limit"], True
         if subject == "organization":
-            return None
-        policy = self.store.member_policy(db, subject)
-        if "token_limit" in policy:
-            return policy["token_limit"]
-        return self.store.settings(db)["member_token_limit"]
+            return None, False
+        if member is None:
+            member = self.store.member_policy(db, subject)
+        if "token_limit" in member:
+            return member["token_limit"], False
+        return (settings or self.store.settings(db))[
+            "member_token_limit"
+        ], False
 
     def usage(self, db, subject, period):
         """Compute balances from committed ledger rows in one snapshot."""
+        return self.usage_at_limit(
+            db,
+            subject,
+            period,
+            self.resolve_limit(db, subject)[0],
+        )
+
+    @staticmethod
+    def usage_at_limit(db, subject, period, limit):
         clause = "" if subject == "organization" else " AND user_id = ?"
         args = (period,) if not clause else (period, subject)
         row = db.execute(
@@ -56,7 +68,6 @@ class TokenBudgetService:
             f"WHERE period = ?{clause}",
             args,
         ).fetchone()
-        limit = self.limit(db, subject)
         result = dict(row)
         result.update(
             {
@@ -96,18 +107,22 @@ class TokenBudgetService:
                 ).fetchone()
             ):
                 raise ValueError("Unknown budget member")
-            if body.inherit:
-                db.execute(
-                    "DELETE FROM hub_token_budgets WHERE subject = ?",
-                    (subject,),
-                )
-            else:
-                db.execute(
-                    "INSERT INTO hub_token_budgets VALUES (?, ?) "
-                    "ON CONFLICT(subject) DO UPDATE SET "
-                    "token_limit = excluded.token_limit",
-                    (subject, body.token_limit),
-                )
+            self.write_limit(db, subject, body)
+
+    @staticmethod
+    def write_limit(db, subject, body):
+        if body.inherit:
+            db.execute(
+                "DELETE FROM hub_token_budgets WHERE subject = ?",
+                (subject,),
+            )
+        else:
+            db.execute(
+                "INSERT INTO hub_token_budgets VALUES (?, ?) "
+                "ON CONFLICT(subject) DO UPDATE SET "
+                "token_limit = excluded.token_limit",
+                (subject, body.token_limit),
+            )
 
     def reserve(
         self,

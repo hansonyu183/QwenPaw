@@ -1,3 +1,4 @@
+import MemberPolicy from "./MemberPolicy";
 import { LANGUAGE_OPTIONS } from "@/constants/agentLanguages";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -29,7 +30,11 @@ type Fields = {
   is_default: boolean;
   policy?: Policy;
 };
-type Template = Fields & { id: string; user_ids: string[] };
+type Template = Fields & {
+  id: string;
+  user_ids: string[];
+  sync?: Record<string, string>;
+};
 
 function useTemplates() {
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -118,7 +123,20 @@ export default function Templates({
             title: t("hub.templates.members"),
             render: (_, item) =>
               item.user_ids.map((id) => (
-                <Tag key={id}>{names.get(id) ?? id}</Tag>
+                <Space key={id}>
+                  <MemberPolicy
+                    uid={id}
+                    name={names.get(id) ?? id}
+                    onChange={load}
+                  />
+                  {item.sync?.[id] && (
+                    <Tag
+                      color={item.sync[id] === "failed" ? "error" : "default"}
+                    >
+                      {t("hub.templates." + item.sync[id])}
+                    </Tag>
+                  )}
+                </Space>
               )),
           },
           {
@@ -219,6 +237,7 @@ export default function Templates({
             <Input.TextArea rows={6} maxLength={16000} />
           </Form.Item>
           <PolicyFields />
+          {editing?.id && <p>{t("hub.templates.restart")}</p>}
           <Form.Item name="is_default" valuePropName="checked">
             <Checkbox disabled={editing?.is_default}>
               {t("hub.templates.default")}
@@ -239,7 +258,9 @@ export default function Templates({
           })
         }
       >
-        <p>{t("hub.templates.warning")}</p>
+        <p>
+          {t("hub.templates.warning")} {t("hub.templates.restart")}
+        </p>
         <Select
           style={{ width: "100%" }}
           mode="multiple"

@@ -303,10 +303,13 @@ class RuntimeService:
         runtime_id: str,
         *,
         owner_initiated: bool = False,
+        sync: bool = False,
     ) -> RuntimeRecord:
         """Restart one runtime with the current administrator policy."""
         with self._runtime_lock(runtime_id):
             record = self.get(runtime_id)
+            if sync and record.desired_state != RuntimeState.RUNNING:
+                return record
             if (
                 owner_initiated
                 and record.start_policy is RuntimeStartPolicy.ADMIN_ONLY
@@ -319,9 +322,15 @@ class RuntimeService:
                 RuntimeState.STARTING,
                 RuntimeState.RUNNING,
             }:
-                requested = replace(
-                    record,
-                    desired_state=RuntimeState.STOPPED,
+                # A failed sync must remain retryable even if admission
+                # fails before the new process reaches STARTING.
+                requested = (
+                    record
+                    if sync
+                    else replace(
+                        record,
+                        desired_state=RuntimeState.STOPPED,
+                    )
                 )
                 stopped = self._provisioner(requested).stop(requested)
                 record = self.registry.save(stopped)
@@ -432,6 +441,7 @@ class RuntimeService:
             tuple[Callable[..., Any], dict[str, object]],
         ] = {
             "start": (self.start, {}),
+            "sync": (self.restart, {"sync": True}),
             "stop": (self.stop, {"start_policy": start_policy}),
             "restart": (
                 self.restart,

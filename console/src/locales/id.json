@@ -663,6 +663,14 @@
       "forbidden": "Dilarang"
     },
     "templates": {
+      "inherit": "Ikuti templat",
+      "exceptions": "Pengecualian pengguna",
+      "effective": "Konfigurasi efektif",
+      "restart": "Instans aktif yang terpengaruh akan dimulai ulang dan tugas dapat terhenti.",
+      "verified": "Terverifikasi",
+      "pending": "Menunggu mulai atau verifikasi",
+      "failed": "Sinkronisasi gagal",
+      "unverified": "Belum diverifikasi",
       "credentialValue": "Kredensial pribadi",
       "template": "Templat",
       "create": "Templat baru",
@@ -678,7 +686,7 @@
       "confirmDelete": "Hapus templat “{{name}}”?",
       "description": "Deskripsi",
       "prompt": "Prompt sistem dasar",
-      "warning": "Penggantian templat menghapus pengecualian model dan anggaran pengguna serta memulai ulang instans yang berjalan.",
+      "warning": "Penggantian templat menghapus semua pengecualian pengguna.",
       "saved": "Tersimpan",
       "uses": "Jumlah penggunaan per kode undangan"
     },
@@ -716,6 +724,7 @@
       "disabled": "Nonaktif"
     },
     "runtimeStates": {
+      "unavailable": "Tidak tersedia",
       "created": "Dibuat",
       "starting": "Memulai",
       "running": "Berjalan",
@@ -950,6 +959,15 @@
       }
     },
     "auditActions": {
+      "member.assign": "Menetapkan templat",
+      "member.exceptions": "Mengubah pengecualian",
+      "member.sync": "Menyinkronkan pengguna",
+      "member.retry": "Mengulangi sinkronisasi",
+      "member.readback": "Memeriksa runtime",
+      "template.create": "Membuat templat",
+      "template.update": "Memperbarui templat",
+      "template.delete": "Menghapus templat",
+      "capability.publish": "Menerbitkan kemampuan",
       "runtime": {
         "create": "Waktu proses yang dibuat",
         "start": "Waktu proses dimulai",

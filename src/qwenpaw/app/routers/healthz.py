@@ -29,6 +29,11 @@ async def get_healthz(request: Request):
     uptime = round(time.time() - start_time, 2) if start_time else None
     return {
         "status": "ok",
+        **(
+            {"receipt": state.template_receipt}
+            if getattr(state, "template_receipt", None)
+            else {}
+        ),
         "agents_loaded": agents,
         "uptime_seconds": uptime,
     }

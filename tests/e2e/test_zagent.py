@@ -705,7 +705,7 @@ def configure_models(admin):
     os.getenv("QWENPAW_LOCAL_RUNTIME_E2E") != "1",
     reason="requires native Local sandbox",
 )
-def test_capability_catalog(tmp_path):
+def test_capability_catalog(tmp_path, monkeypatch):
     from qwenpaw.hub.control_app import create_hub_app
 
     calls = []
@@ -921,3 +921,186 @@ def test_capability_catalog(tmp_path):
         restored = a.chat(calls, "Flash")[0]
         assert "handbook-two" not in str(restored["messages"])
         assert "get_current_time" not in tools(restored)
+
+        print("P3 authenticated delivery")
+        alice = url + "/members/" + a.uid
+        bob = url + "/members/" + b.uid
+        stable = b.runtime()["pid"]
+        before = a.usage()
+        delta = dict(
+            template_id=office_id,
+            models={models["Pro"]: True},
+            capabilities={"skill/handbook": "required"},
+            token_limit=2000000,
+        )
+        admin.call(alice, delta, "PUT")
+        view = admin.call(alice)
+        assert (
+            view["sync"] == "verified"
+            and view["usage"]["actual"] == before["actual"]
+        )
+        assert a.usage()["token_limit"] == 2000000
+        assert b.runtime()["pid"] == stable
+        a.call(
+            "models/active",
+            dict(
+                provider_id="hub-managed",
+                model=models["Pro"],
+                scope="agent",
+                agent_id="default",
+            ),
+            "PUT",
+        )
+        assert "handbook-two" in str(a.chat(calls, "Pro")[0]["messages"])
+        office["prompt"] = "Office revised"
+        admin.call(url + "/" + office_id, office, "PUT")
+        assert "Office revised" in str(a.chat(calls, "Pro")[0]["messages"])
+        assert admin.call(alice)["exceptions"]["models"] == delta["models"]
+        admin.call(
+            url + "/assign",
+            dict(template_id=key, user_ids=[a.uid]),
+            "PUT",
+        )
+        admin.call(
+            url + "/assign",
+            dict(template_id=office_id, user_ids=[a.uid]),
+            "PUT",
+        )
+        assert admin.call(alice)["exceptions"] == {}
+        assert "handbook-two" not in str(a.chat(calls, "Flash")[0]["messages"])
+        assert [m["id"] for m in a.call("hub/me/models")["models"]] == [
+            models["Flash"],
+        ]
+        service = hub.state.runtime_service
+        original = service.list
+
+        def disconnected(uid=None):
+            if uid == a.uid:
+                raise httpx.ConnectError("private credential")
+            return original(uid)
+
+        office["policy"]["capabilities"]["tool/read_file"] = "forbidden"
+        with monkeypatch.context() as patch:
+            patch.setattr(service, "list", disconnected)
+            response = client.put(
+                "/api/" + url + "/" + office_id,
+                headers=admin.headers,
+                json=office,
+            )
+            assert response.status_code == 503
+            assert list(response.json()["detail"]["restart_failed"]) == [a.uid]
+            failed = admin.call(alice)
+            assert failed["runtime"] == "unavailable"
+        assert (
+            failed["sync"] == "failed" and "ConnectError" in failed["reason"]
+        )
+        assert admin.call(bob)["sync"] == "verified"
+        assert "read_file" not in tools(b.chat(calls, "Flash")[0])
+        assert "read_file" in tools(a.chat(calls, "Flash")[0])
+        stable = b.runtime()["pid"]
+        admin.call(alice + "/retry", {})
+        assert admin.call(alice)["sync"] == "verified"
+        assert "read_file" not in tools(a.chat(calls, "Flash")[0])
+        assert b.runtime()["pid"] == stable
+        events = admin.call("hub/admin/audit?page_size=100")["items"]
+        assert "private credential" not in str(events) and office[
+            "prompt"
+        ] not in str(events)
+        assert any(
+            e["action"] == "member.retry" and e["resource_id"] == a.uid
+            for e in events
+        )
+        assert any(
+            e["action"] == "member.sync" and e["outcome"] == "failure"
+            for e in events
+        )
+        route = "hub/runtimes/" + b.runtime()["runtime_id"]
+        admin.call(route + "/stop", {})
+        admin.call(
+            bob,
+            dict(
+                template_id=office_id,
+                capabilities={"skill/handbook": "required"},
+            ),
+            "PUT",
+        )
+        assert (
+            admin.call(bob)["sync"] == "pending"
+            and b.runtime()["state"] == "stopped"
+        )
+        admin.call(route + "/start", {})
+        assert "handbook-two" in str(b.chat(calls, "Flash")[0]["messages"])
+        assert admin.call(bob)["sync"] == "verified"
+
+
+def test_member_exceptions(tmp_path):
+    from qwenpaw.hub.control_app import create_hub_app
+
+    with TestClient(
+        create_hub_app(root_dir=tmp_path),
+        client=("127.0.0.1", 1234),
+    ) as client:
+        owner = client.post(
+            "/api/auth/register",
+            json=dict(username="owner", password=uuid4().hex),
+        )
+        admin = Member(client, owner.raise_for_status().json())
+        models = configure_models(admin)
+        url = "hub/admin/templates"
+        template = dict(
+            name="Office",
+            language="en",
+            prompt="private prompt",
+            policy=dict(model_ids=list(models.values()), token_limit=3000000),
+        )
+        key = admin.call(url, template)["id"]
+        login = dict(username="member", password=uuid4().hex)
+        admin.call("hub/admin/users", dict(login, template_id=key))
+        user = Member(
+            client,
+            client.post("/api/auth/login", json=login).json(),
+        )
+        path = url + "/members/" + user.uid
+        user.call(path, denied=True)
+        delta = dict(
+            template_id=key,
+            models={models["Flash"]: False},
+            token_limit=0,
+        )
+        user.call(path, delta, "PUT", denied=True)
+        admin.call(path, delta, "PUT")
+        view = admin.call(path)
+        assert view["sync"] == "pending"
+        assert view["effective"]["model_ids"] == [models["Pro"]]
+        assert user.usage()["token_limit"] == 0
+        assert [m["id"] for m in user.call("hub/me/models")["models"]] == [
+            models["Pro"],
+        ]
+        admin.call(path, dict(template_id=key), "PUT")
+        assert user.usage()["token_limit"] == 3000000
+        assert len(user.call("hub/me/models")["models"]) == 2
+        events = admin.call("hub/admin/audit")["items"]
+        assert any(
+            e["action"] == "member.exceptions"
+            and e["resource_id"] == user.uid
+            and e["actor_user_id"] == admin.uid
+            for e in events
+        )
+        assert template["prompt"] not in str(events)
+
+        pro = next(
+            m
+            for m in admin.call("hub/admin/models")
+            if m["id"] == models["Pro"]
+        )
+        pro_id = pro.pop("id")
+        deny = dict(template_id=key, models={pro_id: False})
+        admin.call(path, deny, "PUT")
+        admin.call(
+            "hub/admin/models/" + pro_id,
+            dict(pro, enabled=False),
+            "PUT",
+        )
+        admin.call(path, dict(deny, token_limit=123), "PUT")
+        assert user.usage()["token_limit"] == 123
+        assert admin.call(path)["exceptions"]["models"] == {pro_id: False}

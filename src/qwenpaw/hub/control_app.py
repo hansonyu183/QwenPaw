@@ -97,6 +97,7 @@ from .static_files import (
     resolve_console_static_dir,
 )
 from .templates import template_router
+from .member_sync import MemberSync
 from .personal_access import require_personal_route
 from .invitations import InvitationError, InvitationService
 from .model_service.storage import GovernanceStore
@@ -209,8 +210,8 @@ def create_hub_app(  # pylint: disable=too-many-statements
         values["QWENPAW_HUB_MODEL_TOKEN"] = model_catalog.issue_token(record)
         with governance.connect() as db:
             template = db.execute(
-                "SELECT language,prompt FROM hub_templates t JOIN hub_bindings b "
-                "ON t.id=b.template_id WHERE b.user_id=?",
+                "SELECT language,prompt,receipt FROM hub_templates t JOIN hub_bindings b "
+                "ON t.id=b.template_id LEFT JOIN hub_member_sync USING(user_id) WHERE b.user_id=?",
                 (record.owner_user_id,),
             ).fetchone()
         values["QWENPAW_HUB_TEMPLATE"] = json.dumps(
@@ -849,7 +850,17 @@ def create_hub_app(  # pylint: disable=too-many-statements
         return await runtime_payload(restarted)
 
     app.include_router(
-        template_router(governance, runtime_service, require_admin),
+        template_router(
+            model_catalog,
+            model_budgets,
+            MemberSync(
+                model_catalog,
+                runtime_service,
+                operations,
+                runtime_url,
+            ),
+            require_admin,
+        ),
     )
 
     @app.get("/api/hub/admin/users")

@@ -19,6 +19,21 @@ CREATE TABLE IF NOT EXISTS hub_template_policies (
     policy TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS hub_member_exceptions (
+    user_id TEXT PRIMARY KEY REFERENCES hub_bindings(user_id) ON DELETE CASCADE,
+    delta TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS hub_member_sync (
+    user_id TEXT PRIMARY KEY REFERENCES hub_bindings(user_id) ON DELETE CASCADE,
+    receipt TEXT NOT NULL,
+    status TEXT NOT NULL,
+    reason TEXT
+);
+CREATE VIEW IF NOT EXISTS hub_member_policies AS
+SELECT user_id, json_patch(coalesce(policy,'{}'),coalesce(delta,'{}')) AS policy
+FROM hub_bindings LEFT JOIN hub_template_policies USING(template_id)
+LEFT JOIN hub_member_exceptions USING(user_id);
+
 CREATE TABLE IF NOT EXISTS hub_governance_settings (
     singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
     value_json TEXT NOT NULL,
@@ -139,13 +154,17 @@ class GovernanceStore:
     @staticmethod
     def member_policy(db, user_id):
         row = db.execute(
-            "SELECT policy FROM hub_bindings JOIN hub_template_policies USING(template_id) WHERE user_id=?",
+            "SELECT policy FROM hub_member_policies WHERE user_id=?",
             (user_id,),
         ).fetchone()
         return json.loads(row[0]) if row else {}
 
     def clear_member_overrides(self, db, changed: set[str]) -> None:
         """Remove user grants and budget overrides without touching usage."""
+        db.executemany(
+            "DELETE FROM hub_member_exceptions WHERE user_id=?",
+            [(uid,) for uid in changed],
+        )
         db.executemany(
             "DELETE FROM hub_token_budgets WHERE subject=?",
             [(uid,) for uid in changed],

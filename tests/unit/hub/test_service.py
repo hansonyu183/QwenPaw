@@ -591,3 +591,28 @@ def test_user_profile_updates_owned_workspace_paths_on_restart(tmp_path):
         assert config["project_dir"] == "/home/user/projects/demo"
     finally:
         service.close()
+
+
+def test_sync_retry_respects_running_intent(tmp_path: Path) -> None:
+    service = _service(tmp_path, HubConfig())
+    try:
+        service.create(_spec("runtime-a"))
+        service.start("runtime-a")
+        service.create(_spec("runtime-b", "tenant-b"))
+        service.start("runtime-b")
+        service.hub_config.capacity.max_running_runtimes = 1
+        with pytest.raises(ValueError, match="running runtime limit"):
+            service.submit("sync", "runtime-a").result()
+        assert service.get("runtime-a").desired_state == RuntimeState.RUNNING
+        service.stop("runtime-b")
+        assert (
+            service.submit("sync", "runtime-a").result().state
+            == RuntimeState.RUNNING
+        )
+        service.stop("runtime-a")
+        assert (
+            service.submit("sync", "runtime-a").result().state
+            == RuntimeState.STOPPED
+        )
+    finally:
+        service.close()

@@ -1,3 +1,4 @@
+import MemberPolicy from "./MemberPolicy";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useState, useRef } from "react";
 import {
@@ -72,6 +73,7 @@ export default function UserManagement(props: Props) {
       const r = await request<UsageReport>("admin/usage");
       setReport(r);
       setError("");
+      return r;
     } catch (e) {
       setError((e as Error).message);
     }
@@ -81,8 +83,8 @@ export default function UserManagement(props: Props) {
   }, [load, props.users]);
   const user = props.users.find((u) => u.user_id === selected);
   const usage = report?.members.find((u) => u.user_id === selected);
-  const open = async (u: HubUser) => {
-    const current = report?.members.find((m) => m.user_id === u.user_id);
+  const open = async (u: HubUser, latest = report) => {
+    const current = latest?.members.find((m) => m.user_id === u.user_id);
     setSelected(u.user_id);
     setMode(
       budgetMode(
@@ -357,7 +359,22 @@ export default function UserManagement(props: Props) {
         footer={null}
         open={!!user}
         onCancel={() => setSelected(undefined)}
-        title={user?.username}
+        title={
+          user && (
+            <>
+              {user.username}{" "}
+              <MemberPolicy
+                key={user.user_id}
+                uid={user.user_id}
+                name={user.username}
+                label={t("hub.templates.exceptions")}
+                onChange={async () => {
+                  await open(user, await load());
+                }}
+              />
+            </>
+          )
+        }
         closeIcon={<X size={18} />}
         className={styles.userModal}
       >

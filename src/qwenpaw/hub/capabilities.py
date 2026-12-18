@@ -172,8 +172,7 @@ def assignments(db, uid):
     return {
         row["key"]: {"mode": row["mode"], **json.loads(row["definition"])}
         for row in db.execute(
-            "SELECT c.key,c.definition,a.value AS mode FROM hub_bindings "
-            "JOIN hub_template_policies USING(template_id) "
+            "SELECT c.key,c.definition,a.value AS mode FROM hub_member_policies "
             "JOIN json_each(policy,'$.capabilities') a JOIN hub_capabilities c ON c.key=a.key "
             "WHERE user_id=? AND a.value!='forbidden'",
             (uid,),
@@ -181,7 +180,7 @@ def assignments(db, uid):
     }
 
 
-def capability_router(store, require_admin, refresh):
+def capability_router(store, require_admin, sync):
     router = APIRouter(
         prefix="/api/hub/admin/capabilities",
         dependencies=[Depends(require_admin)],
@@ -206,7 +205,12 @@ def capability_router(store, require_admin, refresh):
             }
 
     @router.put("/{kind}/{name}", status_code=204)
-    def publish(kind: str, name: Name, body: Definition):
+    def publish(
+        kind: str,
+        name: Name,
+        body: Definition,
+        actor=Depends(require_admin),
+    ):
         try:
             body.validate_source(kind, name)
         except (ValueError, SkillsError, zipfile.BadZipFile, OSError) as exc:
@@ -224,12 +228,13 @@ def capability_router(store, require_admin, refresh):
             users = [
                 row[0]
                 for row in db.execute(
-                    "SELECT user_id FROM hub_bindings JOIN hub_template_policies "
-                    "USING(template_id), json_each(policy,'$.capabilities') c "
+                    "SELECT user_id FROM hub_member_policies, json_each(policy,'$.capabilities') c "
                     "WHERE c.key=? AND c.value!='forbidden'",
                     (key,),
                 )
             ]
-        refresh(users)
+            sync.audit(db, actor, "capability.publish", key, {})
+            receipts = sync.stage(db, users)
+        sync.deliver(actor, receipts)
 
     return router

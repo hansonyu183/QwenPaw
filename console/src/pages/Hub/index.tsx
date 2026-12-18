@@ -1135,6 +1135,15 @@ export default function HubPage() {
                         "model.test",
                         "invitation.create",
                         "invitation.revoke",
+                        "member.assign",
+                        "member.exceptions",
+                        "member.sync",
+                        "member.retry",
+                        "member.readback",
+                        "template.create",
+                        "template.update",
+                        "template.delete",
+                        "capability.publish",
                         "budget.update",
                         "user.password_reset",
                       ].map((action) => ({
@@ -2115,6 +2124,9 @@ function AuditTable({
               <td>
                 <strong>{event.resource_id}</strong>
                 <small>{event.resource_type}</small>
+                {["member", "template"].includes(event.resource_type) && (
+                  <small>{JSON.stringify(event.detail)}</small>
+                )}
               </td>
               <td>
                 <Tag color={event.outcome === "success" ? "success" : "error"}>

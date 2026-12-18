@@ -4976,6 +4976,14 @@
       "forbidden": "Forbidden"
     },
     "templates": {
+      "inherit": "Inherit template",
+      "exceptions": "Member overrides",
+      "effective": "Effective policy",
+      "restart": "Running instances affected by changes will restart. Active tasks may be interrupted.",
+      "verified": "Verified",
+      "pending": "Awaiting startup or verification",
+      "failed": "Sync failed",
+      "unverified": "Unverified",
       "credentialValue": "Personal credential",
       "template": "Templates",
       "create": "New template",
@@ -4991,7 +4999,7 @@
       "confirmDelete": "Delete template “{{name}}”?",
       "description": "Description",
       "prompt": "Base system prompt",
-      "warning": "Changing templates clears individual model and budget overrides and restarts running instances.",
+      "warning": "Changing templates clears all member overrides.",
       "saved": "Saved",
       "uses": "Uses per invitation code"
     },
@@ -5029,6 +5037,7 @@
       "disabled": "Disabled"
     },
     "runtimeStates": {
+      "unavailable": "Unavailable",
       "created": "Created",
       "starting": "Starting",
       "running": "Running",
@@ -5263,6 +5272,15 @@
       }
     },
     "auditActions": {
+      "member.assign": "Assigned template",
+      "member.exceptions": "Changed member overrides",
+      "member.sync": "Synced member",
+      "member.retry": "Retried sync",
+      "member.readback": "Checked runtime",
+      "template.create": "Created template",
+      "template.update": "Updated template",
+      "template.delete": "Deleted template",
+      "capability.publish": "Published capability",
       "runtime": {
         "create": "Created runtime",
         "start": "Started runtime",
