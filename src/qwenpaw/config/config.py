@@ -2584,6 +2584,10 @@ class AgentProfileConfig(BaseModel):
         default_factory=AgentsLLMRoutingConfig,
         description="LLM routing settings",
     )
+    hub_model_selected: bool = Field(
+        default=False,
+        description="The member explicitly selected the active Hub model",
+    )
     active_model: Optional["ModelSlotConfig"] = Field(
         default=None,
         description="Active model for this agent (provider_id + model)",

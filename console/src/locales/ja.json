@@ -3858,8 +3858,25 @@
     "sandboxEnabled": "サンドボックス保護"
   },
   "hub": {
+    "capabilities": {
+      "title": "機能カタログ",
+      "new": "機能を追加",
+      "kind": "種類",
+      "skill": "スキル",
+      "tool": "組み込みツール",
+      "mcp": "MCP サービス",
+      "plugin": "プラグイン",
+      "skillSource": "組み込みスキルを選択するか SKILL.md または ZIP をアップロード",
+      "toolSource": "呼び出し時に必要な引数の値（JSON）",
+      "mcpSource": "サービス定義 JSON。credentials には個人認証情報の項目名のみを指定",
+      "models": "利用可能なモデル（未設定なら組織の権限を継承）",
+      "defaultModel": "テンプレートの既定モデル",
+      "limit": "月間トークン上限",
+      "required": "常に有効",
+      "allowed": "任意",
+      "forbidden": "禁止"
+    },
     "templates": {
-      "credentialKey": "環境変数名",
       "credentialValue": "個人の認証情報",
       "template": "テンプレート",
       "create": "テンプレートを作成",

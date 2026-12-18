@@ -391,6 +391,8 @@ See [Security](https://qwenpaw.agentscope.io/docs/security) for details.
 
 ## Documentation
 
+This fork adds [ZAgent capability management](website/public/docs/hub.en.md) to QwenPaw Hub.
+
 | Topic                                                                 | Description                                      |
 | --------------------------------------------------------------------- | ------------------------------------------------ |
 | [Introduction](https://qwenpaw.agentscope.io/docs/intro)                | What QwenPaw is and how to use it                  |

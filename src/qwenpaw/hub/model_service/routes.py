@@ -283,7 +283,7 @@ def governance_router(
 
 
 def runtime_model_router(catalog, gateway):
-    """Expose only capability-authenticated model traffic to runtimes."""
+    """Serve authenticated model traffic and per-runtime assignments."""
     router = APIRouter()
 
     def require_runtime(authorization: str = Header(default="")):
@@ -300,6 +300,13 @@ def runtime_model_router(catalog, gateway):
             )
         except PermissionError as exc:
             raise HTTPException(401, "Invalid model credential") from exc
+
+    @router.get("/model-runtime/capabilities")
+    def runtime_capabilities(identity=Depends(require_runtime)):
+        from ..capabilities import assignments
+
+        with catalog.store.connect() as db:
+            return assignments(db, identity["user_id"])
 
     @router.get("/model-runtime/catalog")
     def runtime_catalog(identity=Depends(require_runtime)):

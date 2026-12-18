@@ -83,10 +83,11 @@ class QwenPawLocalWorkspace(AgentScopeLocalWorkspace):
         """
         from ...governance import PolicyGuardedTool
 
-        if agent_config is not None:
-            allowed, denied = self._resolve_config_gates(agent_config)
-        else:
-            allowed, denied = None, set()
+        configs = (
+            getattr(getattr(agent_config, "tools", None), "builtin_tools", {})
+            or {}
+        )
+        allowed, denied = self._resolve_config_gates(configs)
 
         subagent_whitelist = (request_context or {}).get(
             "subagent_allowed_tools",
@@ -120,6 +121,14 @@ class QwenPawLocalWorkspace(AgentScopeLocalWorkspace):
         return [
             PolicyGuardedTool(
                 d.func,
+                managed_parameters=(
+                    getattr(
+                        configs.get(d.name),
+                        "config",
+                        {},
+                    )
+                    or {}
+                ).get("managed_parameters"),
                 governor=self._governor,
                 request_context=request_context,
             )
@@ -130,20 +139,9 @@ class QwenPawLocalWorkspace(AgentScopeLocalWorkspace):
 
     def _resolve_config_gates(
         self,
-        agent_config: Any,
+        cfg: dict[str, Any],
     ) -> tuple[set[str] | None, set[str]]:
-        """Translate ``agent_config.tools.builtin_tools`` to (allowed, denied).
-
-        Migrated verbatim from ``AgentBuilder._resolve_config_gates``.
-        """
-        cfg = (
-            getattr(
-                getattr(agent_config, "tools", None),
-                "builtin_tools",
-                None,
-            )
-            or {}
-        )
+        """Translate tool settings to the registry's allow and deny sets."""
         denied = {
             n for n, c in cfg.items() if getattr(c, "enabled", True) is False
         }

@@ -257,19 +257,18 @@ class ModelCatalog:
             raise ValueError("Model provider connection is disabled")
 
     @staticmethod
-    def _available(model, connection, user_id, *, test=False):
+    def _available(model, connection, user_id, model_ids, *, test=False):
         """Apply one authorization rule to both discovery and inference."""
-        return bool(
-            connection
-            and connection["enabled"]
-            and (
-                test
-                or (
-                    model["enabled"]
-                    and (model["all_members"] or user_id in model["user_ids"])
-                )
-            ),
+        if not connection or not connection["enabled"]:
+            return False
+        if test:
+            return True
+        assigned = (
+            model["all_members"]
+            if model_ids is None
+            else model["id"] in model_ids
         )
+        return model["enabled"] and (assigned or user_id in model["user_ids"])
 
     def resolve(self, user_id, model_id, db=None, *, test=False):
         """Resolve the current policy, alias, and upstream snapshot."""
@@ -278,6 +277,7 @@ class ModelCatalog:
                 connection.execute("BEGIN")
                 return self.resolve(user_id, model_id, connection, test=test)
         policy = self.store.settings(db)
+        member = self.store.member_policy(db, user_id)
         connections = {
             c["id"]: c for c in self.rows("hub_model_connections", db)
         }
@@ -289,6 +289,7 @@ class ModelCatalog:
                 model,
                 connection,
                 user_id,
+                member.get("model_ids"),
                 test=test,
             ):
                 return policy, model, connection
@@ -302,12 +303,14 @@ class ModelCatalog:
             connections = {
                 c["id"]: c for c in self.rows("hub_model_connections", db)
             }
+            member = self.store.member_policy(db, user_id)
             items = []
             for model in self.rows("hub_managed_models", db):
                 if not self._available(
                     model,
                     connections.get(model["connection_id"]),
                     user_id,
+                    member.get("model_ids"),
                 ):
                     continue
                 items.append(
@@ -333,17 +336,19 @@ class ModelCatalog:
                         ),
                     },
                 )
+        default = member.get("default_model_id", policy["default_model_id"])
         return {
             "revision": policy["revision"],
             "models": items,
             "default_model_id": (
-                policy["default_model_id"]
-                or (items[0]["id"] if items else None)
+                default
+                if default in {item["id"] for item in items}
+                else (items[0]["id"] if items else None)
             ),
         }
 
     def issue_token(self, record) -> str:
-        """Rotate a runtime's model-only capability at each start."""
+        """Rotate access to this runtime's models and assignments at start."""
         token = secrets.token_urlsafe(32)
         with self.store.connect() as db:
             db.execute(

@@ -2,8 +2,7 @@ import { Cascade } from "@/components/interaction/Cascade";
 import { SharedModal as Modal } from "@/components/interaction/SharedModal";
 import { useState, useCallback, useLayoutEffect, useRef } from "react";
 import { Button, Empty, Input, Select } from "@agentscope-ai/design";
-import { useContext } from "react";
-import { HubModeContext } from "@/contexts/HubModeContext";
+import { useAssignments } from "../useAssignments";
 import {
   Tabs,
   Alert,
@@ -108,7 +107,7 @@ function MCPPage({
   managementMounted?: boolean;
 }) {
   const { t } = useTranslation();
-  const hub = useContext(HubModeContext);
+  const hub = useAssignments();
   const plugin = useMCPPlugin(managementMounted);
   const activeButUnavailable =
     plugin.state?.status === "active" && plugin.state.available === false;
@@ -355,12 +354,13 @@ function MCPPage({
         {error && <Alert type="error" message={error} />}
         <List
           loading={loading}
-          dataSource={clients}
+          dataSource={clients.filter((client) => hub[`mcp/${client.key}`])}
           renderItem={(client) => (
             <List.Item
               extra={
                 <Switch
                   aria-label={client.name}
+                  disabled={hub[`mcp/${client.key}`].mode !== "allowed"}
                   checked={client.enabled}
                   onChange={() => void toggleEnabled(client)}
                 />
@@ -369,35 +369,31 @@ function MCPPage({
               <List.Item.Meta
                 title={client.name}
                 description={
-                  <Form
-                    layout="inline"
-                    onFinish={async ({ key, value }) => {
-                      if (
-                        await updateClient(client.key, {
-                          env: { ...client.env, [key]: value },
-                        })
-                      )
-                        await refreshClients();
-                    }}
-                  >
-                    <Form.Item
-                      name="key"
-                      rules={[
-                        { required: true, pattern: /^[A-Za-z_][A-Za-z0-9_]*$/ },
-                      ]}
+                  !!hub[`mcp/${client.key}`].credentials.length && (
+                    <Form
+                      layout="inline"
+                      onFinish={async (values) => {
+                        const { field } = hub[`mcp/${client.key}`];
+                        if (await updateClient(client.key, { [field]: values }))
+                          await refreshClients();
+                      }}
                     >
-                      <AntInput
-                        placeholder={t("hub.templates.credentialKey")}
-                      />
-                    </Form.Item>
-                    <Form.Item name="value" rules={[{ required: true }]}>
-                      <AntInput.Password
-                        autoComplete="new-password"
-                        placeholder={t("hub.templates.credentialValue")}
-                      />
-                    </Form.Item>
-                    <Button htmlType="submit">{t("common.save")}</Button>
-                  </Form>
+                      {hub[`mcp/${client.key}`].credentials.map((name) => (
+                        <Form.Item
+                          key={name}
+                          name={[name]}
+                          label={name}
+                          rules={[{ required: true }]}
+                        >
+                          <AntInput.Password
+                            autoComplete="new-password"
+                            placeholder={t("hub.templates.credentialValue")}
+                          />
+                        </Form.Item>
+                      ))}
+                      <Button htmlType="submit">{t("common.save")}</Button>
+                    </Form>
+                  )
                 }
               />
             </List.Item>

@@ -4782,8 +4782,25 @@
     }
   },
   "hub": {
+    "capabilities": {
+      "title": "能力目录",
+      "new": "添加能力",
+      "kind": "类型",
+      "skill": "Skill",
+      "tool": "内置工具",
+      "mcp": "MCP 服务",
+      "plugin": "插件",
+      "skillSource": "选择内置 Skill 或上传 SKILL.md",
+      "toolSource": "调用参数必须匹配以下 JSON 字段",
+      "mcpSource": "服务定义 JSON，credentials 仅填写个人凭证字段名",
+      "models": "可用模型（未设置时沿用组织授权）",
+      "defaultModel": "模板默认模型",
+      "limit": "月度 Token 额度",
+      "required": "强制启用",
+      "allowed": "允许使用",
+      "forbidden": "禁止使用"
+    },
     "templates": {
-      "credentialKey": "环境变量名",
       "credentialValue": "个人凭证",
       "template": "配置模板",
       "create": "新建模板",

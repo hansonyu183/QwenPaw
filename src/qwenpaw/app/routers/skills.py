@@ -2432,6 +2432,9 @@ async def disable_skill(
     request: Request,
     skill_name: str,
 ) -> dict[str, Any]:
+    from ..managed_capabilities import require_optional
+
+    require_optional(request, "skill/" + skill_name)
     from ..agent_context import get_agent_for_request
 
     workspace = await get_agent_for_request(request)
@@ -2449,6 +2452,9 @@ async def enable_skill(
     skill_name: str,
 ) -> dict[str, Any]:
     """Enable one workspace skill after a fresh scan."""
+    from ..managed_capabilities import require_optional
+
+    require_optional(request, "skill/" + skill_name)
     from ..agent_context import get_agent_for_request
 
     workspace = await get_agent_for_request(request)

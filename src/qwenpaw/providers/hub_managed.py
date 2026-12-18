@@ -27,12 +27,16 @@ def hub_mode() -> bool:
 
 def directory() -> dict:
     """Refresh organization grants without exposing upstream credentials."""
+    return runtime_directory("catalog")
+
+
+def runtime_directory(resource: str) -> dict:
     endpoint = os.environ.get("QWENPAW_HUB_MODEL_URL", "")
     token = os.environ.get("QWENPAW_HUB_MODEL_TOKEN", "")
     try:
         with httpx.Client(timeout=10, trust_env=False) as client:
             response = client.get(
-                f"{endpoint}/api/hub/model-runtime/catalog",
+                f"{endpoint}/api/hub/model-runtime/{resource}",
                 headers={"Authorization": f"Bearer {token}"},
             )
             response.raise_for_status()

@@ -1,23 +1,15 @@
 # -*- coding: utf-8 -*-
 """Serial, disposable P0 Hub extension. Never registered in shipping Hub."""
 import json
-import shutil
-import sys
 import time
-from pathlib import Path
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from qwenpaw.agents.skill_system.store import read_skill_manifest
-from qwenpaw.agents.skill_system.workspace_service import SkillService
-from qwenpaw.drivers.adapters.mcp_card_builder import build_mcp_driver_card
-from qwenpaw.drivers.storage import card_path, dump_card, load_card
 from qwenpaw.hub.control_app import create_hub_app
-from qwenpaw.hub.model_service.api_models import BudgetBody, ModelBody
+from qwenpaw.hub.model_service.api_models import ModelBody
 from qwenpaw.hub.models import RuntimeSpec, RuntimeState
-from qwenpaw.utils.io_utils import write_json_atomic
 
 
 def runtime_client(record, vault):
@@ -41,34 +33,6 @@ def ready(client):
             return
         time.sleep(0.2)
     raise TimeoutError("runtime startup")
-
-
-def configure_mcp(workspace, enabled):
-    """Update the native driver card while stopped, preserving secret refs."""
-    path = card_path(workspace / "drivers", "lab", "mcp")
-    if path.exists():
-        card = load_card(path)
-        if card.enabled == enabled:
-            return
-        card.enabled = enabled
-    elif enabled:
-        card = build_mcp_driver_card(
-            "lab",
-            {
-                "name": "lab",
-                "command": sys.executable,
-                "args": [
-                    str(workspace.parents[1] / "plugin_peer.py"),
-                    "stdio",
-                    "0",
-                    "unused",
-                ],
-            },
-            "",
-        )
-    else:
-        return
-    dump_card(card, path)
 
 
 def await_peer(fetch):
@@ -116,23 +80,6 @@ def create_lab(root, transport):
                 raise HTTPException(403)
             return json.loads(row["body"]), row
 
-    # P0 varies capabilities independently of the shipping P1 template store.
-    credentials = service.credential_provider
-
-    def lab_credentials(record):
-        template, _ = member(record.owner_user_id)
-        return {
-            **credentials(record),
-            "QWENPAW_HUB_TEMPLATE": json.dumps(
-                {
-                    "language": template["language"],
-                    "prompt": template["prompt"],
-                },
-            ),
-        }
-
-    service.credential_provider = lab_credentials
-
     def sync(uid):
         try:
             result = apply(uid)
@@ -147,20 +94,25 @@ def create_lab(root, transport):
 
     def apply(uid):
         template, prefs = member(uid)
-        slot = publish_models(uid, template, prefs["extra"])
+        slots = publish_models(uid, template, prefs["extra"])
         records = service.list(uid)
         if records:
             (record,) = records
+            if record.state != RuntimeState.RUNNING:
+                return "pending"
+            with runtime_client(record, vault) as client:
+                ready(client)
+            service.stop(record.runtime_id)
         else:
             record = initialize(uid)
-        return deploy(record, template, prefs, slot)
+        return deploy(record, template, prefs, slots)
 
     def publish_models(uid, template, extra):
         models = {
             row["name"]: row for row in catalog.rows("hub_managed_models")
         }
         pro = models["Pro"]
-        granted = template["pro"] or bool(extra)
+        granted = bool(extra)
         if (uid in pro["user_ids"]) != granted:
             update = pro.copy()
             users = set(update["user_ids"])
@@ -171,14 +123,13 @@ def create_lab(root, transport):
             update["user_ids"] = sorted(users)
             model_id = update.pop("id")
             catalog.save_model(ModelBody(**update), model_id)
-        state.model_budgets.set_limit(
-            uid,
-            BudgetBody(token_limit=template["limit"]),
-        )
-        return {
-            "provider_id": "hub-managed",
-            "model": models["Pro" if template["pro"] else "Flash"]["id"],
-        }
+        names = {"Pro" if template["pro"] else "Flash"}
+        if granted:
+            names.add("Pro")
+        return [
+            {"provider_id": "hub-managed", "model": models[name]["id"]}
+            for name in names
+        ]
 
     def initialize(uid):
         record = service.create(
@@ -189,7 +140,6 @@ def create_lab(root, transport):
                 metadata={"hub_default": True},
             ),
         )
-        work = record.working_dir
         # The sandbox must reach the local gateway directly on proxy hosts.
         vault.put(
             tenant_id=record.tenant_id,
@@ -197,50 +147,12 @@ def create_lab(root, transport):
             name="NO_PROXY",
             value="127.0.0.1,localhost",
         )
-        shutil.copy(
-            Path(__file__).resolve().parents[1]
-            / "fixtures/mcp/plugin_peer.py",
-            work,
-        )
-        shutil.copytree(
-            Path(__file__).resolve().parents[2] / "plugins/protocol/mcp",
-            work / "plugins/qwenpaw-mcp",
-        )
-        write_json_atomic(
-            work / "config.json",
-            {
-                "agents": {"profiles": {}, "create_qa_agent": False},
-                "plugins": {"qwenpaw-mcp": {"enabled": True}},
-            },
-        )
-        return service.start(record.runtime_id)
+        return record
 
-    def deploy(record, template, prefs, slot):
-        running = record.state == RuntimeState.RUNNING
+    def deploy(record, template, prefs, slots):
         enabled = bool(template["mcp"] and prefs["mcp"])
-        if running:
-            with runtime_client(record, vault) as client:
-                ready(client)
-            service.stop(record.runtime_id)
-        workspace = record.working_dir / "workspaces/default"
-        configure_mcp(workspace, enabled)
-        path = workspace / "agent.json"
-        config = json.loads(path.read_text())
-        config.update(active_model=slot)
         tool = bool(template["tool"] and prefs["tool"])
-        config["tools"]["builtin_tools"]["get_current_time"]["enabled"] = tool
         skill = bool(template["mandatory"] or prefs["skill"])
-        if (
-            skill
-            != read_skill_manifest(workspace)["skills"]["docx"]["enabled"]
-        ):
-            skills = SkillService(workspace)
-            update = skills.enable_skill if skill else skills.disable_skill
-            if not update("docx")["success"]:
-                raise ValueError("skill update failed")
-        write_json_atomic(path, config)
-        if not running:
-            return "pending"
         record = service.start(record.runtime_id)
         with runtime_client(record, vault) as client:
             ready(client)
@@ -251,7 +163,7 @@ def create_lab(root, transport):
             if enabled:
                 await_peer(lambda: client.get("mcp/tools/lab"))
             if (
-                get("models/active")["active_llm"] != slot
+                get("models/active")["active_llm"] not in slots
                 or get("workspace/files/SOUL.md")["content"]
                 != template["prompt"]
                 or get("workspace/language")["language"]
@@ -303,7 +215,34 @@ def create_lab(root, transport):
     @app.put("/api/p0/templates/{name}")
     def save(name: str, body: dict, request: Request):
         admin(request)
+        models = {
+            m["name"]: m["id"] for m in catalog.rows("hub_managed_models")
+        }
+        policy = {
+            "default_model_id": models["Pro" if body["pro"] else "Flash"],
+            "model_ids": list(models.values())
+            if body["pro"]
+            else [models["Flash"]],
+            "token_limit": body["limit"],
+            "capabilities": {
+                "plugin/qwenpaw-mcp": "required",
+                "mcp/lab": "allowed" if body["mcp"] else "forbidden",
+                "skill/docx": "required" if body["mandatory"] else "allowed",
+                "tool/get_current_time": "allowed"
+                if body["tool"]
+                else "forbidden",
+            },
+        }
         with connect() as db:
+            db.execute(
+                "INSERT INTO hub_templates VALUES(?,?,'',?,?,0) ON CONFLICT(id) DO UPDATE SET "
+                "language=excluded.language,prompt=excluded.prompt",
+                (name, name, body["language"], body["prompt"]),
+            )
+            db.execute(
+                "INSERT OR REPLACE INTO hub_template_policies VALUES(?,?)",
+                (name, json.dumps(policy)),
+            )
             db.execute(
                 "INSERT OR REPLACE INTO templates VALUES (?,?)",
                 (name, json.dumps(body)),
@@ -318,6 +257,10 @@ def create_lab(root, transport):
     def bind(uid: str, body: dict, request: Request):
         admin(request)
         with connect() as db:
+            db.execute(
+                "UPDATE hub_bindings SET template_id=? WHERE user_id=?",
+                (body["template"], uid),
+            )
             db.execute(
                 "INSERT INTO members(uid,template) VALUES (?,?) "
                 "ON CONFLICT(uid) DO UPDATE SET template=excluded.template,extra=0 "

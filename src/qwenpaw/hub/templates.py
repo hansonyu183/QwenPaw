@@ -10,8 +10,48 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from ..constant import SUPPORTED_AGENT_LANGUAGES
+from .capabilities import Mode, capability_router
 from .database import utc_now
 from .models import RuntimeState
+from .model_service.api_models import StrictBody
+
+
+class Policy(StrictBody):
+    capabilities: dict[str, Mode] = Field(default_factory=dict)
+    model_ids: list[str] | None = None
+    default_model_id: str | None = None
+    token_limit: int | None = Field(default=None, ge=0, le=2**63 - 1)
+
+    def validate_references(self, db):
+        if self.capabilities and set(self.capabilities).difference(
+            r[0] for r in db.execute("SELECT key FROM hub_capabilities")
+        ):
+            raise HTTPException(422, "Unknown capability")
+        if (
+            any(
+                key.startswith("mcp/") and mode != "forbidden"
+                for key, mode in self.capabilities.items()
+            )
+            and self.capabilities.get("plugin/qwenpaw-mcp") != "required"
+        ):
+            raise HTTPException(
+                422,
+                "MCP services require the qwenpaw-mcp plugin",
+            )
+        ids = set(self.model_ids or [])
+        if (
+            self.default_model_id is not None
+            and self.default_model_id not in ids
+        ):
+            raise HTTPException(422, "Default model must be assigned")
+        if ids and ids.difference(
+            row[0]
+            for row in db.execute(
+                "SELECT m.id FROM hub_managed_models m JOIN hub_model_connections c ON c.id=m.connection_id "
+                "WHERE json_extract(m.value_json,'$.enabled') AND json_extract(c.value_json,'$.enabled')",
+            )
+        ):
+            raise HTTPException(422, "Unknown or disabled model")
 
 
 class Template(BaseModel):
@@ -23,6 +63,7 @@ class Template(BaseModel):
     language: str
     prompt: str = Field(min_length=1, max_length=16000)
     is_default: bool = False
+    policy: Policy = Field(default_factory=Policy)
 
     @field_validator("language")
     @classmethod
@@ -64,12 +105,14 @@ def template_router(store, service, require_admin):
             return [
                 {
                     **row,
+                    "policy": json.loads(row["policy"] or "{}"),
                     "is_default": bool(row["is_default"]),
                     "user_ids": json.loads(row["user_ids"]),
                 }
                 for row in db.execute(
-                    "SELECT t.*, json_group_array(b.user_id) FILTER (WHERE b.user_id IS NOT NULL) AS user_ids "
-                    "FROM hub_templates t LEFT JOIN hub_bindings b ON t.id=b.template_id "
+                    "SELECT t.*,p.policy, json_group_array(b.user_id) FILTER (WHERE b.user_id IS NOT NULL) AS user_ids "
+                    "FROM hub_templates t LEFT JOIN hub_template_policies p ON p.template_id=t.id "
+                    "LEFT JOIN hub_bindings b ON t.id=b.template_id "
                     "GROUP BY t.id ORDER BY name",
                 )
             ]
@@ -99,6 +142,7 @@ def template_router(store, service, require_admin):
                     changed.add(uid)
             if changed:
                 store.clear_member_overrides(db, changed)
+                store.bump(db)
         refresh(changed)
 
     @router.post("", status_code=201)
@@ -115,11 +159,14 @@ def template_router(store, service, require_admin):
             old = None
             if not create_new:
                 old = db.execute(
-                    "SELECT language,prompt,is_default FROM hub_templates WHERE id=?",
+                    "SELECT language,prompt,is_default,policy FROM hub_templates "
+                    "LEFT JOIN hub_template_policies ON template_id=id WHERE id=?",
                     (key,),
                 ).fetchone()
                 if not old:
                     raise HTTPException(404, "Unknown template")
+            body.policy.validate_references(db)
+            policy = body.policy.model_dump_json(exclude_defaults=True)
             if body.is_default:
                 db.execute(
                     "UPDATE hub_templates SET is_default=0 WHERE is_default=1",
@@ -135,8 +182,18 @@ def template_router(store, service, require_admin):
                 )
             except sqlite3.IntegrityError as exc:
                 raise HTTPException(409, "Template name in use") from exc
+            db.execute(
+                "INSERT INTO hub_template_policies VALUES (?,?) "
+                "ON CONFLICT(template_id) DO UPDATE SET policy=excluded.policy",
+                (key, policy),
+            )
             changed = []
-            if old and (old["language"], old["prompt"]) != (
+            if old and (
+                json.loads(old["policy"] or "{}"),
+                old["language"],
+                old["prompt"],
+            ) != (
+                json.loads(policy),
                 body.language,
                 body.prompt,
             ):
@@ -147,6 +204,8 @@ def template_router(store, service, require_admin):
                         (key,),
                     )
                 ]
+            if changed:
+                store.bump(db)
         refresh(changed)
         return {"id": key, **body.model_dump()}
 
@@ -170,4 +229,7 @@ def template_router(store, service, require_admin):
             except sqlite3.IntegrityError as exc:
                 raise HTTPException(409, "Template in use") from exc
 
-    return router
+    routes = APIRouter()
+    routes.include_router(router)
+    routes.include_router(capability_router(store, require_admin, refresh))
+    return routes

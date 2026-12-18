@@ -2431,3 +2431,40 @@ def test_reassignment_clears_only_transferred_users_budget(admin_client):
 
     assert transfer(first["id"])["token_limit"] == 123
     assert transfer(other["id"])["inherits_budget"]
+
+
+def test_template_rejects_invalid_grants_and_personal_secrets(admin_client):
+    client, token = admin_client
+    client.headers["Authorization"] = "Bearer " + token
+    catalog = "/api/hub/admin/capabilities"
+    for service in [
+        {"command": "example", "env": {"TOKEN": "personal"}},
+        {"transport": "sse", "url": "https://user:secret@example.invalid"},
+        {"command": "example", "tools": ["search"]},
+    ]:
+        assert (
+            client.put(
+                catalog + "/mcp/lab",
+                json={"service": service},
+            ).status_code
+            == 422
+        )
+    assert not client.get(catalog).raise_for_status().json()["items"]
+    url = "/api/hub/admin/templates"
+    before = client.get(url).json()
+    for policy in [
+        {"default_model_id": "unassigned", "model_ids": []},
+        {"capabilities": {"skill/unknown": "required"}},
+        {"token_limit": -1},
+    ]:
+        response = client.post(
+            url,
+            json=dict(
+                name="Invalid",
+                language="en",
+                prompt="Hello",
+                policy=policy,
+            ),
+        )
+        assert response.status_code == 422
+    assert client.get(url).json() == before

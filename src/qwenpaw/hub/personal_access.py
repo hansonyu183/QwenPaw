@@ -33,6 +33,11 @@ def require_personal_route(path: str, method: str) -> None:
             (parts[0] == "skills" and parts[2] in {"enable", "disable"})
             or (parts[0] == "tools" and parts[2] == "toggle")
             or parts[:2] == ["mcp", "toggle"]
+            or (
+                parts[0] == "plugins"
+                and parts[2] == "enabled"
+                and method == "POST"
+            )
         ):
             return
     raise HTTPException(403, "Managed by ZAgent")

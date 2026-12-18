@@ -630,8 +630,25 @@
     "retry": "Thử lại"
   },
   "hub": {
+    "capabilities": {
+      "title": "Danh mục tính năng",
+      "new": "Thêm tính năng",
+      "kind": "Loại",
+      "skill": "Kỹ năng",
+      "tool": "Công cụ tích hợp",
+      "mcp": "Dịch vụ MCP",
+      "plugin": "Plugin",
+      "skillSource": "Chọn kỹ năng tích hợp hoặc tải lên SKILL.md hoặc ZIP",
+      "toolSource": "Giá trị đối số bắt buộc (đối tượng JSON)",
+      "mcpSource": "Định nghĩa dịch vụ JSON. Trong credentials chỉ nhập tên trường thông tin xác thực cá nhân",
+      "models": "Mô hình khả dụng (mặc định kế thừa quyền của tổ chức)",
+      "defaultModel": "Mô hình mặc định của mẫu",
+      "limit": "Hạn mức token hằng tháng",
+      "required": "Bắt buộc bật",
+      "allowed": "Tùy chọn",
+      "forbidden": "Bị cấm"
+    },
     "templates": {
-      "credentialKey": "Tên biến môi trường",
       "credentialValue": "Thông tin xác thực cá nhân",
       "template": "Mẫu cấu hình",
       "create": "Tạo mẫu",

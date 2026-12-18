@@ -1,5 +1,10 @@
 # -*- coding: utf-8 -*-
 """Issue #5. Run only with native Local isolation and disposable Hub data."""
+import base64
+import io
+import sys
+import zipfile
+from pathlib import Path
 import json
 import os
 import time
@@ -107,6 +112,14 @@ def upstream(request, calls) -> httpx.Response:
     tool = body["messages"][-1]["role"] == "user" and "CALL_PEER" in str(
         body["messages"][-1],
     )
+    read = body["messages"][-1]["role"] == "user" and "CALL_READ" in str(
+        body["messages"][-1],
+    )
+    if read:
+        tool = True
+        file = (
+            "PROFILE.md" if "OTHER" in str(body["messages"][-1]) else "SOUL.md"
+        )
     if tool:
         delta = {
             "role": "assistant",
@@ -116,8 +129,10 @@ def upstream(request, calls) -> httpx.Response:
                     "id": "call_lab",
                     "type": "function",
                     "function": {
-                        "name": "lab__process_info",
-                        "arguments": "{}",
+                        "name": "read_file" if read else "lab__process_info",
+                        "arguments": json.dumps({"file_path": file})
+                        if read
+                        else "{}",
                     },
                 },
             ],
@@ -297,39 +312,10 @@ def test_managed_personal_agents(tmp_path, monkeypatch):
 
         admin = login("admin")
         a, b = login("office"), login("finance")
-        conn = admin.call(
-            "hub/admin/model-connections",
-            {
-                "name": "lab",
-                "quota_scope": "lab",
-                "base_url": "http://lab.invalid/v1",
-                "api_key": uuid4().hex,
-            },
-        )
-        models = {}
-        for name in ["Flash", "Pro"]:
-            models[name] = admin.call(
-                "hub/admin/models",
-                {
-                    "name": name,
-                    "connection_id": conn["id"],
-                    "upstream_model": name,
-                    "all_members": name == "Flash",
-                    "input_token_limit": 64000,
-                    "output_token_limit": 1024,
-                    "budget_verified": True,
-                    "supports_tool_calling": True,
-                },
-            )["id"]
-        policy = admin.call("hub/admin/model-policy")
-        admin.call(
-            "hub/admin/model-policy",
-            {
-                "revision": policy["revision"],
-                "default_model_id": models["Flash"],
-            },
-            "PUT",
-        )
+        models = configure_models(admin)
+        install_peer(admin)
+        admin.call("hub/admin/capabilities/skill/docx", {}, "PUT")
+        admin.call("hub/admin/capabilities/tool/get_current_time", {}, "PUT")
         office: dict = {
             "prompt": "Office-P0",
             "language": "zh",
@@ -638,3 +624,300 @@ def test_template_onboarding(tmp_path):
             )
             user.runtime()
         assert [personal_data(user) for user in (a, b)] == data_before
+
+
+def install_peer(admin):
+    catalog = "hub/admin/capabilities"
+    root = Path(__file__).resolve().parents[2]
+    package = io.BytesIO()
+    with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as archive:
+        source = root / "plugins/protocol/mcp"
+        for file in source.rglob("*"):
+            if file.is_file() and "__pycache__" not in file.parts:
+                archive.write(file, file.relative_to(source))
+        archive.write(
+            root / "tests/fixtures/mcp/plugin_peer.py",
+            "peer.py",
+        )
+    plugin = "plugin/qwenpaw-mcp"
+    admin.call(
+        catalog + "/" + plugin,
+        {"archive": base64.b64encode(package.getvalue()).decode()},
+        "PUT",
+    )
+    admin.call(
+        catalog + "/mcp/lab",
+        {
+            "service": {
+                "command": sys.executable,
+                "args": [
+                    "plugins/qwenpaw-mcp/peer.py",
+                    "stdio",
+                    "0",
+                    "unused",
+                ],
+                "credentials": ["MCP_CONTROLLED_ENV"],
+            },
+        },
+        "PUT",
+    )
+    return plugin
+
+
+def configure_models(admin):
+    conn = admin.call(
+        "hub/admin/model-connections",
+        {
+            "name": "lab",
+            "quota_scope": "lab",
+            "base_url": "http://lab.invalid/v1",
+            "api_key": uuid4().hex,
+        },
+    )
+    models = {}
+    for name in ["Flash", "Pro"]:
+        models[name] = admin.call(
+            "hub/admin/models",
+            {
+                "name": name,
+                "connection_id": conn["id"],
+                "upstream_model": name,
+                "all_members": name == "Flash",
+                "input_token_limit": 64000,
+                "output_token_limit": 1024,
+                "budget_verified": True,
+                "supports_tool_calling": True,
+            },
+        )["id"]
+    policy = admin.call("hub/admin/model-policy")
+    admin.call(
+        "hub/admin/model-policy",
+        {
+            "revision": policy["revision"],
+            "default_model_id": models["Flash"],
+        },
+        "PUT",
+    )
+    return models
+
+
+@pytest.mark.skipif(
+    os.getenv("QWENPAW_LOCAL_RUNTIME_E2E") != "1",
+    reason="requires native Local sandbox",
+)
+def test_capability_catalog(tmp_path):
+    from qwenpaw.hub.control_app import create_hub_app
+
+    calls = []
+    hub = create_hub_app(
+        root_dir=tmp_path,
+        model_transport=httpx.MockTransport(lambda r: upstream(r, calls)),
+    )
+    with TestClient(hub, client=("127.0.0.1", 1234)) as client:
+
+        def login(name, template_id=None):
+            credentials = {"username": name, "password": uuid4().hex}
+            if template_id:
+                admin.call(
+                    "hub/admin/users",
+                    dict(credentials, template_id=template_id),
+                )
+            path = "login" if template_id else "register"
+            r = client.post("/api/auth/" + path, json=credentials)
+            return Member(client, r.raise_for_status().json())
+
+        admin = login("owner")
+        models = configure_models(admin)
+        url = "hub/admin/templates"
+        office = dict(
+            name="Office",
+            language="en",
+            prompt="Office",
+            policy=dict(
+                model_ids=[models["Flash"]],
+                default_model_id=models["Flash"],
+                token_limit=1000000,
+            ),
+        )
+        finance = dict(
+            name="Finance",
+            language="en",
+            prompt="Finance",
+            policy=dict(
+                model_ids=list(models.values()),
+                default_model_id=models["Pro"],
+                token_limit=3000000,
+            ),
+        )
+        catalog = "hub/admin/capabilities"
+
+        def handbook(version):
+            return f"---\nname: handbook\ndescription: handbook-{version}\n---\nHello"
+
+        bundle = io.BytesIO()
+        with zipfile.ZipFile(bundle, "w") as archive:
+            archive.writestr("SKILL.md", handbook("one"))
+            archive.writestr("references/example.txt", "Example")
+        admin.call(
+            catalog + "/skill/handbook",
+            {"archive": base64.b64encode(bundle.getvalue()).decode()},
+            "PUT",
+        )
+        plugin = install_peer(admin)
+        admin.call(
+            catalog + "/tool/read_file",
+            {"parameters": {"file_path": "SOUL.md"}},
+            "PUT",
+        )
+        admin.call(catalog + "/tool/get_current_time", {}, "PUT")
+        office["policy"]["capabilities"] = {
+            "tool/read_file": "required",
+            "skill/handbook": "allowed",
+            "tool/get_current_time": "allowed",
+        }
+        finance["policy"]["capabilities"] = {
+            plugin: "required",
+            "mcp/lab": "allowed",
+            "skill/handbook": "required",
+            "tool/get_current_time": "forbidden",
+        }
+        office_id = admin.call(url, office)["id"]
+        a = login("alice", office_id)
+        key = admin.call(url, finance)["id"]
+        b = login("bob", key)
+        assert b.call("hub/me/models")["default_model_id"] == models["Pro"]
+        assert a.call("hub/me/models")["default_model_id"] == models["Flash"]
+        for user in (a, b):
+            user.call(
+                "hub/credentials",
+                {"name": "NO_PROXY", "value": "127.0.0.1,localhost"},
+                "PUT",
+            )
+        first = a.chat(calls, "Flash")[0]
+        assert "handbook-one" in str(first["messages"])
+        assert "get_current_time" in tools(first)
+
+        def read(text):
+            result = a.chat(calls, "Flash", text)
+            return next(
+                m["content"]
+                for m in result[-1]["messages"]
+                if m["role"] == "tool"
+            )
+
+        assert "Office" in read("CALL_READ")
+        assert "parameter" in read("CALL_READ_OTHER")
+        a.call("tools/get_current_time/toggle", {}, "PATCH")
+        b.call("tools/get_current_time/toggle", {}, "PATCH", denied=True)
+        b.call("skills/handbook/disable", {}, denied=True)
+        a.call(catalog + "/tool/get_current_time", {}, "PUT", denied=True)
+
+        def loaded(user):
+            return any(
+                p["id"] == "qwenpaw-mcp" and p["loaded"]
+                for p in user.call("plugins")
+            )
+
+        zagent_hub.await_peer(
+            lambda: b.client.get("/api/mcp/tools/lab", headers=b.headers),
+        )
+        assert loaded(b) and not loaded(a)
+        b.call("plugins/qwenpaw-mcp/enabled", {"enabled": False}, denied=True)
+        a.call("mcp/toggle/lab", {}, "PATCH", denied=True)
+        denied = a.chat(calls, "Flash", "CALL_PEER")
+        assert "ToolNotFoundError" in str(denied[-1]["messages"])
+        credential = {"env": {"MCP_CONTROLLED_ENV": "present"}}
+        a.call("mcp/lab", credential, "PUT", denied=True)
+        b.call("mcp/lab", {"env": {"PATH": "bad"}}, "PUT", denied=True)
+        b.call("mcp/toggle/lab", {}, "PATCH")
+        b.call("mcp/lab", credential, "PUT")
+        b.call("mcp/toggle/lab", {}, "PATCH")
+        zagent_hub.await_peer(
+            lambda: b.client.get("/api/mcp/tools/lab", headers=b.headers),
+        )
+        verify_mcp_credential(b, calls)
+        admin.call(
+            catalog + "/skill/handbook",
+            {"content": handbook("two")},
+            "PUT",
+        )
+        verify_mcp_credential(b, calls)
+        for user, model in [(a, "Flash"), (b, "Pro")]:
+            observed = user.chat(calls, model)[0]
+            assert "handbook-two" in str(observed["messages"])
+            assert "get_current_time" not in tools(observed)
+        a.call("skills/handbook/disable", {})
+        time.sleep(1)
+        assert "handbook-two" not in str(a.chat(calls, "Flash")[0]["messages"])
+        a.call(
+            "models/active",
+            dict(
+                provider_id="hub-managed",
+                model=models["Pro"],
+                scope="agent",
+                agent_id="default",
+            ),
+            "PUT",
+            denied=True,
+        )
+
+        def select(model):
+            b.call(
+                "models/active",
+                dict(
+                    provider_id="hub-managed",
+                    model=models[model],
+                    scope="agent",
+                    agent_id="default",
+                ),
+                "PUT",
+            )
+
+        select("Flash")
+        before = b.usage()
+        assert before["token_limit"] == 3000000
+        finance["policy"]["default_model_id"] = models["Flash"]
+        finance["policy"]["token_limit"] = 4000000
+        admin.call(url + "/" + key, finance, "PUT")
+        after = b.usage()
+        assert after["actual"] == before["actual"] > 0
+        assert after["token_limit"] == 4000000
+        finance["policy"]["default_model_id"] = models["Pro"]
+        admin.call(url + "/" + key, finance, "PUT")
+        b.chat(calls, "Flash")
+        select("Pro")
+        admin.call(
+            url + "/assign",
+            dict(template_id=key, user_ids=[a.uid]),
+            "PUT",
+        )
+        zagent_hub.await_peer(
+            lambda: a.client.get("/api/mcp/tools/lab", headers=a.headers),
+        )
+        observed = a.chat(calls, "Pro", "CALL_PEER")
+        assert not next(
+            json.loads(m["content"])["has_controlled_env"]
+            for m in observed[-1]["messages"]
+            if m["role"] == "tool"
+        )
+        verify_mcp_credential(b, calls)
+        admin.call(
+            url + "/assign",
+            dict(template_id=office_id, user_ids=[b.uid]),
+            "PUT",
+        )
+        revoked = b.chat(calls, "Flash", "CALL_PEER")
+        assert "ToolNotFoundError" in str(revoked[-1]["messages"])
+        assert not loaded(b)
+        b.call("plugins/qwenpaw-mcp/enabled", {"enabled": True}, denied=True)
+        assert (
+            b.call("tools/assignments")["skill/handbook"]["mode"] == "allowed"
+        )
+        admin.call(
+            url + "/assign",
+            dict(template_id=office_id, user_ids=[a.uid]),
+            "PUT",
+        )
+        restored = a.chat(calls, "Flash")[0]
+        assert "handbook-two" not in str(restored["messages"])
+        assert "get_current_time" not in tools(restored)

@@ -24,6 +24,7 @@ import {
   type UsageReport,
   type ManagedModel,
 } from "../../../api/modules/hubGovernance";
+import Capabilities from "./Capabilities";
 import Templates from "./Templates";
 import Invitations from "./Invitations";
 import PasswordReset from "./PasswordReset";
@@ -179,6 +180,11 @@ export default function UserManagement(props: Props) {
         activeKey={tab}
         onChange={setTab}
         items={[
+          {
+            key: "capabilities",
+            label: t("hub.capabilities.title"),
+            children: <Capabilities />,
+          },
           {
             key: "templates",
             label: t("hub.templates.template"),

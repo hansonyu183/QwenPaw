@@ -23,50 +23,68 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-it("copies current values without the default flag or user bindings", async () => {
-  const original = {
-    id: "office",
-    name: "Office",
-    language: "en",
-    prompt: "Assist staff",
-    description: "Team",
-    user_ids: ["alice"],
-    is_default: true,
-  };
-  request.mockResolvedValue([original]);
-  render(
-    <App>
-      <Templates members={[]} />
-    </App>,
-  );
-  expect(
-    (
-      (await screen.findByRole("button", {
-        name: "hub.templates.delete",
-      })) as HTMLButtonElement
-    ).disabled,
-  ).toBe(true);
-  fireEvent.click(screen.getByText("hub.templates.copy"));
-  const modal = within(await screen.findByRole("dialog"));
-  expect(modal.getByDisplayValue("Assist staff")).toBeTruthy();
-  fireEvent.click(modal.getByRole("button", { name: "OK" }));
-  await waitFor(() =>
-    expect(request).toHaveBeenCalledWith(
-      "admin/templates",
-      "POST",
-      expect.objectContaining({
-        name: "Office hub.templates.copy",
-        prompt: "Assist staff",
-      }),
-    ),
-  );
-  const payload = request.mock.calls.find(
-    ([, method]) => method === "POST",
-  )![2];
-  expect(payload.id).toBeUndefined();
-  expect(payload.user_ids).toBeUndefined();
-  expect(payload.is_default).toBeFalsy();
-});
+it.each([true, false])(
+  "copies policy without default or bindings (catalog loaded %s)",
+  async (loaded) => {
+    request.mockClear();
+    const original = {
+      id: "office",
+      name: "Office",
+      language: "en",
+      prompt: "Assist staff",
+      policy: {
+        model_ids: ["pro"],
+        default_model_id: "pro",
+        token_limit: 3000000,
+        capabilities: { "skill/handbook": "required" },
+      },
+      description: "Team",
+      user_ids: ["alice"],
+      is_default: true,
+    };
+    request.mockImplementation(async (path) => {
+      if (path === "admin/models")
+        return [{ name: "Pro", id: "pro", enabled: true }];
+      if (path === "admin/capabilities")
+        return loaded ? { items: { "skill/handbook": {} } } : undefined;
+      return [original];
+    });
+    render(
+      <App>
+        <Templates members={[]} />
+      </App>,
+    );
+    expect(
+      (
+        (await screen.findByRole("button", {
+          name: "hub.templates.delete",
+        })) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByText("hub.templates.copy"));
+    const modal = within(await screen.findByRole("dialog"));
+    expect(modal.getByDisplayValue("Assist staff")).toBeTruthy();
+    if (loaded) await modal.findByText("skill/handbook");
+    fireEvent.click(modal.getByRole("button", { name: "OK" }));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        "admin/templates",
+        "POST",
+        expect.objectContaining({
+          name: "Office hub.templates.copy",
+          prompt: "Assist staff",
+        }),
+      ),
+    );
+    const payload = request.mock.calls.find(
+      ([, method]) => method === "POST",
+    )![2];
+    expect(payload.policy).toEqual(original.policy);
+    expect(payload.id).toBeUndefined();
+    expect(payload.user_ids).toBeUndefined();
+    expect(payload.is_default).toBeFalsy();
+  },
+);
 
 it("removes management menus and routes only in Hub workspaces", () => {
   const ids = [

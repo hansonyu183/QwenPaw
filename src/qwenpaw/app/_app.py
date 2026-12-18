@@ -347,7 +347,7 @@ async def _application_lifespan(  # pylint: disable=too-many-statements,too-many
     ensure_default_agent_exists()
     migrate_legacy_skills_to_skill_pool()
     if os.environ.get("QWENPAW_HUB_TEMPLATE"):
-        apply_personal_template()
+        await run_sync_io(apply_personal_template, app)
     else:
         ensure_qa_agent_exists()
 
@@ -578,13 +578,16 @@ async def _application_lifespan(  # pylint: disable=too-many-statements,too-many
             # Center, hidden from the sidebar.
             from ..market.builtin import seed_builtin_hub_plugins
 
-            try:
-                await asyncio.to_thread(
-                    seed_builtin_hub_plugins,
-                    get_plugins_dir(),
-                )
-            except (OSError, ValueError, TimeoutError):
-                logger.exception("Could not initialize default Hub plugins")
+            if not hasattr(app.state, "managed_capabilities"):
+                try:
+                    await asyncio.to_thread(
+                        seed_builtin_hub_plugins,
+                        get_plugins_dir(),
+                    )
+                except (OSError, ValueError, TimeoutError):
+                    logger.exception(
+                        "Could not initialize default Hub plugins",
+                    )
 
             plugin_dirs = [get_plugins_dir()]
 
@@ -604,6 +607,10 @@ async def _application_lifespan(  # pylint: disable=too-many-statements,too-many
                 plugin_dirs,
                 channel_runtime=channel_runtime,
             )
+            if hasattr(app.state, "blocked_plugins"):
+                plugin_loader.startup_blocked_plugins.update(
+                    app.state.blocked_plugins,
+                )
             from .server_context import dependency_restart
 
             restart_plan = dependency_restart()

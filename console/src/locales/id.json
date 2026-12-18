@@ -644,8 +644,25 @@
     "sidebarPreview": "Entri terlihat"
   },
   "hub": {
+    "capabilities": {
+      "title": "Katalog kemampuan",
+      "new": "Tambah kemampuan",
+      "kind": "Jenis",
+      "skill": "Skill",
+      "tool": "Alat bawaan",
+      "mcp": "Layanan MCP",
+      "plugin": "Plugin",
+      "skillSource": "Pilih Skill bawaan atau unggah SKILL.md atau ZIP",
+      "toolSource": "Nilai argumen wajib (objek JSON)",
+      "mcpSource": "Definisi layanan JSON. Isi credentials hanya dengan nama kolom kredensial pribadi",
+      "models": "Model yang tersedia (mewarisi akses organisasi jika tidak diatur)",
+      "defaultModel": "Model default templat",
+      "limit": "Batas token bulanan",
+      "required": "Wajib aktif",
+      "allowed": "Opsional",
+      "forbidden": "Dilarang"
+    },
     "templates": {
-      "credentialKey": "Nama variabel lingkungan",
       "credentialValue": "Kredensial pribadi",
       "template": "Templat",
       "create": "Templat baru",

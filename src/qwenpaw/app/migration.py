@@ -644,9 +644,12 @@ def _ensure_workspace_json_files(
                 logger.debug("Created %s for %s", filename, label)
 
 
-def apply_personal_template() -> None:
+def apply_personal_template(app) -> None:
     """Apply Hub-owned fields after native initialization, before agent load."""
     from ..utils.io_utils import write_text_atomic
+
+    from ..providers.hub_managed import runtime_directory
+    from .managed_capabilities import apply_capabilities
 
     template = json.loads(os.environ.pop("QWENPAW_HUB_TEMPLATE"))
     config = load_config()
@@ -655,9 +658,16 @@ def apply_personal_template() -> None:
     agent.enabled = True
     config.agents.profiles = {"default": agent}
     config.agents.active_agent = "default"
-    save_config(config)
     profile = load_agent_config("default")
+    apply_capabilities(
+        app,
+        config,
+        profile,
+        Path(agent.workspace_dir),
+        runtime_directory("capabilities"),
+    )
     profile.language = template["language"]
+    save_config(config)
     save_agent_config("default", profile)
     write_text_atomic(
         Path(agent.workspace_dir) / "SOUL.md",
