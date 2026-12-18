@@ -549,7 +549,7 @@ When tasks are complex (e.g., data analysis, batch processing, report generation
 - Calling slow external APIs
 - Complex tasks with uncertain execution time
 
-> **Note**: These commands are executed automatically by agents; users typically don't need to call them manually. See [CLI - Agents](./cli#agents) for details.
+> **Note**: These commands are executed automatically by agents; users typically don't need to call them manually. See [CLI - Agents](/docs/cli#Agents) for details.
 
 ### Agent Management CLI
 
@@ -865,7 +865,7 @@ No. Subagents are ephemeral by design. If you need multi-turn interaction with a
 
 ## Related Pages
 
-- [CLI Commands](./cli) - Detailed CLI reference
-- [Configuration & Working Directory](./config) - Config file structure
-- [Console](./console) - Web management interface
-- [Skills](./skills) - Skill system
+- [CLI Commands](/docs/cli) - Detailed CLI reference
+- [Configuration & Working Directory](/docs/config) - Config file structure
+- [Console](/docs/console) - Web management interface
+- [Skills](/docs/skills) - Skill system

@@ -1,10 +1,10 @@
 # 频道配置
 
-**频道** = 你和 QwenPaw 在「哪里」对话：接钉钉就在钉钉里回，接 QQ 就在 QQ 里回。不熟悉这个词的话可以先看 [项目介绍](./intro)。
+**频道** = 你和 QwenPaw 在「哪里」对话：接钉钉就在钉钉里回，接 QQ 就在 QQ 里回。不熟悉这个词的话可以先看 [项目介绍](/docs/intro)。
 
 配置频道有两种方式：
 
-- **控制台**（推荐）— 在 [控制台](./console) 的 **设置 → 频道** 页面，点击频道卡片，在抽屉里启用并填写鉴权信息，保存即生效。
+- **控制台**（推荐）— 在 [控制台](/docs/console) 的 **设置 → 频道** 页面，点击频道卡片，在抽屉里启用并填写鉴权信息，保存即生效。
 - **手动编辑 `agent.json`** — 在智能体工作区的 `agent.json` 中（如 `~/.qwenpaw/workspaces/default/agent.json`），将需要的频道设 `enabled: true` 并填好鉴权信息；保存后自动重载，无需重启。
 
 频道卡片可在插件未安装时显示。如果配置抽屉提示 **插件未安装**，请先安装并启用相应插件。填写凭据或编辑配置文件不会安装插件；保存后请从消息平台发送一条测试消息，确认能够收发。
@@ -1330,7 +1330,7 @@ pip install "qwenpaw[sip,sip-livekit]"
 
 > **`livekit_url`**：LiveKit Cloud 使用 `wss://<project>.livekit.cloud`，自建 LiveKit Server 使用 `ws://<host>:<port>`。
 
-3. 启动 QwenPaw。如需 SIP 电话呼入，还需部署 LiveKit 基础设施并配置 SIP Trunk 和 Dispatch Rule（参见 [LiveKit SIP 文档](https://docs.livekit.io/sip/)）。浏览器测试请参见上方[快速体验](#快速体验livekit-模式浏览器测试3-分钟无需-sip-电话)。
+3. 启动 QwenPaw。如需 SIP 电话呼入，还需部署 LiveKit 基础设施并配置 SIP Trunk 和 Dispatch Rule（参见 [LiveKit SIP 文档](https://docs.livekit.io/sip/)）。浏览器测试请参见上方[快速体验](/docs/channels#快速体验LiveKit-模式浏览器测试3-分钟无需-SIP-电话)。
 
 ### 使用方式
 
@@ -1684,7 +1684,7 @@ https://xxxx.ngrok-free.app/api/messages
 
 所有频道均支持本页顶部「通用字段」中介绍的访问控制字段（`dm_policy`、`group_policy`、`allow_from`、`deny_message`、`require_mention`）。
 
-各频道字段与完整结构见上文表格及 [配置与工作目录](./config)。
+各频道字段与完整结构见上文表格及 [配置与工作目录](/docs/config)。
 
 ### 通用字段说明
 
@@ -1904,7 +1904,7 @@ def build_agent_request_from_native(self, native_payload):
 ### 通过插件添加自定义频道
 
 自定义频道现在通过**插件系统**注册。完整教程请参阅
-[插件系统 — 示例 10：注册自定义消息频道](./plugins#示例-10注册自定义消息频道)。
+[插件系统 — 示例 10：注册自定义消息频道](/docs/plugins#使用示例)。
 
 添加自定义频道的步骤：
 
@@ -1936,8 +1936,8 @@ def build_agent_request_from_native(self, native_payload):
 
 ## 相关页面
 
-- [项目介绍](./intro) — 这个项目可以做什么
-- [快速开始](./quickstart) — 安装与首次启动
-- [心跳](./heartbeat) — 定时自检/摘要
-- [CLI](./cli) — init、app、cron、clean
-- [配置与工作目录](./config) — 配置文件与工作目录
+- [项目介绍](/docs/intro) — 这个项目可以做什么
+- [快速开始](/docs/quickstart) — 安装与首次启动
+- [心跳](/docs/heartbeat) — 定时自检/摘要
+- [CLI](/docs/cli) — init、app、cron、clean
+- [配置与工作目录](/docs/config) — 配置文件与工作目录

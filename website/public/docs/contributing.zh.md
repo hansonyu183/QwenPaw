@@ -69,19 +69,13 @@ docs(skills): 记录 Skills Hub 导入
 
 ### 4. 代码与质量
 
-- **必需的本地检查（提交/PR 前必须通过）：**
-  ```bash
-  pip install -e ".[dev,full]"
-  pre-commit install
-  pre-commit run --all-files
-  pytest
-  ```
-- **如果 pre-commit 修改了文件：** 提交这些更改，然后重新运行 `pre-commit run --all-files` 直到通过
+- 在仓库根目录运行 `make test-plan` 核对选中的测试，再运行 `make test`。选测包含未提交改动和未跟踪文件。`scripts/test_plan.py` 判定为纯文档变更时，只检查空白和相对文件链接。
+- 代码变更先用 `pip install -e ".[dev,test,full]" -r plugins/bundle/cloudpaw/requirements.txt` 安装依赖。提交后运行 `pre-commit run --from-ref "$(git merge-base origin/main HEAD)" --to-ref HEAD`，如有修正，提交后重新检查。
 - **CI 策略：** pre-commit 检查失败的 PR 不能合并
 - **前端格式化：** 如果你的更改涉及 `console` 或 `website` 目录，提交前运行格式化工具：
   ```bash
-  cd console && npm run format
-  cd website && pnpm format
+  npm --prefix console run format
+  pnpm --dir website format
   ```
 - **文档：** 当你添加或更改面向用户的行为时更新文档。文档位于 `website/public/docs/` 目录
 

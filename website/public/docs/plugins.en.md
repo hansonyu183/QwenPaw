@@ -57,7 +57,7 @@ New SDK plugins must not depend on those exports or underscore-prefixed internal
 
 SDK and legacy plugins share the framework's dependency checks, installation, and
 post-install verification. The `sdk` declaration does not select a separate dependency
-installer or protection policy. See [Dependency Management](#dependency-management)
+installer or protection policy. See [Dependency Management](/docs/plugins#Dependency-Management)
 for the shared installation rules and timeout configuration.
 
 ## Write a tool
@@ -218,7 +218,7 @@ After a reconnect changes discovered capabilities, call
 `context.invalidate_capabilities()` to refresh the host cache.
 
 The official `qwenpaw-mcp` plugin registers protocol `mcp` through this same
-contract. Its management UI is at `/mcp`. See [the MCP guide](./mcp) for
+contract. Its management UI is at `/mcp`. See [the MCP guide](/docs/mcp) for
 connection and configuration examples.
 
 ## Asynchronous storage and ownership
@@ -2755,7 +2755,7 @@ api.register_http_router(
 )
 ```
 
-See [Example 7](#example-7-expose-a-fastapi-endpoint) for a full
+See Example 7 for a full
 walkthrough.
 
 #### register_control_command
@@ -2838,7 +2838,7 @@ Factory signature: `(ctx: HookContext, agent_config: AgentProfileConfig) -> Midd
 
 The factory is called during `AgentBuilder.build()` for each request. The returned middleware instance is inserted into the agent's middleware chain.
 
-See [Example 8](#example-8-tracing-middleware) and [Example 9](#example-9-thinking-log-middleware) above for full walkthroughs.
+See Example 8 and Example 9 above for full walkthroughs.
 
 ### Advanced Features
 

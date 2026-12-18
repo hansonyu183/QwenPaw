@@ -12,14 +12,14 @@ This section describes multiple ways to install or start using QwenPaw:
 | **ModelScope Studio**   | No local environment or quick trial           | One-click deploy, cloud running, no installation                                                | ModelScope account                      |
 | **Desktop app**         | Users unfamiliar with command line            | Double-click to use, graphical interface                                                        | None                                    |
 
-> 📖 Please read [Introduction](./intro) first. After installation and startup, check out [Console](./console).
+> 📖 Please read [Introduction](/docs/intro) first. After installation and startup, check out [Console](/docs/console).
 
 > 💡 **Key steps after installation and startup**:
 >
-> 1. Access [Console](./console) in your browser (`http://127.0.0.1:8088/`)
+> 1. Access [Console](/docs/console) in your browser (`http://127.0.0.1:8088/`)
 > 2. **Configure models** (required): Settings → Models → Configure API Key or download local models
 > 3. Start chatting to test
-> 4. (Optional) Configure channels to chat in DingTalk, Feishu, QQ, etc. See [Channels](./channels)
+> 4. (Optional) Configure channels to chat in DingTalk, Feishu, QQ, etc. See [Channels](/docs/channels)
 
 ---
 
@@ -35,7 +35,7 @@ Optional: create and activate a virtual environment first (`python -m venv .venv
 then `source .venv/bin/activate` on Linux/macOS or `.venv\Scripts\Activate.ps1`
 on Windows). This installs the `qwenpaw` command.
 
-Then follow [Step 2: Initialize](#step-2-initialize) and [Step 3: Start the server](#step-3-start-the-server) below.
+Then follow [Step 2: Initialize](/docs/quickstart#Step-2-Initialize) and [Step 3: Start the server](/docs/quickstart#Step-3-Start-the-server) below.
 
 ### Step 2: Initialize
 
@@ -50,11 +50,11 @@ Generate `config.json` and `HEARTBEAT.md` in the working directory (default
   ```bash
   qwenpaw init
   ```
-  See [CLI - Getting started](./cli#getting-started).
+  See [CLI - Getting started](/docs/cli#Getting-started).
 
 To overwrite existing config, use `qwenpaw init --force` (you will be prompted).
 After initialization, if no channel is enabled yet, follow the documentation in
-[Channels](./channels) to add DingTalk, Feishu, QQ, etc.
+[Channels](/docs/channels) to add DingTalk, Feishu, QQ, etc.
 
 ### Step 3: Start the server
 
@@ -160,11 +160,11 @@ Generate `config.json` and `HEARTBEAT.md` in the working directory (default
   ```bash
   qwenpaw init
   ```
-  See [CLI - Getting started](./cli#getting-started).
+  See [CLI - Getting started](/docs/cli#Getting-started).
 
 To overwrite existing config, use `qwenpaw init --force` (you will be prompted).
 After initialization, if no channel is enabled yet, follow the documentation in
-[Channels](./channels) to add DingTalk, Feishu, QQ, etc.
+[Channels](/docs/channels) to add DingTalk, Feishu, QQ, etc.
 
 ### Step 3: Start the server
 
@@ -268,7 +268,7 @@ or running commands.
 ### Complete guide
 
 Desktop applications involve system permissions, security prompts, debug mode,
-and other details. Please see the **[Complete Desktop Application Guide](./desktop)**
+and other details. Please see the **[Complete Desktop Application Guide](/docs/desktop)**
 to learn about:
 
 - Windows two launch modes (Normal vs Debug)
@@ -312,7 +312,7 @@ QwenPaw needs a large language model to work. You can choose either option:
 
 **Option B: Run inference locally (no API key required)**
 
-- **QwenPaw Local:** Install and enable the optional provider plugin, install its llama.cpp engine, then download or import GGUF weights and start a chat model. See [QwenPaw Local setup](./models#QwenPaw-Local-llamacpp-Configuration) for the steps and the data directory used for new installations versus upgrades.
+- **QwenPaw Local:** Install and enable the optional provider plugin, install its llama.cpp engine, then download or import GGUF weights and start a chat model. See [QwenPaw Local setup](/docs/models#QwenPaw-Local-llamacpp-Configuration) for the steps and the data directory used for new installations versus upgrades.
 - **Ollama or LM Studio:** Start that application's local server and load a model there. In **Settings → Models → Local & Custom**, open the provider’s model list, update it, and enable the model. Neither service needs the QwenPaw Local plugin.
 
 #### 🎯 2. Test chat in Console
@@ -332,7 +332,7 @@ Chat with QwenPaw in DingTalk, Feishu, QQ, Discord, iMessage, and other apps:
 
 1. In the Console, go to **Control → Channels**
 2. Select the channel to connect
-3. Follow the [Channels](./channels) documentation to obtain credentials and fill them in
+3. Follow the [Channels](/docs/channels) documentation to obtain credentials and fill them in
 4. After saving, you can send messages to QwenPaw in the corresponding app
 
 #### 📊 Enable Langfuse tracing
@@ -374,7 +374,7 @@ Give QwenPaw more capabilities (PDF processing, Office documents, news summaries
 
 - In the Console, go to **Agent → Skill Pool** or **Agent → Skills**
 - Import built-in skills, import from Skill Hub, or create custom skills
-- See [Skills](./skills)
+- See [Skills](/docs/skills)
 
 #### 🔌 Connect MCP tools
 
@@ -382,14 +382,14 @@ Extend external tool capabilities through MCP (Model Context Protocol):
 
 - In the Console, go to **Agent → MCP**
 - Create MCP client and connect to external tool servers
-- See [MCP](./mcp)
+- See [MCP](/docs/mcp)
 
 #### ⏰ Set up scheduled tasks and heartbeat
 
 Let QwenPaw execute tasks automatically:
 
-- **Scheduled tasks**: Create in Console **Control → Scheduled tasks**, or use `qwenpaw cron` command in [CLI](./cli)
-- **Heartbeat**: Configure scheduled check-ins or digests, see [Heartbeat](./heartbeat)
+- **Scheduled tasks**: Create in Console **Control → Scheduled tasks**, or use `qwenpaw cron` command in [CLI](/docs/cli)
+- **Heartbeat**: Configure scheduled check-ins or digests, see [Heartbeat](/docs/heartbeat)
 
 #### 👥 Create multi-agent
 
@@ -398,8 +398,8 @@ Create multiple specialized assistants, each with their own role or collaboratin
 - Create new agents in Console **Settings → Agent Management**
 - Each agent has independent configuration, memory, skills, and conversation history
 - Enable collaboration skills to let agents communicate with each other
-- See [Multi-Agent](./multi-agent)
+- See [Multi-Agent](/docs/multi-agent)
 
 #### 📂 Adjust working directory
 
-To change the location of configuration files or working directory, see [Config & working directory](./config).
+To change the location of configuration files or working directory, see [Config & working directory](/docs/config).

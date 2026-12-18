@@ -72,11 +72,11 @@ $QWENPAW_SECRET_DIR/                       # Default ~/.qwenpaw.secret
 | `chats.json`               | Conversation history                                                          |
 | `jobs.json`                | Cron job list                                                                 |
 | `token_usage.json`         | Token usage records                                                           |
-| `AGENTS.md`                | Persona file (see [Agent Persona](./persona))                                 |
-| `SOUL.md`                  | Persona file (see [Agent Persona](./persona))                                 |
-| `PROFILE.md`               | Persona file (see [Agent Persona](./persona))                                 |
+| `AGENTS.md`                | Persona file (see [Agent Persona](/docs/persona))                             |
+| `SOUL.md`                  | Persona file (see [Agent Persona](/docs/persona))                             |
+| `PROFILE.md`               | Persona file (see [Agent Persona](/docs/persona))                             |
 | `BOOTSTRAP.md`             | Initial setup guide (auto-deleted after completion)                           |
-| `MEMORY.md`                | Long-term memory (see [Memory](./memory))                                     |
+| `MEMORY.md`                | Long-term memory (see [Memory](/docs/memory))                                 |
 | `MAIL_TRIAGE.md`           | Automatic mail triage and safety rules                                        |
 | `CONTACTS.md`              | Known mail contacts and relationship context                                  |
 | `credentials.yaml`         | Encrypted workspace credential store, including mail secrets                  |
@@ -84,13 +84,13 @@ $QWENPAW_SECRET_DIR/                       # Default ~/.qwenpaw.secret
 | `mail_state/`              | Mail monitor, thread index, and custom label state                            |
 | `skills/`                  | Skills available in this workspace                                            |
 | `skill.json`               | Skill enabled state, channel routing, and config                              |
-| `memory/`                  | Daily memory files (see [Memory](./memory))                                   |
-| `.browser-profile/`        | Browser persistent profile (see [Browser](./browser))                         |
+| `memory/`                  | Daily memory files (see [Memory](/docs/memory))                               |
+| `.browser-profile/`        | Browser persistent profile (see [Browser](/docs/browser))                     |
 | `browser/`                 | Browser user data of the legacy implementation                                |
 
-> **Persona files:** Agent behavior and personality are defined by persona files. Running `qwenpaw init` automatically creates template files based on your chosen language (`zh` / `en` / `ru`). For detailed explanation and management, see [Agent Persona](./persona).
+> **Persona files:** Agent behavior and personality are defined by persona files. Running `qwenpaw init` automatically creates template files based on your chosen language (`zh` / `en` / `ru`). For detailed explanation and management, see [Agent Persona](/docs/persona).
 
-> **Multi-Agent:** See the [Multi-Agent](./multi-agent) documentation for details.
+> **Multi-Agent:** See the [Multi-Agent](/docs/multi-agent) documentation for details.
 
 ---
 
@@ -358,7 +358,7 @@ Each channel has common fields (like `enabled`, `bot_prefix`, access control pol
 - **mqtt** — MQTT
 - **voice** — Voice
 
-> **Complete configuration:** Common fields, channel-specific fields (like DingTalk's `client_id`, Feishu's `app_id`), and detailed configuration steps for each channel are documented in [Channels](./channels).
+> **Complete configuration:** Common fields, channel-specific fields (like DingTalk's `client_id`, Feishu's `app_id`), and detailed configuration steps for each channel are documented in [Channels](/docs/channels).
 
 Management: Console (Agent → Channels) or directly edit `agent.json`.
 
@@ -372,7 +372,7 @@ MCP (Model Context Protocol) allows agents to connect to external services (like
 
 Each MCP client includes name, enabled state, transport method (stdio/HTTP/SSE), startup command or URL, and other fields.
 
-> **Complete configuration:** Full field descriptions, config formats, examples, and usage for MCP clients are documented in [MCP](./mcp).
+> **Complete configuration:** Full field descriptions, config formats, examples, and usage for MCP clients are documented in [MCP](/docs/mcp).
 
 Management: Console (Agent → MCP) or directly edit `agent.json`.
 
@@ -412,7 +412,7 @@ workspace's `credentials.yaml`. `drivers/mcp/qwenpawmail.yaml` stores only a
 credential reference, which is resolved when the MCP subprocess starts. Do not
 assume that a missing `auth_code` in the API or `agent.json` means no credential
 is configured, and do not write credentials directly into these public files.
-See [Mailbox Management and Automation](./mailbox) for setup, automation, and
+See [Mailbox Management and Automation](/docs/mailbox) for setup, automation, and
 provider details.
 
 ---
@@ -436,7 +436,7 @@ Heartbeat is a scheduled self-check feature that executes tasks from `HEARTBEAT.
 | `start` | string | `"08:00"` | Start time (HH:MM, 24-hour) |
 | `end`   | string | `"22:00"` | End time (HH:MM, 24-hour)   |
 
-See [Heartbeat](./heartbeat) for detailed guide.
+See [Heartbeat](/docs/heartbeat) for detailed guide.
 
 ---
 
@@ -501,7 +501,7 @@ installed, its Pydantic schema validates and normalizes the object before it is
 saved. Fields declared by the plugin as secrets are returned as `"***"` by the
 running-config API, and submitting that mask preserves the existing value.
 Selecting an unregistered backend is rejected instead of falling back to a
-different memory store. See [Long-Term Memory](./memory) for the bundled ADBPG
+different memory store. See [Long-Term Memory](/docs/memory) for the bundled ADBPG
 and PowerContext plugin configurations.
 
 **Light Context Configuration (`light_context_config` object):**
@@ -536,7 +536,7 @@ default decision model. Independent of long-term memory and the chat decision to
 | `evidence_chars`           | int   | `2000`  | Positive excerpt character limit per tool result                 |
 | `max_concurrency`          | int   | `4`     | Concurrent decision requests, 1–32                               |
 
-See [Decision model compaction](./context#optional-decision-model-compaction) for recovery and fallback behavior.
+See [Decision model compaction](/docs/context#Optional-decision-model-compaction) for recovery and fallback behavior.
 
 **Light Tool Result Pruning (`light_context_config.tool_result_pruning_config` object):**
 
@@ -592,7 +592,7 @@ wrapper limit is **5 images per Auto-Memory invocation**, including all conversa
 LLM-backed memory jobs run sequentially, so a long Dream or Daily Paper job can delay Auto-Memory; memory searches remain independent.
 
 > `rebuild_memory_index_on_start` is no longer supported. Rebuild an index only when needed from the Console or the
-> maintenance API described in [Rebuilding the Memory Search Index](./memory#runtime-status-and-rebuilding-the-index).
+> maintenance API described in [Rebuilding the Memory Search Index](/docs/memory#Runtime-Status-and-Rebuilding-the-Index).
 
 The deprecated `inbox_push_enabled` field is accepted only for migration. Its value initializes any missing per-job
 Inbox switches, then the field is excluded from serialized configuration.
@@ -653,7 +653,7 @@ does **not** rebuild existing file vectors automatically. Vector search remains 
 work. Complete an explicit `scope=embedding` or `scope=all` rebuild in the Console or maintenance API; only a successful
 rebuild for the still-current vector-space fingerprint clears `needs_reindex`. To abandon a change that has not yet
 been rebuilt, use the Console undo action or call `POST /api/agents/{agentId}/memory/reindex/undo` to restore the
-previous configuration that matches the existing vectors. See [Runtime Status and Rebuilding the Index](./memory#runtime-status-and-rebuilding-the-index).
+previous configuration that matches the existing vectors. See [Runtime Status and Rebuilding the Index](/docs/memory#Runtime-Status-and-Rebuilding-the-Index).
 
 The Console's Embedding **Enabled/Disabled** status is calculated in real time from the current unsaved form. It only
 indicates whether the Backend, model name, and required credentials meet the enable conditions above; it does not prove
@@ -675,7 +675,7 @@ request succeeded. Changes affect runtime state only after the configuration is 
 - Directly edit the `system_prompt_files` array to control which files are loaded
 - Switch language in the Console's **Agent → Runtime Config** page (overwrites existing persona files)
 
-**Detailed explanation:** See [Agent Persona](./persona) documentation.
+**Detailed explanation:** See [Agent Persona](/docs/persona) documentation.
 
 ---
 
@@ -711,9 +711,9 @@ When `null`, uses the global default model. Can be configured in Console (Agent 
 
 #### `approval_level` — Tool execution security level
 
-| Field            | Type   | Default  | Description                                                                                     |
-| ---------------- | ------ | -------- | ----------------------------------------------------------------------------------------------- |
-| `approval_level` | string | `"AUTO"` | Tool execution security level: `STRICT`, `SMART`, `AUTO`, or `OFF`. See [Security](./security). |
+| Field            | Type   | Default  | Description                                                                                         |
+| ---------------- | ------ | -------- | --------------------------------------------------------------------------------------------------- |
+| `approval_level` | string | `"AUTO"` | Tool execution security level: `STRICT`, `SMART`, `AUTO`, or `OFF`. See [Security](/docs/security). |
 
 ---
 
@@ -721,7 +721,7 @@ When `null`, uses the global default model. Can be configured in Console (Agent 
 
 Controls the built-in tools available to the agent. Each tool can be individually enabled/disabled, configured whether to show to users, and whether to execute asynchronously.
 
-> **Complete configuration:** Detailed field structure, configuration examples, etc. for tools are documented in [MCP & Built-in Tools](./mcp).
+> **Complete configuration:** Detailed field structure, configuration examples, etc. for tools are documented in [MCP & Built-in Tools](/docs/mcp).
 
 Management: Console (Agent → Tool Config) or directly edit `agent.json`.
 
@@ -741,7 +741,7 @@ Top-level field:
 | --------------------- | -------- | ---------------------- | ------------------------------------------------------------------------------ |
 | `allow_no_auth_hosts` | string[] | `["127.0.0.1", "::1"]` | IP whitelist that bypasses web authentication. Localhost is allowed by default |
 
-> **Complete configuration:** Detailed field descriptions, security rules, custom rule configuration, etc. for each module are documented in [Security](./security).
+> **Complete configuration:** Detailed field descriptions, security rules, custom rule configuration, etc. for each module are documented in [Security](/docs/security).
 
 Management: Console (Settings → Security Config) or directly edit `agent.json`.
 
@@ -771,7 +771,7 @@ QwenPaw needs an LLM provider to work. You can set it up in three ways:
 - **Console UI** — in Settings → Models page
 - **API** — `PUT /api/models/{id}/config` and `PUT /api/models/active`
 
-The `qwenpaw-local` provider is registered by the optional `local-llamacpp` plugin; it is not a built-in provider. See [QwenPaw Local setup](./models#QwenPaw-Local-llamacpp-Configuration).
+The `qwenpaw-local` provider is registered by the optional `local-llamacpp` plugin; it is not a built-in provider. See [QwenPaw Local setup](/docs/models#QwenPaw-Local-llamacpp-Configuration).
 
 **Built-in providers:**
 
@@ -875,8 +875,8 @@ own Chrome profile and writes to none of these.
 
 > **Full reference:** for every field — launch arguments, viewport, proxy, idle
 > reclamation — and for choosing an identity and backend, see
-> [Browser](./browser). Using your own Chrome requires the
-> [Chrome extension](./chrome).
+> [Browser](/docs/browser). Using your own Chrome requires the
+> [Chrome extension](/docs/chrome).
 
 ---
 
@@ -899,7 +899,7 @@ Skill enabled state and configuration are controlled by `~/.qwenpaw/workspaces/{
 - `qwenpaw init` (choose all / none / custom during setup)
 - `qwenpaw skills config` (interactive toggle)
 
-See [Skills](./skills) for detailed documentation.
+See [Skills](/docs/skills) for detailed documentation.
 
 ---
 
@@ -920,7 +920,7 @@ Memory search relies on vector embeddings for semantic retrieval.
 
 Configure embeddings in `agent.json` under `running.reme_light_memory_config.embedding_model_config`, which supports backend selection and parameters such as `use_dimensions`:
 
-> The vector-search enable condition is aligned with AgentScope credential requirements: OpenAI-compatible and Gemini backends require `model_name` plus `api_key`; Ollama only requires `model_name`. `base_url` is optional for OpenAI-compatible endpoints and is used as Ollama `host` when set. See [Embedding Models](./embedding) for full configuration details.
+> The vector-search enable condition is aligned with AgentScope credential requirements: OpenAI-compatible and Gemini backends require `model_name` plus `api_key`; Ollama only requires `model_name`. `base_url` is optional for OpenAI-compatible endpoints and is used as Ollama `host` when set. See [Embedding Models](/docs/embedding) for full configuration details.
 
 ---
 
@@ -931,21 +931,21 @@ Configure embeddings in `agent.json` under `running.reme_light_memory_config.emb
   - **Global config** (`~/.qwenpaw/config.json`) — providers, environment variables, agent list
   - **Agent config** (`~/.qwenpaw/workspaces/{agent_id}/agent.json`) — per-agent settings
 - Daily management is primarily done through the **Console**, or by directly editing configuration files.
-- Agent personality is defined by Markdown files in the workspace directory. See [Agent Persona](./persona) for details.
+- Agent personality is defined by Markdown files in the workspace directory. See [Agent Persona](/docs/persona) for details.
 - LLM providers are globally configured via `qwenpaw init` or the Console.
 - Config changes are **auto-reloaded** without restart (polled every 2 seconds).
-- Call the Agent API: **POST** `/api/console/chat` with JSON body, SSE streaming; see [Quick start — Verify install](./quickstart#verify-install-optional) for examples.
+- Call the Agent API: **POST** `/api/console/chat` with JSON body, SSE streaming; see [Quick start — Verify install](/docs/quickstart#Verify-installation-optional) for examples.
 
 ---
 
 ## Related pages
 
-- [Introduction](./intro) — What the project can do
-- [Agent Persona](./persona) — Detailed explanation and management of persona files
-- [Channels](./channels) — How to configure messaging channels
-- [Heartbeat](./heartbeat) — Heartbeat configuration
-- [Multi-Agent](./multi-agent) — Multi-agent setup, management, and collaboration
-- [Memory](./memory) — Memory system details
-- [Skills](./skills) — Skills system details
-- [MCP](./mcp) — MCP client configuration
-- [Mailbox Management and Automation](./mailbox) — Mail config, tools, automation, and access control
+- [Introduction](/docs/intro) — What the project can do
+- [Agent Persona](/docs/persona) — Detailed explanation and management of persona files
+- [Channels](/docs/channels) — How to configure messaging channels
+- [Heartbeat](/docs/heartbeat) — Heartbeat configuration
+- [Multi-Agent](/docs/multi-agent) — Multi-agent setup, management, and collaboration
+- [Memory](/docs/memory) — Memory system details
+- [Skills](/docs/skills) — Skills system details
+- [MCP](/docs/mcp) — MCP client configuration
+- [Mailbox Management and Automation](/docs/mailbox) — Mail config, tools, automation, and access control

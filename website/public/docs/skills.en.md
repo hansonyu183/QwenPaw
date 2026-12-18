@@ -5,12 +5,12 @@ Market or URL imports, or files you add yourself.
 
 Two ways to manage skills:
 
-- **Console:** Use the [Console](./console) under **Settings → Skills**.
+- **Console:** Use the [Console](/docs/console) under **Settings → Skills**.
 - **Working directory:** Edit skill files directly under `$QWENPAW_WORKING_DIR`
   (default `~/.qwenpaw`), including `$QWENPAW_WORKING_DIR/skill_pool/` and each
   workspace's `$QWENPAW_WORKING_DIR/workspaces/{agent_id}/skills/`.
 
-> If you're new to channels, heartbeat, or cron, read [Introduction](./intro) first.
+> If you're new to channels, heartbeat, or cron, read [Introduction](/docs/intro) first.
 
 Skills are organized between the shared pool and each workspace's local runtime
 copies. The structure and creation paths are described below.
@@ -81,22 +81,22 @@ Adding skills to the pool:
 1. **Import built-ins**.
    Built-in skill IDs come from packaged skill directory names.
 
-   | Skill ID                      | Description                                                                                                                                             | Source                                                     |
-   | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-   | **browser**                   | Drive a live browser through the Unified Browser SDK with async Python and a perceive → act → verify workflow. See [Browser](./browser).                | Built-in                                                   |
-   | **channel_message**           | Proactively send a one-way message to a session or channel after first locating the target session.                                                     | Built-in                                                   |
-   | **QA_source_index**           | Internal QwenPaw source/doc index skill for quickly mapping keywords to source paths and local docs.                                                    | Built-in                                                   |
-   | **cron**                      | Scheduled jobs. Create, list, pause, resume, or delete jobs via `qwenpaw cron` or Console **Control → Cron Jobs**.                                      | Built-in                                                   |
-   | **dingtalk_channel**          | Helps with DingTalk channel onboarding through a visible browser flow and required manual steps.                                                        | Built-in                                                   |
-   | **docx**                      | Create, read, and edit Word documents (.docx, .dotx), including TOC, headers/footers, tables, images, track changes, comments.                          | https://github.com/anthropics/skills/tree/main/skills/docx |
-   | **file_reader**               | Read and summarize text-based files (.txt, .md, .json, .csv, .log, .py, etc.). PDF and Office are handled by dedicated skills.                          | Built-in                                                   |
-   | **guidance**                  | Answer QwenPaw installation and configuration questions by consulting local docs first.                                                                 | Built-in                                                   |
-   | **mailbox**                   | Connect through qwenpawmail MCP to send, search, organize, safely automate new mail, and learn reusable workflows. See [Mailbox Management](./mailbox). | Built-in                                                   |
-   | **multi_agent_collaboration** | Coordinate with another agent when the user explicitly asks for it or another agent's context is needed.                                                | Built-in                                                   |
-   | **news**                      | Fetch and summarize latest news from configured sites; categories include politics, finance, society, world, tech, sports, etc.                         | Built-in                                                   |
-   | **pdf**                       | PDF operations: read, extract text/tables, merge/split, rotate, watermark, create, fill forms, encrypt/decrypt, OCR, etc.                               | https://github.com/anthropics/skills/tree/main/skills/pdf  |
-   | **pptx**                      | Create, read, and edit PowerPoint (.pptx), including templates, layouts, notes, and comments.                                                           | https://github.com/anthropics/skills/tree/main/skills/pptx |
-   | **xlsx**                      | Read, edit, and create spreadsheets (.xlsx, .xlsm, .xltx, .csv, .tsv), clean up formatting, formulas, and data analysis.                                | https://github.com/anthropics/skills/tree/main/skills/xlsx |
+   | Skill ID                      | Description                                                                                                                                                 | Source                                                     |
+   | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+   | **browser**                   | Drive a live browser through the Unified Browser SDK with async Python and a perceive → act → verify workflow. See [Browser](/docs/browser).                | Built-in                                                   |
+   | **channel_message**           | Proactively send a one-way message to a session or channel after first locating the target session.                                                         | Built-in                                                   |
+   | **QA_source_index**           | Internal QwenPaw source/doc index skill for quickly mapping keywords to source paths and local docs.                                                        | Built-in                                                   |
+   | **cron**                      | Scheduled jobs. Create, list, pause, resume, or delete jobs via `qwenpaw cron` or Console **Control → Cron Jobs**.                                          | Built-in                                                   |
+   | **dingtalk_channel**          | Helps with DingTalk channel onboarding through a visible browser flow and required manual steps.                                                            | Built-in                                                   |
+   | **docx**                      | Create, read, and edit Word documents (.docx, .dotx), including TOC, headers/footers, tables, images, track changes, comments.                              | https://github.com/anthropics/skills/tree/main/skills/docx |
+   | **file_reader**               | Read and summarize text-based files (.txt, .md, .json, .csv, .log, .py, etc.). PDF and Office are handled by dedicated skills.                              | Built-in                                                   |
+   | **guidance**                  | Answer QwenPaw installation and configuration questions by consulting local docs first.                                                                     | Built-in                                                   |
+   | **mailbox**                   | Connect through qwenpawmail MCP to send, search, organize, safely automate new mail, and learn reusable workflows. See [Mailbox Management](/docs/mailbox). | Built-in                                                   |
+   | **multi_agent_collaboration** | Coordinate with another agent when the user explicitly asks for it or another agent's context is needed.                                                    | Built-in                                                   |
+   | **news**                      | Fetch and summarize latest news from configured sites; categories include politics, finance, society, world, tech, sports, etc.                             | Built-in                                                   |
+   | **pdf**                       | PDF operations: read, extract text/tables, merge/split, rotate, watermark, create, fill forms, encrypt/decrypt, OCR, etc.                                   | https://github.com/anthropics/skills/tree/main/skills/pdf  |
+   | **pptx**                      | Create, read, and edit PowerPoint (.pptx), including templates, layouts, notes, and comments.                                                               | https://github.com/anthropics/skills/tree/main/skills/pptx |
+   | **xlsx**                      | Read, edit, and create spreadsheets (.xlsx, .xlsm, .xltx, .csv, .tsv), clean up formatting, formulas, and data analysis.                                    | https://github.com/anthropics/skills/tree/main/skills/xlsx |
 
    In the pool UI, built-ins can show statuses such as **up-to-date** or
    **out-of-date**. Use **Update Built-in Skills** to add missing built-ins
@@ -107,7 +107,7 @@ Adding skills to the pool:
    built-ins remain part of the existing manual review flow.
 
    The **Cron** built-in provides scheduled job management. Use the
-   [CLI](./cli) (`qwenpaw cron`) or Console **Control → Cron Jobs**:
+   [CLI](/docs/cli) (`qwenpaw cron`) or Console **Control → Cron Jobs**:
 
    - Create: `qwenpaw cron create --type agent --name "xxx" --cron "0 9 * * *" ...`
    - List: `qwenpaw cron list`
@@ -179,7 +179,7 @@ Notes:
   or any endpoint that triggers it).
 
 `$QWENPAW_WORKING_DIR` defaults to `~/.qwenpaw` and can be overridden with the
-`QWENPAW_WORKING_DIR` environment variable. See [Config](./config) for the full
+`QWENPAW_WORKING_DIR` environment variable. See [Config](/docs/config) for the full
 configuration reference.
 
 ### Workspace Skills
@@ -192,7 +192,7 @@ actually loads at runtime.
 
 ## Workspace
 
-The **Add Skill** dropdown at the top right of [Console](./console) →
+The **Add Skill** dropdown at the top right of [Console](/docs/console) →
 **Settings → Skills** is the unified entry; skills added through it are
 **enabled by default**:
 
@@ -209,7 +209,7 @@ The **Add Skill** dropdown at the top right of [Console](./console) →
   from URL** below.
 - **Browse Market**: switch to the embedded Skill Market and click **Save** on
   a card to install it into the current workspace — see
-  [Skill Market](#skill-market) below.
+  [Skill Market](/docs/skills#Skill-Market) below.
 
 Beyond that page, you can also write files manually or generate a skill from
 the current session with `/make-skill`, described below.
@@ -257,7 +257,7 @@ qwenpaw skills info <skill_name> --pool
 
 #### Steps
 
-1. In [Console](./console) → **Settings → Skills**, click **Add Skill →
+1. In [Console](/docs/console) → **Settings → Skills**, click **Add Skill →
    Upload via URL**.
 
    ![skill](https://img.alicdn.com/imgextra/i2/O1CN01a14kGCyGPdE3FPfU_!!6000000004329-2-tps-1600-1000.png)
@@ -390,7 +390,7 @@ qwenpaw skills test my_skill --agent-id default
 Replace `default` with the target agent ID when needed. A missing API key,
 missing `ffmpeg`, or missing/disabled MCP configuration causes a nonzero exit
 code. For example, a missing key produces
-`Environment variable not set: MY_SKILL_API_KEY`. See [CLI](./cli) for checking
+`Environment variable not set: MY_SKILL_API_KEY`. See [CLI](/docs/cli) for checking
 local directories and Pool skills.
 
 Manually placed skills are detected on the next manifest reconcile and added
@@ -492,7 +492,7 @@ packaged built-in -- Auto Update --> Skill Pool -- Auto Sync --> workspaces
   drawer instead of guessing which setting to change.
 - **Status and notifications:** a successful automatic built-in update clears
   that version's update dot. Failures and changes requiring manual review stay
-  visible. A built-in update run creates one combined [Inbox](./console)
+  visible. A built-in update run creates one combined [Inbox](/docs/console)
   message with the Pool version change and workspace sync results; standalone
   Auto Sync runs keep their normal sync message.
 
@@ -679,9 +679,9 @@ workspace skill across agents, upload it to the skill pool via the UI.
 
 ## Related pages
 
-- [Introduction](./intro) — What the project can do
-- [Console](./console) — Manage skills and channels in the Console
-- [Channels](./channels) — Connect DingTalk, Feishu, iMessage, Discord, QQ
-- [Heartbeat](./heartbeat) — Scheduled check-in / digest
-- [CLI](./cli) — Cron commands in detail
-- [Config & working dir](./config) — Working dir and config
+- [Introduction](/docs/intro) — What the project can do
+- [Console](/docs/console) — Manage skills and channels in the Console
+- [Channels](/docs/channels) — Connect DingTalk, Feishu, iMessage, Discord, QQ
+- [Heartbeat](/docs/heartbeat) — Scheduled check-in / digest
+- [CLI](/docs/cli) — Cron commands in detail
+- [Config & working dir](/docs/config) — Working dir and config

@@ -69,19 +69,13 @@ docs(skills): document Skills Hub import
 
 ### 4. Code and Quality
 
-- **Required local gate (must pass before push/PR):**
-  ```bash
-  pip install -e ".[dev,full]"
-  pre-commit install
-  pre-commit run --all-files
-  pytest
-  ```
-- **If pre-commit modifies files:** Commit those changes, then rerun `pre-commit run --all-files` until it passes cleanly
+- Run `make test-plan` from the repository root to review the selected tests, then run `make test`. The plan includes uncommitted changes and untracked files. For documentation-only changes recognized by `scripts/test_plan.py`, the gate checks whitespace and relative file links.
+- For code changes, install dependencies with `pip install -e ".[dev,test,full]" -r plugins/bundle/cloudpaw/requirements.txt`. After committing, run `pre-commit run --from-ref "$(git merge-base origin/main HEAD)" --to-ref HEAD`. Commit any fixes and repeat the check.
 - **CI policy:** Pull requests with failing pre-commit checks are not merge-ready
 - **Frontend formatting:** If your changes involve the `console` or `website` directories, run the formatter before committing:
   ```bash
-  cd console && npm run format
-  cd website && pnpm format
+  npm --prefix console run format
+  pnpm --dir website format
   ```
 - **Documentation:** Update docs when you add or change user-facing behavior. The docs live under `website/public/docs/`
 

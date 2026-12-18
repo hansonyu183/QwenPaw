@@ -1,11 +1,11 @@
 # Channels
 
 A **channel** is where you talk to QwenPaw: connect DingTalk and it replies
-in DingTalk; same for QQ, etc. If that term is new, see [Introduction](./intro).
+in DingTalk; same for QQ, etc. If that term is new, see [Introduction](/docs/intro).
 
 Two ways to configure channels:
 
-- **Console** (recommended) — In the [Console](./console) under **Settings → Channels**, click a channel card, enable it and fill in credentials in the drawer. Changes take effect when you save.
+- **Console** (recommended) — In the [Console](/docs/console) under **Settings → Channels**, click a channel card, enable it and fill in credentials in the drawer. Changes take effect when you save.
 - **Edit `agent.json` directly** — Agent workspace config at `~/.qwenpaw/workspaces/{agent_id}/agent.json`, set `enabled: true` and fill in that platform's credentials. Saving triggers a reload without restarting the app.
 
 A channel card can appear before its plugin is installed. If the configuration drawer says **Plugin not installed**, install and enable the corresponding plugin first. Entering credentials or editing the config file does not install it. After saving, send a test message from the platform to verify delivery and replies.
@@ -1184,7 +1184,7 @@ QwenPaw will restart the SIP channel automatically. You'll see in the terminal:
 
    Once registered, press `m` to make a call, enter `sip:agent@127.0.0.1:5060`, and talk through your microphone. Press `h` to hang up.
 
-> **Note**: The built-in registrar is for quick testing only. For production use, see [Production deployment](#production-deployment) below.
+> **Note**: The built-in registrar is for quick testing only. For production use, see [Production deployment](/docs/channels#Production-deployment) below.
 
 ### Quick try: LiveKit mode via browser (3 minutes, no SIP phone needed)
 
@@ -1312,7 +1312,7 @@ pip install "qwenpaw[sip,sip-livekit]"
 
 > **`livekit_url`**: Use `wss://<project>.livekit.cloud` for LiveKit Cloud, or `ws://<host>:<port>` for a self-hosted LiveKit Server.
 
-3. Start QwenPaw. For SIP phone calls, also set up LiveKit infrastructure with a SIP Trunk and Dispatch Rule (see [LiveKit SIP docs](https://docs.livekit.io/sip/)). For browser-based testing, see the [Quick try](#quick-try-livekit-mode-via-browser-3-minutes-no-sip-phone-needed) section above.
+3. Start QwenPaw. For SIP phone calls, also set up LiveKit infrastructure with a SIP Trunk and Dispatch Rule (see [LiveKit SIP docs](https://docs.livekit.io/sip/)). For browser-based testing, see the [Quick try](/docs/channels#Quick-try-LiveKit-mode-via-browser-3-minutes-no-SIP-phone-needed) section above.
 
 ### Usage
 
@@ -1667,7 +1667,7 @@ Find `channels.slack` in your agent's `agent.json` (e.g., `~/.qwenpaw/workspaces
 
 All channels also support the common access control fields (`dm_policy`, `group_policy`, `allow_from`, `deny_message`, `require_mention`) documented in the common fields section below.
 
-Field details and structure are in the tables above and [Config & working dir](./config).
+Field details and structure are in the tables above and [Config & working dir](/docs/config).
 
 ### Common fields
 
@@ -1898,7 +1898,7 @@ def build_agent_request_from_native(self, native_payload):
 ### Adding custom channels via plugins
 
 Custom channels are now registered through the **plugin system**. See the
-[Plugin System — Example 10: Register a Custom Channel](./plugins#example-10-register-a-custom-channel) for a
+[Plugin System — Example 10: Register a Custom Channel](/docs/plugins#Usage-Examples) for a
 complete tutorial.
 
 To add a custom channel:
@@ -1933,8 +1933,8 @@ in the same plugin to mount routes under `/api`.
 
 ## Related pages
 
-- [Introduction](./intro) — What the project can do
-- [Quick start](./quickstart) — Install and first run
-- [Heartbeat](./heartbeat) — Scheduled check-in / digest
-- [CLI](./cli) — init, app, cron, clean
-- [Config & working dir](./config) — Configuration files and working directory
+- [Introduction](/docs/intro) — What the project can do
+- [Quick start](/docs/quickstart) — Install and first run
+- [Heartbeat](/docs/heartbeat) — Scheduled check-in / digest
+- [CLI](/docs/cli) — init, app, cron, clean
+- [Config & working dir](/docs/config) — Configuration files and working directory

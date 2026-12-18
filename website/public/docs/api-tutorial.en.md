@@ -6,9 +6,9 @@ This document will guide you through using the RESTful API to interact with Qwen
 > [AgentScope Runtime Protocol Documentation (English)](https://runtime.agentscope.io/en/protocol.html)
 
 > ⚠️ **Security Warning**:
-> If your QwenPaw instance is **exposed to the public internet**, strongly recommend enabling [Web Login Authentication](./security#web-authentication)!
+> If your QwenPaw instance is **exposed to the public internet**, strongly recommend enabling [Web Login Authentication](/docs/security#Web-Authentication)!
 > Public instances without authentication pose serious security risks, allowing anyone to access and control your Agents.
-> See the [Web Authentication Token](#web-authentication-token-optional) section at the end of this document.
+> See the [Web Authentication Token](/docs/api-tutorial#Web-Authentication-Token-Optional) section at the end of this document.
 
 ## Overview
 
@@ -44,14 +44,9 @@ Specify the Agent to interact with via the `X-Agent-Id` header:
 2. The Agent ID is typically displayed in the Agent selector
 3. The default Agent ID is `default`
 
-### Localhost Auto-Bypass Authentication
+### Local and remote requests
 
-⚠️ **Important Notice**:
-
-- **Requests from `localhost` (127.0.0.1 or ::1) automatically bypass Web authentication**
-- This is designed for local development and CLI tools (`qwenpaw`) convenience
-- Even if Web authentication is enabled, local requests do **NOT** require an `Authorization` token
-- If accessing from a **remote machine**, you must provide a valid authentication token
+These examples assume a standalone App with Web authentication enabled, a registered user and the default `security.allow_no_auth_hosts`. Direct loopback requests are exempt by default. For remote requests, send a valid bearer token.
 
 **Examples**:
 
@@ -60,17 +55,15 @@ Specify the Agent to interact with via the `X-Agent-Id` header:
 curl -X POST http://localhost:8088/api/console/chat \
   -H "Content-Type: application/json" \
   -H "X-Agent-Id: default" \
-  -d '{"input": [...]}'
+  -d '{"input":[{"role":"user","content":[{"type":"text","text":"Hello"}]}],"channel":"console"}'
 
 # Remote request - Authorization token required
-curl -X POST http://your-server.com:8088/api/console/chat \
+curl -X POST https://your-server.example/api/console/chat \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <YOUR_TOKEN>" \
   -H "X-Agent-Id: default" \
-  -d '{"input": [...]}'
+  -d '{"input":[{"role":"user","content":[{"type":"text","text":"Hello"}]}],"channel":"console"}'
 ```
-
-> **Tip**: If [Web Login Authentication](./security#web-authentication) is enabled and you're accessing remotely, you'll need to provide an authentication token. See the [Web Authentication Token](#web-authentication-token-optional) section at the end of this document.
 
 ## Request Format
 
@@ -605,7 +598,7 @@ curl -X POST http://localhost:8088/api/console/chat \
 
 ### Web Authentication Token (Optional)
 
-If [Web Login Authentication](./security#web-authentication) is enabled (`QWENPAW_AUTH_ENABLED=true`), all API requests require an authentication token.
+Once [Web authentication](/docs/security#Web-Authentication) is enabled (`QWENPAW_AUTH_ENABLED=true`) and a user has registered, protected App API routes require a token unless the client is exempt. Registration and login remain public.
 
 #### Register Account
 
@@ -776,7 +769,6 @@ curl -X POST http://localhost:8088/api/console/chat \
   - Maximum: 100 years
 - **Format**: HMAC-SHA256 signed token
 - **Storage**: Store securely, do not hardcode in code
-- **Local Bypass**: Requests from `127.0.0.1` or `::1` automatically skip authentication
 - **Multiple Tokens**:
   - ⚠️ Each login creates a new token; old tokens are NOT automatically revoked
   - Multiple tokens can be used simultaneously if they are valid and not expired
@@ -928,15 +920,15 @@ If you see `MODEL_EXECUTION_FAILED` error:
 
 ## Related Documentation
 
-- [Console Guide](./console)
-- [Security Settings](./security)
-- [Multi-Agent](./multi-agent)
-- [Channels Configuration](./channels)
+- [Console Guide](/docs/console)
+- [Security Settings](/docs/security)
+- [Multi-Agent](/docs/multi-agent)
+- [Channels Configuration](/docs/channels)
 
 ## Getting Help
 
 If you encounter issues using the API:
 
-1. Check the [FAQ](./faq) for common questions
-2. Join the [Community](./community) for assistance
+1. Check the [FAQ](/docs/faq) for common questions
+2. Join the [Community](/docs/community) for assistance
 3. Submit an [Issue](https://github.com/agentscope-ai/QwenPaw/issues) on GitHub

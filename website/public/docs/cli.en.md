@@ -5,7 +5,7 @@
 you're new, or jump to the section you need.
 
 > Not sure what "channels", "heartbeat", or "cron" mean? See
-> [Introduction](./intro) first.
+> [Introduction](/docs/intro) first.
 
 ---
 
@@ -73,7 +73,7 @@ to `agent.json` or change the project selected in the Console.
 
 Once `qwenpaw app` is running, open `http://127.0.0.1:8088/` in your browser to
 access the **Console** — a web UI for chat, channels, cron, skills, models,
-and more. See [Console](./console) for a full walkthrough.
+and more. See [Console](/docs/console) for a full walkthrough.
 
 If the frontend was not built, the root URL returns a JSON message like `{"message": "QwenPaw Web Console is not available."}` but the API still works.
 
@@ -116,7 +116,7 @@ when you intend to change disk (that path creates backups by default).
 ```bash
 qwenpaw doctor                      # Default checks
 qwenpaw doctor --deep               # Extra: enabled-channel probes + local llama notes
-qwenpaw doctor --port 8088          # Force API target (see note below)
+qwenpaw --port 8088 doctor          # Force API target (see note below)
 qwenpaw doctor fix --dry-run        # Preview planned fixes (no writes)
 qwenpaw doctor fix -y --only …      # Apply allowlisted fixes (see --help)
 ```
@@ -127,12 +127,7 @@ qwenpaw doctor fix -y --only …      # Apply allowlisted fixes (see --help)
 | `--llm-timeout` | `doctor`   | Timeout for model “ping” checks (default 15s)                         |
 | `--deep`        | `doctor`   | Outbound probes for enabled channels; extra notes for `qwenpaw-local` |
 
-**Which host/port does `doctor` hit?** Global `qwenpaw --host` / `--port`
-apply to every subcommand, including `doctor`. If you omit them, the CLI
-fills missing values from **`last_api` in `config.json`** (updated when
-`qwenpaw app` last ran). Only when `last_api` is absent do you get
-`127.0.0.1:8088`. If checks target the wrong port, pass `--port` explicitly or
-update `last_api`.
+The API probe uses the [global options](/docs/cli#Global-options). Place `--host` and `--port` before `doctor`.
 
 **`doctor fix`** applies conservative repairs under the working directory
 only.
@@ -215,7 +210,7 @@ qwenpaw models set-llm                 # Change active model only
 
 #### Local models
 
-Enable the QwenPaw Local plugin to download, list, or delete GGUF models from the Console or with `qwenpaw models download <repo-id>`, `qwenpaw models local`, and `qwenpaw models remove-local <model-id>`. See [QwenPaw Local setup](./models#QwenPaw-Local-llamacpp-Configuration) for installation, import, and startup. For Ollama or LM Studio, manage the weights in the external service.
+Enable the QwenPaw Local plugin to download, list, or delete GGUF models from the Console or with `qwenpaw models download <repo-id>`, `qwenpaw models local`, and `qwenpaw models remove-local <model-id>`. See [QwenPaw Local setup](/docs/models#QwenPaw-Local-llamacpp-Configuration) for installation, import, and startup. For Ollama or LM Studio, manage the weights in the external service.
 
 #### Ollama models
 
@@ -244,7 +239,7 @@ qwenpaw models set-llm          # Switch to a different Ollama model
 - After adding or removing weights in Ollama, use **Update model list** in the Console to refresh the candidates
 
 > **Note:** You are responsible for ensuring the API key is valid. QwenPaw does
-> not verify key correctness. See [Config — LLM Providers](./config#llm-providers).
+> not verify key correctness. See [Config — Model Providers](/docs/config#Model-Providers).
 
 ### qwenpaw env
 
@@ -265,7 +260,7 @@ qwenpaw env delete TAVILY_API_KEY
 
 > **Note:** QwenPaw only stores and loads these values; you are responsible for
 > ensuring they are correct. See
-> [Config — Environment Variables](./config#environment-variables).
+> [Config — Environment Variables](/docs/config#Environment-Variables).
 
 ---
 
@@ -276,18 +271,19 @@ Connect QwenPaw to messaging platforms.
 ### qwenpaw channels
 
 Manage channel configuration (iMessage, Discord, DingTalk, Feishu, QQ,
-Console, etc.) and send messages to channels. **Note:** Use `config` for interactive setup (no `configure`
-subcommand); use `remove` to uninstall custom channels (no `uninstall`).
+Console, etc.) and send messages to channels. Install and uninstall channel plugins with `qwenpaw plugin install <path>` and `qwenpaw plugin uninstall <plugin_id>`.
 
 **Alias:** You can use `qwenpaw channel` (singular) as a shorthand for `qwenpaw channels`.
 
-| Command                   | What it does                                                                       |
-| ------------------------- | ---------------------------------------------------------------------------------- |
-| `qwenpaw channels list`   | Show all channels and their status (secrets masked)                                |
-| `qwenpaw channels send`   | Send a one-way message to a user/session via a channel (requires all 5 parameters) |
-| `qwenpaw channels config` | Interactively enable/disable channels and fill in credentials                      |
+| Command                                                                    | What it does                                                                       |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `qwenpaw channels list`                                                    | Show all channels and their status (secrets masked)                                |
+| `qwenpaw channels send`                                                    | Send a one-way message to a user/session via a channel (requires all 5 parameters) |
+| `qwenpaw channels config`                                                  | Interactively enable/disable channels and fill in credentials                      |
+| `qwenpaw channels receipts --channel <key> list`                           | List archived receipts with unknown delivery results                               |
+| `qwenpaw channels receipts --channel <key> resolve <handle> --note <text>` | Record a reconciliation note without resending or changing the unknown result      |
 
-**Multi-Agent Support:** All commands support the `--agent-id` parameter (defaults to `default`).
+`send` requires an explicit `--agent-id` and a running server. The other channel commands default to agent `default` and work locally.
 
 ```bash
 qwenpaw channels list                    # See default agent's channels
@@ -307,7 +303,7 @@ The interactive `config` flow lets you pick a channel, enable/disable it, and en
 | **QQ**       | Bot prefix, App ID, Client Secret                                                    |
 | **Console**  | Bot prefix                                                                           |
 
-> For platform-specific credential setup, see [Channels](./channels).
+> For platform-specific credential setup, see [Channels](/docs/channels).
 
 #### Sending messages to channels (Proactive Notifications)
 
@@ -481,16 +477,17 @@ ask QwenPaw and send the reply". **Requires `qwenpaw app` to be running.**
 
 ### qwenpaw cron
 
-| Command                        | What it does                                  |
-| ------------------------------ | --------------------------------------------- |
-| `qwenpaw cron list`            | List all jobs                                 |
-| `qwenpaw cron get <job_id>`    | Show a job's spec                             |
-| `qwenpaw cron state <job_id>`  | Show runtime state (next run, last run, etc.) |
-| `qwenpaw cron create ...`      | Create a job                                  |
-| `qwenpaw cron delete <job_id>` | Delete a job                                  |
-| `qwenpaw cron pause <job_id>`  | Pause a job                                   |
-| `qwenpaw cron resume <job_id>` | Resume a paused job                           |
-| `qwenpaw cron run <job_id>`    | Run once immediately                          |
+| Command                        | What it does                                                         |
+| ------------------------------ | -------------------------------------------------------------------- |
+| `qwenpaw cron list`            | List all jobs                                                        |
+| `qwenpaw cron get <job_id>`    | Show a job's spec                                                    |
+| `qwenpaw cron state <job_id>`  | Show runtime state (next run, last run, etc.)                        |
+| `qwenpaw cron create ...`      | Create a job                                                         |
+| `qwenpaw cron update <job_id>` | Update individual fields or replace the full job spec with `-f FILE` |
+| `qwenpaw cron delete <job_id>` | Delete a job                                                         |
+| `qwenpaw cron pause <job_id>`  | Pause a job                                                          |
+| `qwenpaw cron resume <job_id>` | Resume a paused job                                                  |
+| `qwenpaw cron run <job_id>`    | Run once immediately                                                 |
 
 **Multi-Agent Support:** All commands support the `--agent-id` parameter (defaults to `default`).
 
@@ -715,15 +712,19 @@ remain selected while hidden by a filter. A preview is shown before applying.
 has no enabled state. For commands that support `--pool`, it cannot be combined
 with `--agent-id`.
 
-> For built-in skill details and custom skill authoring, see [Skills](./skills).
+> For built-in skill details and custom skill authoring, see [Skills](/docs/skills).
 
 ---
 
 ## Maintenance
 
+### qwenpaw history check
+
+Run `qwenpaw history check <database>` on an existing Scroll history database. To rebuild a damaged full-text index, stop the owning agent first and rerun the check with `--repair-fts`.
+
 ### qwenpaw clean
 
-Remove everything under the working directory (default `~/.qwenpaw`).
+Preview the deletion with `--dry-run`. Cleaning removes the contents of the working directory (default `~/.qwenpaw`) except for `.telemetry_collected`. The default secret and backup directories are outside it.
 
 ```bash
 qwenpaw clean             # Interactive confirmation
@@ -735,23 +736,24 @@ qwenpaw clean --dry-run   # Only list what would be removed
 
 ## Global options
 
-Every `qwenpaw` subcommand inherits:
+Place global options before the subcommand. For API clients, missing host and port values come from the managed runtime address or, in standalone mode, the last recorded API address (`last_api`). The table shows the defaults when neither is available.
 
-| Option          | Default     | Description                                      |
-| --------------- | ----------- | ------------------------------------------------ |
-| `--host`        | `127.0.0.1` | API host (auto-detected from last `qwenpaw app`) |
-| `--port`        | `8088`      | API port (auto-detected from last `qwenpaw app`) |
-| `-h` / `--help` |             | Show help message                                |
+| Option          | Default     | Description                |
+| --------------- | ----------- | -------------------------- |
+| `--host`        | `127.0.0.1` | API host                   |
+| `--port`        | `8088`      | API port                   |
+| `--version`     |             | Show the installed version |
+| `-h` / `--help` |             | Show help message          |
 
 If the server runs on a non-default address, pass these globally:
 
 ```bash
-qwenpaw --host 0.0.0.0 --port 9090 cron list
+qwenpaw --host 127.0.0.1 --port 9090 cron list
 ```
 
 ## Working directory
 
-All config and data live in `~/.qwenpaw` by default:
+The default working directory is `~/.qwenpaw`:
 
 - **Global config**: `config.json` (providers, environment variables, agent list)
 - **Agent workspaces**: `workspaces/{agent_id}/` (each agent's independent config and data)
@@ -775,34 +777,38 @@ All config and data live in `~/.qwenpaw` by default:
 | `QWENPAW_WORKING_DIR` | Override the working directory path |
 | `QWENPAW_CONFIG_FILE` | Override the config file path       |
 
-See [Config & Working Directory](./config) and [Multi-Agent](./multi-agent) for full details.
+See [Config & Working Directory](/docs/config) and [Multi-Agent](/docs/multi-agent) for full details.
 
 ---
 
 ## Command overview
 
-| Command             | Subcommands                                                                          | Requires server? |
-| ------------------- | ------------------------------------------------------------------------------------ | :--------------: |
-| `qwenpaw init`      | —                                                                                    |        No        |
-| `qwenpaw app`       | —                                                                                    |  — (starts it)   |
-| `qwenpaw desktop`   | —                                                                                    |  — (starts it)   |
-| `qwenpaw doctor`    | `fix`                                                                                |        No        |
-| `qwenpaw daemon`    | `status` · `restart` · `reload-config` · `version` · `logs`                          |        No        |
-| `qwenpaw models`    | `list` · `config` · `config-key` · `set-llm` · `download` · `local` · `remove-local` |        No        |
-| `qwenpaw env`       | `list` · `set` · `delete`                                                            |        No        |
-| `qwenpaw channels`  | `list` · `send` · `install` · `add` · `remove` · `config`                            |     **Yes**      |
-| `qwenpaw agents`    | `list` · `create` · `delete` · `chat`                                                |    Partial ¹     |
-| `qwenpaw cron`      | `list` · `get` · `state` · `create` · `delete` · `pause` · `resume` · `run`          |     **Yes**      |
-| `qwenpaw chats`     | `list` · `get` · `create` · `update` · `delete`                                      |     **Yes**      |
-| `qwenpaw skills`    | `install` · `uninstall` · `list` · `config` · `enable` · `disable` · `info` · `test` |        No        |
-| `qwenpaw task`      | —                                                                                    |        No        |
-| `qwenpaw auth`      | `reset-password`                                                                     |        No        |
-| `qwenpaw plugin`    | `install` · `list` · `info` · `uninstall` · `validate` · `dependency-upgrade`        |        No        |
-| `qwenpaw acp`       | —                                                                                    |        No        |
-| `qwenpaw clean`     | —                                                                                    |        No        |
-| `qwenpaw shutdown`  | —                                                                                    |        No        |
-| `qwenpaw update`    | —                                                                                    |        No        |
-| `qwenpaw uninstall` | —                                                                                    |        No        |
+| Command                    | Subcommands                                                                                                                               | Requires server? |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | :--------------: |
+| `qwenpaw init`             | —                                                                                                                                         |        No        |
+| `qwenpaw app`              | —                                                                                                                                         |  — (starts it)   |
+| [`qwenpaw hub`](/docs/hub) | —                                                                                                                                         |        No        |
+| `qwenpaw tui`              | —                                                                                                                                         |        No        |
+| `qwenpaw history`          | `check`                                                                                                                                   |        No        |
+| `qwenpaw auto`             | Generated API actions listed by `qwenpaw auto --help`                                                                                     |       Yes        |
+| `qwenpaw desktop`          | —                                                                                                                                         |  — (starts it)   |
+| `qwenpaw doctor`           | `fix`                                                                                                                                     |        No        |
+| `qwenpaw daemon`           | `status` · `restart` · `reload-config` · `version` · `logs`                                                                               |        No        |
+| `qwenpaw models`           | `list` · `config` · `config-key` · `set-llm` · `add-provider` · `remove-provider` · `add-model` · `remove-model`                          |        No        |
+| `qwenpaw env`              | `list` · `set` · `delete`                                                                                                                 |        No        |
+| `qwenpaw channels`         | `list` · `config` · `receipts` · `send`                                                                                                   |   Only `send`    |
+| `qwenpaw agents`           | `list` · `create` · `delete` · `chat`                                                                                                     |    Partial ¹     |
+| `qwenpaw cron`             | `list` · `get` · `state` · `create` · `update` · `delete` · `pause` · `resume` · `run`                                                    |     **Yes**      |
+| `qwenpaw chats`            | `list` · `get` · `create` · `update` · `delete`                                                                                           |     **Yes**      |
+| `qwenpaw skills`           | `install` · `uninstall` · `list` · `config` · `enable` · `disable` · `info` · `test`                                                      |        No        |
+| `qwenpaw task`             | —                                                                                                                                         |        No        |
+| `qwenpaw auth`             | `reset-password`                                                                                                                          |        No        |
+| `qwenpaw plugin`           | `install` · `list` · `info` · `uninstall` · `validate` · `dependency-upgrade` · `preset` · `prepare-upgrade` · `migrate-legacy-harnesses` |        No        |
+| `qwenpaw acp`              | —                                                                                                                                         |        No        |
+| `qwenpaw clean`            | —                                                                                                                                         |        No        |
+| `qwenpaw shutdown`         | —                                                                                                                                         |        No        |
+| `qwenpaw update`           | —                                                                                                                                         |        No        |
+| `qwenpaw uninstall`        | —                                                                                                                                         |        No        |
 
 ¹ `create` does not require server; `list`, `delete`, and `chat` require server.
 
@@ -810,11 +816,11 @@ See [Config & Working Directory](./config) and [Multi-Agent](./multi-agent) for 
 
 ## Related pages
 
-- [Introduction](./intro) — What QwenPaw can do
-- [Console](./console) — Web-based management UI
-- [Channels](./channels) — DingTalk, Feishu, iMessage, Discord, QQ setup
-- [Heartbeat](./heartbeat) — Scheduled check-in / digest
-- [Plugin management](./plugins#Plugin-Management) — Install plugins and confirm shared package upgrades
-- [Skills](./skills) — Built-in and custom skills
-- [Config & Working Directory](./config) — Working directory and config.json
-- [Multi-Agent](./multi-agent) — Multi-agent setup, management, and collaboration
+- [Introduction](/docs/intro) — What QwenPaw can do
+- [Console](/docs/console) — Web-based management UI
+- [Channels](/docs/channels) — DingTalk, Feishu, iMessage, Discord, QQ setup
+- [Heartbeat](/docs/heartbeat) — Scheduled check-in / digest
+- [Plugin management](/docs/plugins#Plugin-Management) — Install plugins and confirm shared package upgrades
+- [Skills](/docs/skills) — Built-in and custom skills
+- [Config & Working Directory](/docs/config) — Working directory and config.json
+- [Multi-Agent](/docs/multi-agent) — Multi-agent setup, management, and collaboration
