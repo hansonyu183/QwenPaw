@@ -93,3 +93,36 @@ def test_app_does_not_select_approval_by_substring():
     assert level == 2
     assert "tests/contract/channels" in targets
     assert "tests/integration/test_approval.py" not in targets
+
+
+def test_local_router_and_console():
+    targets, console = plan["local_tests"](
+        [
+            "src/qwenpaw/app/routers/healthz.py",
+            "console/src/pages/Hub/index.tsx",
+            "console/README.md",
+        ],
+    )
+    assert "tests/unit/app/routers/test_healthz.py" in targets
+    assert "tests/integration/test_healthz_router.py" in targets
+    assert "tests/integration/test_agents_router.py" not in targets
+    assert console == ["src/pages/Hub/index.tsx"]
+
+
+def test_local_core_and_e2e_stay_focused():
+    targets, _ = plan["local_tests"](
+        [
+            "src/qwenpaw/app/_app.py",
+            "tests/e2e/zagent_hub.py",
+            "tests/unit/test_deleted.py",
+        ],
+    )
+    assert targets == [
+        "tests/e2e/test_zagent.py",
+        "tests/integration/test_app_startup.py",
+    ]
+
+
+def test_local_changed_tests_only():
+    files = ["tests/e2e/test_zagent.py", "tests/unit/hub/test_service.py"]
+    assert plan["local_tests"](files + ["README.md"]) == (files, [])
