@@ -673,6 +673,7 @@ def apply_personal_template(app) -> None:
         Path(agent.workspace_dir) / "SOUL.md",
         template["prompt"],
     )
+    app.state.template_receipt = template.get("receipt")
 
 
 def ensure_default_agent_exists() -> None:

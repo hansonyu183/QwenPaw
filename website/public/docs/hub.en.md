@@ -16,6 +16,8 @@ In User Management, open **Capabilities** to install a packaged Skill or upload 
 
 Open **Templates** to assign models, a default model, a monthly token limit and capabilities. Require the qwenpaw-mcp plugin for templates using MCP services. Required items stay on, optional items have personal switches and unassigned or forbidden items are unavailable. The Tools page includes plugin switches. Updating a shared item restarts running instances using it and can interrupt active work.
 
+Open **Member overrides** from a user profile or select a member under **Templates**. Change individual grants and monthly limits, or select **Inherit template** to remove an exception. Editing a template preserves exceptions. Switching templates clears them and retains personal data and usage. Check the runtime status and delivery result separately from the saved policy. After resolving a failure, retry just that member. Stopped instances load the current policy at startup. Refresh the member view to verify delivery. Search the audit log by user ID for changes and retry results.
+
 ## When to use Hub
 
 Hub is designed for companies, labs, and small teams that want to run QwenPaw for trusted members on their own server. Administrators can:

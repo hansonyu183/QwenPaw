@@ -4801,6 +4801,14 @@
       "forbidden": "禁止使用"
     },
     "templates": {
+      "inherit": "继承模板",
+      "exceptions": "用户差异配置",
+      "effective": "用户最终配置",
+      "restart": "受影响的运行中实例将重启，可能中断当前任务。",
+      "verified": "已回读生效",
+      "pending": "待启动或回读",
+      "failed": "同步失败",
+      "unverified": "尚未回读",
       "credentialValue": "个人凭证",
       "template": "配置模板",
       "create": "新建模板",
@@ -4816,7 +4824,7 @@
       "confirmDelete": "删除模板「{{name}}」？",
       "description": "描述",
       "prompt": "基础系统提示词",
-      "warning": "更换模板将清空原岗位的模型授权和额度例外，并重启运行中的实例。",
+      "warning": "更换模板将清空原岗位的所有用户差异配置。",
       "saved": "已保存",
       "uses": "每个邀请码可用次数"
     },
@@ -4854,6 +4862,7 @@
       "disabled": "已禁用"
     },
     "runtimeStates": {
+      "unavailable": "无法获取状态",
       "created": "已创建",
       "starting": "启动中",
       "running": "运行中",
@@ -5088,6 +5097,15 @@
       }
     },
     "auditActions": {
+      "member.assign": "分配模板",
+      "member.exceptions": "调整用户差异配置",
+      "member.sync": "同步用户配置",
+      "member.retry": "重试同步",
+      "member.readback": "回读运行时",
+      "template.create": "创建模板",
+      "template.update": "更新模板",
+      "template.delete": "删除模板",
+      "capability.publish": "发布能力",
       "runtime": {
         "create": "创建运行实例",
         "start": "启动运行实例",

@@ -649,6 +649,14 @@
       "forbidden": "Bị cấm"
     },
     "templates": {
+      "inherit": "Kế thừa mẫu",
+      "exceptions": "Ngoại lệ người dùng",
+      "effective": "Cấu hình hiệu lực",
+      "restart": "Các phiên bản đang chạy bị ảnh hưởng sẽ khởi động lại và có thể làm gián đoạn tác vụ.",
+      "verified": "Đã xác minh",
+      "pending": "Chờ khởi động hoặc xác minh",
+      "failed": "Đồng bộ thất bại",
+      "unverified": "Chưa xác minh",
       "credentialValue": "Thông tin xác thực cá nhân",
       "template": "Mẫu cấu hình",
       "create": "Tạo mẫu",
@@ -664,7 +672,7 @@
       "confirmDelete": "Xóa mẫu “{{name}}”?",
       "description": "Mô tả",
       "prompt": "Lời nhắc hệ thống cơ bản",
-      "warning": "Đổi mẫu sẽ xóa các ngoại lệ riêng về mô hình và ngân sách, đồng thời khởi động lại các phiên bản đang chạy.",
+      "warning": "Đổi mẫu sẽ xóa mọi ngoại lệ của người dùng.",
       "saved": "Đã lưu",
       "uses": "Số lần dùng mỗi mã mời"
     },
@@ -702,6 +710,7 @@
       "disabled": "Đã tắt"
     },
     "runtimeStates": {
+      "unavailable": "Không khả dụng",
       "created": "Đã tạo",
       "starting": "Đang khởi động",
       "running": "Đang chạy",
@@ -936,6 +945,15 @@
       }
     },
     "auditActions": {
+      "member.assign": "Đã gán mẫu",
+      "member.exceptions": "Đã đổi ngoại lệ",
+      "member.sync": "Đã đồng bộ người dùng",
+      "member.retry": "Đã thử lại đồng bộ",
+      "member.readback": "Đã kiểm tra môi trường",
+      "template.create": "Đã tạo mẫu",
+      "template.update": "Đã cập nhật mẫu",
+      "template.delete": "Đã xóa mẫu",
+      "capability.publish": "Đã xuất bản tính năng",
       "runtime": {
         "create": "Thời gian chạy đã tạo",
         "start": "Đã bắt đầu thời gian chạy",

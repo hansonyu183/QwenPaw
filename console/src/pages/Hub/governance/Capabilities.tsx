@@ -164,6 +164,7 @@ export default function Capabilities() {
       >
         {t("hub.capabilities.new")}
       </Button>
+      <p>{t("hub.templates.restart")}</p>
       <Table
         dataSource={keys}
         rowKey={(key) => key}

@@ -7,6 +7,7 @@ import json
 import logging
 import secrets
 import uuid
+from typing import NamedTuple
 
 from ...providers.openai_provider import token_limit_kwargs
 from ..database import utc_now
@@ -20,6 +21,12 @@ from .provider_setup import (
 _SYSTEM = "__qwenpaw_hub_system__"
 _SCOPE = "organization-models"
 logger = logging.getLogger(__name__)
+
+
+class ModelDirectory(NamedTuple):
+    settings: dict
+    connections: dict
+    models: dict
 
 
 class ModelCatalog:
@@ -257,18 +264,22 @@ class ModelCatalog:
             raise ValueError("Model provider connection is disabled")
 
     @staticmethod
-    def _available(model, connection, user_id, model_ids, *, test=False):
+    def _available(model, connection, user_id, member, *, test=False):
         """Apply one authorization rule to both discovery and inference."""
         if not connection or not connection["enabled"]:
             return False
         if test:
             return True
+        model_ids = member.get("model_ids")
         assigned = (
             model["all_members"]
             if model_ids is None
             else model["id"] in model_ids
         )
-        return model["enabled"] and (assigned or user_id in model["user_ids"])
+        return model["enabled"] and member.get("models", {}).get(
+            model["id"],
+            assigned or user_id in model["user_ids"],
+        )
 
     def resolve(self, user_id, model_id, db=None, *, test=False):
         """Resolve the current policy, alias, and upstream snapshot."""
@@ -289,62 +300,76 @@ class ModelCatalog:
                 model,
                 connection,
                 user_id,
-                member.get("model_ids"),
+                member,
                 test=test,
             ):
                 return policy, model, connection
         raise PermissionError("Model is unavailable or not authorized")
 
+    def directory(self, db):
+        """Read the shared inputs once per transaction, including batch edits."""
+        return ModelDirectory(
+            self.store.settings(db),
+            {c["id"]: c for c in self.rows("hub_model_connections", db)},
+            {m["id"]: m for m in self.rows("hub_managed_models", db)},
+        )
+
+    def member_models(self, directory, user_id, member):
+        models = {
+            key: model
+            for key, model in directory.models.items()
+            if self._available(
+                model,
+                directory.connections.get(model["connection_id"]),
+                user_id,
+                member,
+            )
+        }
+        default = member.get(
+            "default_model_id",
+            directory.settings["default_model_id"],
+        )
+        if default not in models:
+            default = next(iter(models), None)
+        return models, default
+
     def member_catalog(self, user_id: str) -> dict:
         """Build an explicit allowlisted directory, without upstream fields."""
         with self.store.connect() as db:
             db.execute("BEGIN")
-            policy = self.store.settings(db)
-            connections = {
-                c["id"]: c for c in self.rows("hub_model_connections", db)
-            }
+            directory = self.directory(db)
             member = self.store.member_policy(db, user_id)
-            items = []
-            for model in self.rows("hub_managed_models", db):
-                if not self._available(
-                    model,
-                    connections.get(model["connection_id"]),
-                    user_id,
-                    member.get("model_ids"),
-                ):
-                    continue
-                items.append(
-                    {
-                        "supports_agent_thinking": model_provider(
-                            model,
-                            connections[model["connection_id"]],
-                        ).supports_agent_thinking(model["upstream_model"]),
-                        **{
-                            k: model[k]
-                            for k in (
-                                "id",
-                                "name",
-                                "description",
-                                "supports_image",
-                                "input_token_limit",
-                                "output_token_limit",
-                            )
-                        },
-                        **published_capabilities(
-                            model,
-                            connections[model[f"connection_id"]],
-                        ),
+        models, default = self.member_models(directory, user_id, member)
+        connections = directory.connections
+        items = []
+        for model in models.values():
+            items.append(
+                {
+                    "supports_agent_thinking": model_provider(
+                        model,
+                        connections[model["connection_id"]],
+                    ).supports_agent_thinking(model["upstream_model"]),
+                    **{
+                        k: model[k]
+                        for k in (
+                            "id",
+                            "name",
+                            "description",
+                            "supports_image",
+                            "input_token_limit",
+                            "output_token_limit",
+                        )
                     },
-                )
-        default = member.get("default_model_id", policy["default_model_id"])
+                    **published_capabilities(
+                        model,
+                        connections[model[f"connection_id"]],
+                    ),
+                },
+            )
         return {
-            "revision": policy["revision"],
+            "revision": directory.settings["revision"],
             "models": items,
-            "default_model_id": (
-                default
-                if default in {item["id"] for item in items}
-                else (items[0]["id"] if items else None)
-            ),
+            "default_model_id": default,
         }
 
     def issue_token(self, record) -> str:

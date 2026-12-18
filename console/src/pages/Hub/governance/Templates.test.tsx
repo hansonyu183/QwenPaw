@@ -122,3 +122,51 @@ it("removes management menus and routes only in Hub workspaces", () => {
     routes.dispose();
   }
 });
+
+it("shows applied status separately from policy and retries only the failed member", async () => {
+  request.mockReset();
+  const path = "admin/templates/members/alice";
+  let failed = true;
+  request.mockImplementation(async (url, method) => {
+    if (url === "admin/models")
+      return [{ id: "pro", name: "Pro", enabled: true }];
+    if (url === "admin/capabilities") return { items: { "skill/manual": {} } };
+    if (url === path + "/retry" && method === "POST") {
+      failed = false;
+      return;
+    }
+    if (url === path)
+      return {
+        template_id: "office",
+        exceptions: { models: { pro: false } },
+        effective: { model_ids: [], capabilities: {}, token_limit: 0 },
+        usage: { actual: 123 },
+        runtime: "running",
+        sync: failed ? "failed" : "verified",
+        reason: failed ? "readback: ConnectError" : null,
+      };
+    return [{ id: "office", name: "Office", user_ids: ["alice"] }];
+  });
+  render(
+    <App>
+      <Templates members={[]} />
+    </App>,
+  );
+  fireEvent.click(await screen.findByText("alice"));
+  const modal = within(await screen.findByRole("dialog"));
+  expect(await modal.findByText(/ConnectError/)).toBeTruthy();
+  fireEvent.click(modal.getByText("common.retry"));
+  expect(await modal.findByText(/hub.templates.verified/)).toBeTruthy();
+  expect(request).toHaveBeenCalledWith(path + "/retry", "POST");
+  fireEvent.click(modal.getByText("common.save"));
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith(
+      path,
+      "PUT",
+      expect.objectContaining({
+        template_id: "office",
+        models: { pro: false },
+      }),
+    ),
+  );
+});

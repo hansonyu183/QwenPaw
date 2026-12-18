@@ -4190,6 +4190,14 @@
       "forbidden": "Proibido"
     },
     "templates": {
+      "inherit": "Herdar do modelo",
+      "exceptions": "Exceções do usuário",
+      "effective": "Configuração efetiva",
+      "restart": "Instâncias ativas afetadas serão reiniciadas e tarefas poderão ser interrompidas.",
+      "verified": "Verificado",
+      "pending": "Aguardando início ou verificação",
+      "failed": "Falha na sincronização",
+      "unverified": "Não verificado",
       "credentialValue": "Credencial pessoal",
       "template": "Modelos de configuração",
       "create": "Nova configuração",
@@ -4205,7 +4213,7 @@
       "confirmDelete": "Excluir a configuração “{{name}}”?",
       "description": "Descrição",
       "prompt": "Prompt de sistema base",
-      "warning": "A alteração remove exceções individuais de modelos e orçamento e reinicia as instâncias em execução.",
+      "warning": "Alterar o modelo remove todas as exceções do usuário.",
       "saved": "Salvo",
       "uses": "Usos por código de convite"
     },
@@ -4243,6 +4251,7 @@
       "disabled": "Desabilitado"
     },
     "runtimeStates": {
+      "unavailable": "Indisponível",
       "created": "Criado",
       "starting": "Iniciando",
       "running": "Em execução",
@@ -4477,6 +4486,15 @@
       }
     },
     "auditActions": {
+      "member.assign": "Atribuiu modelo",
+      "member.exceptions": "Alterou exceções",
+      "member.sync": "Sincronizou usuário",
+      "member.retry": "Repetiu sincronização",
+      "member.readback": "Verificou ambiente",
+      "template.create": "Criou modelo",
+      "template.update": "Atualizou modelo",
+      "template.delete": "Excluiu modelo",
+      "capability.publish": "Publicou recurso",
       "runtime": {
         "create": "Tempo de execução criado",
         "start": "Tempo de execução iniciado",

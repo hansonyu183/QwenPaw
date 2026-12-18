@@ -9,12 +9,14 @@ export default function BudgetEditor({
   onMode,
   onAmount,
   allowInherit = false,
+  inheritLabel,
 }: {
   mode: BudgetMode;
   amount: number | null;
   onMode: (mode: BudgetMode) => void;
   onAmount: (value: number | null) => void;
   allowInherit?: boolean;
+  inheritLabel?: string;
 }) {
   const { t } = useTranslation();
   return (
@@ -29,7 +31,7 @@ export default function BudgetEditor({
             ? [
                 {
                   value: "inherit" as const,
-                  label: t("hub.governance.budget.inherit"),
+                  label: inheritLabel ?? t("hub.governance.budget.inherit"),
                 },
               ]
             : []),
