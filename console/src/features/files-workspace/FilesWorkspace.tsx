@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { HubModeContext } from "@/contexts/HubModeContext";
 import { ArrowLeft, FileWarning, Files, GitBranch } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -67,6 +69,7 @@ export default function FilesWorkspace({
   initialMemoryTag,
   scope,
 }: FilesWorkspaceProps) {
+  const hubMode = useContext(HubModeContext);
   const { t } = useTranslation();
   const { codingMode } = useCodingMode();
   const scopeKey = filesWorkspaceScopeKey(scope);
@@ -234,7 +237,9 @@ export default function FilesWorkspace({
         return {
           content: (await workspaceApi.loadFile(target.path, agentId)).content,
           previewKind: "text" as const,
-          readOnly: false,
+          readOnly:
+            hubMode &&
+            !["PROFILE.md", "MEMORY.md", "notes.md"].includes(target.path),
           etag: "",
         };
       }
@@ -278,7 +283,11 @@ export default function FilesWorkspace({
         return {
           content: loaded?.content ?? "",
           previewKind: metadata.preview_kind,
-          readOnly: !isText,
+          readOnly:
+            !isText ||
+            (hubMode &&
+              target.root === "workspace" &&
+              !target.path.startsWith("coding_projects/")),
           etag: loaded?.etag ?? metadata.etag,
         };
       }
@@ -303,7 +312,7 @@ export default function FilesWorkspace({
         etag: response.headers.get("ETag") ?? "",
       };
     },
-    [agentId, chatId, projectDirOverride],
+    [agentId, chatId, projectDirOverride, hubMode],
   );
 
   const loadTab = useCallback(

@@ -21,7 +21,7 @@ from typing import IO
 
 from ..utils.http import probe_host_for_bind_host
 from ..utils.runtime_environment import system_environment
-from .credentials import runtime_credential_name_allowed
+from .credentials import HUB_RUNTIME_KEYS, runtime_credential_name_allowed
 from .provisioner import RuntimeProvisioner, RuntimeProvisionerAvailability
 from .models import RuntimeRecord, RuntimeState
 from .process_isolation import (
@@ -375,7 +375,7 @@ class LocalProcessRuntimeProvisioner(RuntimeProvisioner):
         runtime_token = credentials.get("QWENPAW_RUNTIME_INTERNAL_TOKEN")
         if runtime_token:
             environment["QWENPAW_RUNTIME_INTERNAL_TOKEN"] = runtime_token
-        for name in ("QWENPAW_HUB_MODEL_URL", "QWENPAW_HUB_MODEL_TOKEN"):
+        for name in HUB_RUNTIME_KEYS:
             if credentials.get(name):
                 environment[name] = credentials[name]
         environment["QWENPAW_RUNTIME_PROVISIONER"] = "local"

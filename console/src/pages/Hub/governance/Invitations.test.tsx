@@ -163,6 +163,7 @@ function stubLoad(options: StubOptions = {}) {
       if (method === "GET") {
         if (path === "admin/invite-batches")
           return options.batches ?? makeBatches();
+        if (path === "admin/templates") return [];
         if (path === "admin/models") return options.models ?? makeModels();
         throw new Error(`unexpected GET ${path}`);
       }
@@ -743,11 +744,11 @@ describe("Invitations", () => {
       expect(modal.querySelector(".ant-modal-title")?.textContent).toBe(
         CREATE_TITLE,
       );
-      // The two required numbers come from `initialValues`.
+      // The three required numbers come from `initialValues`.
       const spins = Array.from(
         modal.querySelectorAll("input[role='spinbutton']"),
       ) as HTMLInputElement[];
-      expect(spins.map((s) => s.value)).toEqual(["10", "7"]);
+      expect(spins.map((s) => s.value)).toEqual(["1", "10", "7"]);
       const note = modal.querySelector(
         "input[maxlength='256']",
       ) as HTMLInputElement;
@@ -787,6 +788,7 @@ describe("Invitations", () => {
       const body = posts[0].body as Record<string, unknown>;
       expect(body.note).toBe("Spring cohort");
       expect(body.count).toBe(10);
+      expect(body.max_uses).toBe(1);
       expect(body.valid_days).toBe(7);
       expect(body.model_ids).toEqual([]);
       // `inherit_budget` in `initialValues` is overwritten by the editor state.

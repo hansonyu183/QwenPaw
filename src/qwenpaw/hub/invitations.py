@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Single-use invitations redeemed atomically with account creation."""
+"""Limited-use invitations redeemed atomically with account creation."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import sqlite3
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from .database import utc_now
+from .database import resolve_template, utc_now
 
 
 def secret_digest(value: str) -> str:
@@ -64,6 +64,7 @@ class InvitationService:
                 (body.request_id,),
             ).fetchone():
                 raise ValueError("Batch already created; codes cannot replay")
+            template_id = resolve_template(db, body.template_id)
             for model_id in body.model_ids:
                 if not db.execute(
                     "SELECT 1 FROM hub_managed_models WHERE id = ?",
@@ -88,6 +89,9 @@ class InvitationService:
                         expires,
                         json.dumps(
                             {
+                                "template_id": template_id,
+                                "max_uses": body.max_uses,
+                                "used": 0,
                                 "model_ids": body.model_ids,
                                 "token_limit": body.token_limit,
                                 "inherit_budget": body.inherit_budget,
@@ -102,11 +106,12 @@ class InvitationService:
         """Return batch progress without invitation material."""
         with self.store.connect() as db:
             rows = db.execute(
-                "SELECT b.*, COUNT(i.id) AS total, "
-                "SUM(i.redeemed_by IS NOT NULL) AS redeemed, "
-                "SUM(i.revoked_at IS NOT NULL) AS revoked, "
+                "SELECT b.*, SUM(capacity) AS total, SUM(used) AS redeemed, "
+                "SUM(CASE WHEN revoked_at IS NOT NULL THEN capacity-used ELSE 0 END) AS revoked, "
                 "MIN(i.expires_at) AS expires_at "
-                "FROM hub_invite_batches b JOIN hub_invites i "
+                "FROM hub_invite_batches b JOIN (SELECT *, "
+                "json_extract(policy_json,'$.max_uses') AS capacity, "
+                "json_extract(policy_json,'$.used') AS used FROM hub_invites) i "
                 "ON b.id = i.batch_id GROUP BY b.id "
                 "ORDER BY b.created_at DESC LIMIT 200",
             ).fetchall()
@@ -117,7 +122,8 @@ class InvitationService:
         with self.store.connect() as db:
             db.execute(
                 "UPDATE hub_invites SET revoked_at = ? "
-                "WHERE batch_id = ? AND redeemed_by IS NULL",
+                "WHERE batch_id = ? AND json_extract(policy_json,'$.used') "
+                "< json_extract(policy_json,'$.max_uses')",
                 (utc_now(), batch_id),
             )
 
@@ -137,12 +143,17 @@ class InvitationService:
                     raise InvitationError("not_found")
                 if row["revoked_at"] is not None:
                     raise InvitationError("revoked")
-                if row["redeemed_by"] is not None:
+                policy = json.loads(row["policy_json"])
+                if policy["used"] >= policy["max_uses"]:
                     raise InvitationError("already_used")
                 if row["expires_at"] <= utc_now():
                     raise InvitationError("expired")
-                user_id = self.auth.insert_user(db, prepared)
-                policy = json.loads(row["policy_json"])
+                user_id = self.auth.insert_user(
+                    db,
+                    prepared,
+                    policy["template_id"],
+                )
+                policy["used"] += 1
                 for model_id in policy["model_ids"]:
                     model_row = db.execute(
                         "SELECT value_json FROM hub_managed_models "
@@ -167,8 +178,8 @@ class InvitationService:
                     )
                 db.execute(
                     "UPDATE hub_invites SET redeemed_by = ?, "
-                    "redeemed_at = ? WHERE id = ?",
-                    (user_id, utc_now(), row["id"]),
+                    "redeemed_at = ?, policy_json = ? WHERE id = ?",
+                    (user_id, utc_now(), json.dumps(policy), row["id"]),
                 )
         except sqlite3.IntegrityError as exc:
             raise ValueError("Username already exists") from exc

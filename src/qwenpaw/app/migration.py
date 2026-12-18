@@ -5,6 +5,7 @@ Handles migration from legacy single-agent config to new multi-agent structure.
 """
 import json
 import logging
+import os
 import shutil
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from ..agents.templates import (
     build_agent_template,
 )
 from ..config.config import (
+    load_agent_config,
     AgentProfileConfig,
     AgentProfileRef,
     AgentsConfig,
@@ -640,6 +642,27 @@ def _ensure_workspace_json_files(
                 json.dump(default, f, ensure_ascii=False, indent=2)
             if label:
                 logger.debug("Created %s for %s", filename, label)
+
+
+def apply_personal_template() -> None:
+    """Apply Hub-owned fields after native initialization, before agent load."""
+    from ..utils.io_utils import write_text_atomic
+
+    template = json.loads(os.environ.pop("QWENPAW_HUB_TEMPLATE"))
+    config = load_config()
+    agent = config.agents.profiles["default"]
+    # Retain legacy workspaces on disk, without registering additional agents.
+    agent.enabled = True
+    config.agents.profiles = {"default": agent}
+    config.agents.active_agent = "default"
+    save_config(config)
+    profile = load_agent_config("default")
+    profile.language = template["language"]
+    save_agent_config("default", profile)
+    write_text_atomic(
+        Path(agent.workspace_dir) / "SOUL.md",
+        template["prompt"],
+    )
 
 
 def ensure_default_agent_exists() -> None:

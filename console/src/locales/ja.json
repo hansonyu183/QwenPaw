@@ -3858,6 +3858,27 @@
     "sandboxEnabled": "サンドボックス保護"
   },
   "hub": {
+    "templates": {
+      "credentialKey": "環境変数名",
+      "credentialValue": "個人の認証情報",
+      "template": "テンプレート",
+      "create": "テンプレートを作成",
+      "name": "名前",
+      "default": "デフォルトのテンプレート",
+      "language": "言語",
+      "members": "割り当て済みユーザー",
+      "actions": "操作",
+      "assign": "ユーザーを割り当て",
+      "edit": "テンプレートを編集",
+      "copy": "コピー",
+      "delete": "削除",
+      "confirmDelete": "テンプレート「{{name}}」を削除しますか？",
+      "description": "説明",
+      "prompt": "基本システムプロンプト",
+      "warning": "テンプレートを変更すると、モデルと予算の個別設定が解除され、実行中のインスタンスが再起動します。",
+      "saved": "保存しました",
+      "uses": "招待コードごとの利用回数"
+    },
     "brand": {
       "title": "Hub 管理",
       "subtitle": "ローカルワークスペース",
@@ -3873,7 +3894,7 @@
       "settings": "システム設定"
     },
     "actions": {
-      "backToQwenPaw": "QwenPawに戻る",
+      "backToQwenPaw": "ZAgentに戻る",
       "useLightTheme": "ライトテーマを使用する",
       "useDarkTheme": "ダークテーマを使用する",
       "signOut": "サインアウト",

@@ -16,6 +16,7 @@ import {
   governanceRequest as request,
   type InviteBatch,
 } from "../../../api/modules/hubGovernance";
+import { TemplateField } from "./Templates";
 import BudgetEditor from "./BudgetEditor";
 import { budgetLimit, type BudgetMode } from "./budgetUtils";
 import { hubApi } from "../../../api/modules/hub";
@@ -154,6 +155,7 @@ export default function Invitations() {
           layout="vertical"
           initialValues={{
             count: 10,
+            max_uses: 1,
             valid_days: 7,
             inherit_budget: true,
             model_ids: [],
@@ -187,6 +189,14 @@ export default function Invitations() {
             }
           }}
         >
+          <TemplateField />
+          <Form.Item
+            name="max_uses"
+            label={t("hub.templates.uses")}
+            rules={[{ required: true }]}
+          >
+            <InputNumber min={1} max={1000} precision={0} />
+          </Form.Item>
           <Form.Item name="note" label={t("hub.governance.invitations.note")}>
             <Input maxLength={256} />
           </Form.Item>

@@ -4171,6 +4171,27 @@
     "sandboxEnabled": "Proteção de sandbox"
   },
   "hub": {
+    "templates": {
+      "credentialKey": "Nome da variável de ambiente",
+      "credentialValue": "Credencial pessoal",
+      "template": "Modelos de configuração",
+      "create": "Nova configuração",
+      "name": "Nome",
+      "default": "Configuração padrão",
+      "language": "Idioma",
+      "members": "Usuários vinculados",
+      "actions": "Ações",
+      "assign": "Atribuir usuários",
+      "edit": "Editar configuração",
+      "copy": "Copiar",
+      "delete": "Excluir",
+      "confirmDelete": "Excluir a configuração “{{name}}”?",
+      "description": "Descrição",
+      "prompt": "Prompt de sistema base",
+      "warning": "A alteração remove exceções individuais de modelos e orçamento e reinicia as instâncias em execução.",
+      "saved": "Salvo",
+      "uses": "Usos por código de convite"
+    },
     "brand": {
       "title": "Administração do Hub",
       "subtitle": "Espaço de trabalho local",
@@ -4186,7 +4207,7 @@
       "settings": "Configurações do sistema"
     },
     "actions": {
-      "backToQwenPaw": "Voltar para QwenPaw",
+      "backToQwenPaw": "Voltar para ZAgent",
       "useLightTheme": "Use tema claro",
       "useDarkTheme": "Usar tema escuro",
       "signOut": "Sair",

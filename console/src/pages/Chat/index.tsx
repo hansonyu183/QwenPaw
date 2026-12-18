@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { HubModeContext } from "@/contexts/HubModeContext";
 import { TurnForkAction } from "./TurnForkAction";
 import {
   sessionSwitch,
@@ -1180,6 +1182,7 @@ const isLocalTimestampId = (id: string | null | undefined): boolean =>
   !!id && /^\d+-[a-z0-9]+$/.test(id);
 
 export default function ChatPage() {
+  const hubMode = useContext(HubModeContext);
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
@@ -6507,17 +6510,19 @@ export default function ChatPage() {
                 <Button key="skip" onClick={() => setShowModelPrompt(false)}>
                   {t("modelConfig.skipButton")}
                 </Button>,
-                <Button
-                  key="configure"
-                  type="primary"
-                  icon={<SettingOutlined size="1em" />}
-                  onClick={() => {
-                    setShowModelPrompt(false);
-                    navigate("/models");
-                  }}
-                >
-                  {t("modelConfig.configureButton")}
-                </Button>,
+                !hubMode && (
+                  <Button
+                    key="configure"
+                    type="primary"
+                    icon={<SettingOutlined size="1em" />}
+                    onClick={() => {
+                      setShowModelPrompt(false);
+                      navigate("/models");
+                    }}
+                  >
+                    {t("modelConfig.configureButton")}
+                  </Button>
+                ),
               ]}
             />
           </Modal>

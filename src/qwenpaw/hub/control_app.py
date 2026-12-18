@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -95,6 +96,8 @@ from .static_files import (
     resolve_console_response,
     resolve_console_static_dir,
 )
+from .templates import template_router
+from .personal_access import require_personal_route
 from .invitations import InvitationError, InvitationService
 from .model_service.storage import GovernanceStore
 from .model_service.catalog import ModelCatalog
@@ -204,6 +207,16 @@ def create_hub_app(  # pylint: disable=too-many-statements
         network = model_networks[record.provisioner]
         values["QWENPAW_HUB_MODEL_URL"] = network.url(model_listener.port)
         values["QWENPAW_HUB_MODEL_TOKEN"] = model_catalog.issue_token(record)
+        with governance.connect() as db:
+            template = db.execute(
+                "SELECT language,prompt FROM hub_templates t JOIN hub_bindings b "
+                "ON t.id=b.template_id WHERE b.user_id=?",
+                (record.owner_user_id,),
+            ).fetchone()
+        values["QWENPAW_HUB_TEMPLATE"] = json.dumps(
+            dict(template),
+            ensure_ascii=False,
+        )
         return values
 
     def user_profile(record):
@@ -835,6 +848,10 @@ def create_hub_app(  # pylint: disable=too-many-statements
         )
         return await runtime_payload(restarted)
 
+    app.include_router(
+        template_router(governance, runtime_service, require_admin),
+    )
+
     @app.get("/api/hub/admin/users")
     async def list_users(
         _: HubUser = Depends(require_admin),
@@ -873,6 +890,7 @@ def create_hub_app(  # pylint: disable=too-many-statements
                 username=body.username,
                 password=body.password,
                 role=body.role,
+                template_id=body.template_id,
             )
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -1178,7 +1196,7 @@ def create_hub_app(  # pylint: disable=too-many-statements
     @app.post("/api/hub/runtimes", status_code=201)
     async def create_runtime(
         body: RuntimeCreateBody,
-        user: HubUser = Depends(require_user),
+        user: HubUser = Depends(require_admin),
     ) -> dict[str, Any]:
         async def audit_creation_failure(reason: str) -> None:
             """Audit one denied creation without masking its real status."""
@@ -1616,6 +1634,8 @@ def create_hub_app(  # pylint: disable=too-many-statements
                 detail="Unknown Hub operation",
             )
         require_model_route(path, request.method)
+        if not user.is_admin:
+            require_personal_route(path, request.method)
         record = await ensure_personal_runtime(user)
         require_session_runtime(request, record)
         target = runtime_url(

@@ -644,6 +644,27 @@
     "sidebarPreview": "Entri terlihat"
   },
   "hub": {
+    "templates": {
+      "credentialKey": "Nama variabel lingkungan",
+      "credentialValue": "Kredensial pribadi",
+      "template": "Templat",
+      "create": "Templat baru",
+      "name": "Nama",
+      "default": "Templat default",
+      "language": "Bahasa",
+      "members": "Pengguna terkait",
+      "actions": "Tindakan",
+      "assign": "Tetapkan pengguna",
+      "edit": "Edit templat",
+      "copy": "Salin",
+      "delete": "Hapus",
+      "confirmDelete": "Hapus templat “{{name}}”?",
+      "description": "Deskripsi",
+      "prompt": "Prompt sistem dasar",
+      "warning": "Penggantian templat menghapus pengecualian model dan anggaran pengguna serta memulai ulang instans yang berjalan.",
+      "saved": "Tersimpan",
+      "uses": "Jumlah penggunaan per kode undangan"
+    },
     "brand": {
       "title": "Administrasi Hub",
       "subtitle": "Ruang kerja lokal",
@@ -659,7 +680,7 @@
       "settings": "Pengaturan sistem"
     },
     "actions": {
-      "backToQwenPaw": "Kembali ke QwenPaw",
+      "backToQwenPaw": "Kembali ke ZAgent",
       "useLightTheme": "Gunakan tema terang",
       "useDarkTheme": "Gunakan tema gelap",
       "signOut": "Keluar",

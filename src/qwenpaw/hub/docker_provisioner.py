@@ -17,7 +17,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from .credentials import runtime_credential_name_allowed
+from .credentials import HUB_RUNTIME_KEYS, runtime_credential_name_allowed
 from .models import RuntimeRecord, RuntimeState
 from .user_profile import runtime_workspace
 from .provisioner import (
@@ -212,7 +212,7 @@ class DockerRuntimeProvisioner(RuntimeProvisioner):
                 "QWENPAW_RUNTIME_INTERNAL_TOKEN": runtime_token,
             },
         )
-        for name in ("QWENPAW_HUB_MODEL_URL", "QWENPAW_HUB_MODEL_TOKEN"):
+        for name in HUB_RUNTIME_KEYS:
             if credentials.get(name):
                 environment[name] = credentials[name]
         labels = self._labels(record.runtime_id, record.owner_user_id)

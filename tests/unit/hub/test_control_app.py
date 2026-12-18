@@ -671,21 +671,18 @@ def test_runtime_ownership_and_admin_user_management(tmp_path: Path) -> None:
             json={"runtime_id": "member-runtime"},
             headers=_headers(user_token),
         )
-        assert own.status_code == 201
+        assert own.status_code == 403
         user_list = client.get(
             "/api/hub/runtimes",
             headers=_headers(user_token),
         )
-        assert [item["runtime_id"] for item in user_list.json()["items"]] == [
-            "member-runtime",
-        ]
+        assert user_list.json()["items"] == []
         admin_list = client.get(
             "/api/hub/runtimes",
             headers=_headers(admin_token),
         )
         assert {item["runtime_id"] for item in admin_list.json()["items"]} == {
             "admin-runtime",
-            "member-runtime",
         }
 
         denied_users = client.get(
@@ -1488,22 +1485,17 @@ def test_hub_lists_use_server_side_pagination_and_filters(
                     "safe-password",
                 )
             created = client.post(
-                "/api/hub/runtimes",
-                json={"runtime_id": f"runtime-{index}"},
+                "/api/hub/me/runtime/restart",
                 headers=_headers(runtime_token),
             )
-            assert created.status_code == 201
-        client.post(
-            "/api/hub/runtimes/runtime-3/start",
-            headers=_headers(token),
-        )
+            runtime_id = created.raise_for_status().json()["runtime_id"]
 
         page = client.get(
             "/api/hub/runtimes?page=2&page_size=2",
             headers=_headers(token),
         )
         filtered = client.get(
-            "/api/hub/runtimes?q=runtime-3&state=running",
+            f"/api/hub/runtimes?q={runtime_id}&state=running",
             headers=_headers(token),
         )
 
@@ -1512,7 +1504,7 @@ def test_hub_lists_use_server_side_pagination_and_filters(
         assert page.json()["pages"] == 2
         assert len(page.json()["items"]) == 2
         assert filtered.json()["total"] == 1
-        assert filtered.json()["items"][0]["runtime_id"] == "runtime-3"
+        assert filtered.json()["items"][0]["runtime_id"] == runtime_id
         assert filtered.json()["items"][0]["owner_username"] == "member-3"
         assert filtered.json()["items"][0]["owner_role"] == "user"
 
@@ -1537,8 +1529,7 @@ def test_deleted_runtime_owner_returns_no_username(tmp_path: Path) -> None:
         auth = client.app.state.auth_service
         member, member_token = _create_user(client, "former-member")
         created = client.post(
-            "/api/hub/runtimes",
-            json={"runtime_id": "orphaned-runtime"},
+            "/api/hub/me/runtime/restart",
             headers=_headers(member_token),
         )
         with closing(sqlite3.connect(auth.database_path)) as connection:
@@ -1548,11 +1539,11 @@ def test_deleted_runtime_owner_returns_no_username(tmp_path: Path) -> None:
                     ("2026-01-01T00:00:00Z", member.user_id),
                 )
         runtimes = client.get(
-            "/api/hub/runtimes?q=orphaned-runtime",
+            f"/api/hub/runtimes?q=personal-{member.user_id[:24]}",
             headers=_headers(admin_token),
         )
 
-    assert created.status_code == 201
+    assert created.status_code == 200
     assert created.json()["owner_username"] == "former-member"
     assert runtimes.status_code == 200
     assert runtimes.json()["items"][0]["owner_username"] is None
@@ -1712,6 +1703,8 @@ def test_invitation_failures_map_to_distinct_statuses(
 
         def issue(**overrides) -> dict:
             values = {
+                "template_id": None,
+                "max_uses": 1,
                 "valid_days": 7,
                 "request_id": uuid.uuid4().hex,
                 "model_ids": [],
@@ -2337,3 +2330,104 @@ def test_community_password_through_authenticated_hub(
         )
         assert denied.status_code == 401
         assert service.connect_password.await_count == 1
+
+
+def test_template_onboarding_and_reassignment(admin_client):
+    client, token = admin_client
+    client.headers["Authorization"] = "Bearer " + token
+    url = "/api/hub/admin/templates"
+    (default,) = client.get(url).raise_for_status().json()
+    assert default["is_default"]
+    office = dict(name="Office", language="en", prompt="Assist office staff")
+    template = client.post(url, json=office).raise_for_status().json()
+    target = url + "/" + template["id"]
+
+    def create(name, **options):
+        return (
+            client.post(
+                "/api/hub/admin/users",
+                json={
+                    "username": name,
+                    "password": "safe-password",
+                    **options,
+                },
+            )
+            .raise_for_status()
+            .json()["user_id"]
+        )
+
+    a = create("alice", template_id=template["id"])
+    b = create("bob")
+    assert client.delete(target).status_code == 409
+    client.put(target, json={**office, "is_default": True}).raise_for_status()
+    c = create("carol")
+
+    def members():
+        return {t["name"]: set(t["user_ids"]) for t in client.get(url).json()}
+
+    assert members()["Office"] == {a, c}
+    client.put(
+        url + "/assign",
+        json={
+            "template_id": template["id"],
+            "user_ids": [a, b, *default["user_ids"]],
+        },
+    ).raise_for_status()
+    assert members()["Office"] == {a, b, c, *default["user_ids"]}
+    assert client.delete(target).status_code == 409
+    client.delete(url + "/" + default["id"]).raise_for_status()
+
+
+def test_adoption_binds_only_missing_users(tmp_path):
+    url = "/api/hub/admin/templates"
+    with _client(tmp_path) as client:
+        headers = _headers(_register(client, "owner"))
+        (first,) = client.get(url, headers=headers).json()
+        user, _ = _create_user(client, "legacy")
+        other = client.post(
+            url,
+            headers=headers,
+            json={
+                "name": "New",
+                "prompt": "New staff",
+                "language": "en",
+                "is_default": True,
+            },
+        ).json()
+    # Reproduce a database containing an account predating template management.
+    with closing(sqlite3.connect(tmp_path / "control.db")) as db, db:
+        db.execute("DELETE FROM hub_bindings WHERE user_id=?", (user.user_id,))
+    with _client(tmp_path) as client:
+        templates = client.get(url, headers=headers).raise_for_status().json()
+        assigned = {item["id"]: item["user_ids"] for item in templates}
+        assert assigned[other["id"]] == [user.user_id]
+        assert assigned[first["id"]] == first["user_ids"]
+
+
+def test_reassignment_clears_only_transferred_users_budget(admin_client):
+    client, token = admin_client
+    client.headers.update(_headers(token))
+    url = "/api/hub/admin/templates"
+    (first,) = client.get(url).json()
+    other = client.post(
+        url,
+        json={"name": "New", "language": "en", "prompt": "Office"},
+    ).json()
+    user, _ = _create_user(client, "member")
+    client.put(
+        "/api/hub/admin/budgets/" + user.user_id,
+        json={"token_limit": 123},
+    ).raise_for_status()
+
+    def transfer(template_id):
+        client.put(
+            url + "/assign",
+            json={"template_id": template_id, "user_ids": [user.user_id]},
+        ).raise_for_status()
+        members = client.get("/api/hub/admin/usage").json()["members"]
+        return next(
+            item for item in members if item["user_id"] == user.user_id
+        )
+
+    assert transfer(first["id"])["token_limit"] == 123
+    assert transfer(other["id"])["inherits_budget"]

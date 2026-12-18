@@ -154,6 +154,8 @@ class InviteBatchBody(StrictBody):
 
     request_id: str = Field(min_length=8, max_length=128)
     count: int = Field(default=1, ge=1, le=100)
+    template_id: str | None = None
+    max_uses: int = Field(default=1, ge=1, le=1000)
     valid_days: int = Field(default=7, ge=1, le=90)
     note: str = Field(default="", max_length=256)
     model_ids: list[str] = Field(default_factory=list, max_length=100)

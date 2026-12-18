@@ -57,6 +57,7 @@ import {
   type HubUser,
 } from "../../api/modules/hub";
 import styles from "./index.module.less";
+import { TemplateField } from "./governance/Templates";
 import UserManagement from "./governance/UserManagement";
 import OrganizationBudget from "./governance/OrganizationBudget";
 import OrganizationModels from "./governance/OrganizationModels";
@@ -509,9 +510,15 @@ export default function HubPage() {
     username: string;
     password: string;
     role: HubUser["role"];
+    template_id?: string;
   }) => {
     try {
-      await hubApi.createUser(values.username, values.password, values.role);
+      await hubApi.createUser(
+        values.username,
+        values.password,
+        values.role,
+        values.template_id,
+      );
       setUserModalOpen(false);
       userForm.resetFields();
       await loadUsers(1);
@@ -1239,6 +1246,7 @@ export default function HubPage() {
           >
             <Input.Password />
           </Form.Item>
+          <TemplateField />
           <Form.Item label={t("hub.userForm.role")} name="role">
             <Select
               options={[

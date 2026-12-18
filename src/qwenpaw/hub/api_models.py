@@ -38,6 +38,7 @@ class CredentialsBody(BaseModel):
 class AdminUserCreateBody(CredentialsBody):
     """Administrator request for a managed account."""
 
+    template_id: str | None = None
     role: str = "user"
 
 

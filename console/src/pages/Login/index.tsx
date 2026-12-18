@@ -194,13 +194,17 @@ export default function LoginPage() {
         }}
       >
         <div style={{ textAlign: "center", marginBottom: 32 }}>
-          <img
-            src={getConsoleAssetUrl(
-              isDark ? "logo-dark.svg" : "logo-light.svg",
-            )}
-            alt="QwenPaw"
-            style={{ height: 48, marginBottom: 12 }}
-          />
+          {isHub ? (
+            <h1>ZAgent</h1>
+          ) : (
+            <img
+              src={getConsoleAssetUrl(
+                isDark ? "logo-dark.svg" : "logo-light.svg",
+              )}
+              alt="QwenPaw"
+              style={{ height: 48, marginBottom: 12 }}
+            />
+          )}
           <h2 className={styles.loginTitle}>
             {t(isRegister ? "login.registerTitle" : "login.title")}
           </h2>

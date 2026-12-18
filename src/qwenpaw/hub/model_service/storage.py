@@ -98,6 +98,12 @@ class GovernanceStore:
         with self.connect() as db:
             db.executescript(SCHEMA)
             db.execute(
+                "UPDATE hub_invites SET policy_json=json_set(policy_json, "
+                "'$.max_uses',1,'$.used',redeemed_by IS NOT NULL, "
+                "'$.template_id',(SELECT id FROM hub_templates WHERE is_default=1)) "
+                "WHERE json_extract(policy_json,'$.max_uses') IS NULL",
+            )
+            db.execute(
                 "INSERT OR IGNORE INTO hub_governance_settings "
                 "VALUES (1, ?, 1)",
                 (json.dumps(DEFAULTS),),
@@ -120,6 +126,25 @@ class GovernanceStore:
             **json.loads(row["value_json"]),
             "revision": row["revision"],
         }
+
+    def clear_member_overrides(self, db, changed: set[str]) -> None:
+        """Remove user grants and budget overrides without touching usage."""
+        db.executemany(
+            "DELETE FROM hub_token_budgets WHERE subject=?",
+            [(uid,) for uid in changed],
+        )
+        for row in db.execute(
+            "SELECT id,value_json FROM hub_managed_models",
+        ).fetchall():
+            model = json.loads(row["value_json"])
+            remaining = [u for u in model["user_ids"] if u not in changed]
+            if remaining != model["user_ids"]:
+                model["user_ids"] = remaining
+                db.execute(
+                    "UPDATE hub_managed_models SET value_json=?, revision=revision+1 WHERE id=?",
+                    (json.dumps(model), row["id"]),
+                )
+                self.bump(db)
 
     def bump(self, db) -> None:
         """Advance the catalog revision within the caller transaction."""
