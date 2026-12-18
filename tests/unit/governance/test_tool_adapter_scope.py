@@ -351,6 +351,7 @@ async def test_strict_metadata_uses_evaluated_level(
     if session_level is not None:
         request_context["approval_level"] = session_level
     tool = SimpleNamespace(
+        _managed_parameters=None,
         _qp_governor=governor,
         _qp_request_context=request_context,
         _build_tc_spec=lambda: spec,
