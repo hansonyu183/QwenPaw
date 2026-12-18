@@ -11,7 +11,9 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Spin, Popover, Segmented } from "antd";
+import { useAssignments } from "../useAssignments";
+import { lazy, Suspense } from "react";
+import { List, Alert, Spin, Popover, Segmented } from "antd";
 import { Switch, Button, Form, Input } from "@agentscope-ai/design";
 import api from "../../../api";
 import {
@@ -31,6 +33,7 @@ import { InteractiveCard } from "@/components/interaction/InteractiveCard";
 import { Cascade } from "@/components/interaction/Cascade";
 import { TOOL_GROUPS, TOOL_PRESENTATION, toolGroup } from "./toolPresentation";
 
+const ManagedPlugins = lazy(() => import("./ManagedPlugins"));
 const BROWSER_TOOL_NAMES = new Set(["browser"]);
 const WEBSEARCH_TOOL_NAMES = new Set(["web_search"]);
 
@@ -170,6 +173,7 @@ function ToolConfigModal({
 }
 
 export default function ToolsPage() {
+  const hub = useAssignments();
   const { t } = useTranslation();
   const { selectedAgent } = useAgentStore();
   const entered = useRef(false);
@@ -297,6 +301,38 @@ export default function ToolsPage() {
     );
   }
 
+  if (hub)
+    return (
+      <div className={styles.toolsPage}>
+        <PageHeader items={[{ title: t("tools.title") }]} />
+        <div className={styles.toolsContainer}>
+          <List
+            dataSource={tools.filter((tool) => hub["tool/" + tool.name])}
+            renderItem={(tool) => (
+              <List.Item
+                extra={
+                  <Switch
+                    aria-label={toolLabel(tool)}
+                    checked={tool.enabled}
+                    disabled={hub["tool/" + tool.name].mode !== "allowed"}
+                    onChange={() => void toggleEnabled(tool)}
+                  />
+                }
+              >
+                <List.Item.Meta
+                  title={toolLabel(tool)}
+                  description={toolDescription(tool)}
+                />
+              </List.Item>
+            )}
+          />
+          <h3>{t("hub.capabilities.plugin")}</h3>
+          <Suspense fallback={<Spin />}>
+            <ManagedPlugins items={hub} />
+          </Suspense>
+        </div>
+      </div>
+    );
   return (
     <div className={styles.toolsPage}>
       <PageHeader items={[{ title: t("tools.title") }]} />

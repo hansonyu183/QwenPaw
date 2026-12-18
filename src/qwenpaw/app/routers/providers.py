@@ -58,6 +58,7 @@ from ...providers.hub_managed import (
     directory,
     hub_mode,
     managed_provider,
+    HubModelUnavailableError,
     managed_slot,
 )
 from ...providers.model_selection import resolve_disabled_provider_fallback
@@ -1193,12 +1194,13 @@ async def set_active_model(
         if body.provider_id is not None
         else None
     )
-    if slot and hub_mode() and slot.provider_id == PROVIDER_ID:
-        await run_sync_io(
-            managed_slot,
-            slot,
-            explicit=True,
-        )
+    if slot and hub_mode():
+        if slot.provider_id != PROVIDER_ID:
+            raise HTTPException(403, "Organization models only")
+        try:
+            await run_sync_io(managed_slot, slot, explicit=True)
+        except HubModelUnavailableError as exc:
+            raise HTTPException(403, "Model unavailable") from exc
     if body.scope == "global":
         try:
             await manager.set_default_model(body.model_type, slot)

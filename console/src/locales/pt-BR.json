@@ -4171,6 +4171,24 @@
     "sandboxEnabled": "Proteção de sandbox"
   },
   "hub": {
+    "capabilities": {
+      "title": "Catálogo de recursos",
+      "new": "Adicionar recurso",
+      "kind": "Tipo",
+      "skill": "Skill",
+      "tool": "Ferramenta integrada",
+      "mcp": "Serviço MCP",
+      "plugin": "Plugins",
+      "skillSource": "Selecione uma Skill integrada ou envie SKILL.md ou ZIP",
+      "toolSource": "Valores obrigatórios dos argumentos (objeto JSON)",
+      "mcpSource": "Definição do serviço em JSON. Em credentials, informe apenas os nomes dos campos de credenciais pessoais",
+      "models": "Modelos disponíveis (herda as permissões da organização se não definido)",
+      "defaultModel": "Modelo padrão do template",
+      "limit": "Limite mensal de tokens",
+      "required": "Obrigatório",
+      "allowed": "Opcional",
+      "forbidden": "Proibido"
+    },
     "templates": {
       "credentialKey": "Nome da variável de ambiente",
       "credentialValue": "Credencial pessoal",

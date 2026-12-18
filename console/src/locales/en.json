@@ -4957,6 +4957,24 @@
     }
   },
   "hub": {
+    "capabilities": {
+      "title": "Capabilities",
+      "new": "Add capability",
+      "kind": "Type",
+      "skill": "Skill",
+      "tool": "Built-in tool",
+      "mcp": "MCP service",
+      "plugin": "Plugins",
+      "skillSource": "Select a built-in skill or upload SKILL.md",
+      "toolSource": "Required argument values (JSON object)",
+      "mcpSource": "Service JSON with personal field names only in credentials",
+      "models": "Available models (inherits organization grants if unset)",
+      "defaultModel": "Template default model",
+      "limit": "Monthly token limit",
+      "required": "Required",
+      "allowed": "Optional",
+      "forbidden": "Forbidden"
+    },
     "templates": {
       "credentialKey": "Environment variable name",
       "credentialValue": "Personal credential",

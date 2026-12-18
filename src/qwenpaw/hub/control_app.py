@@ -207,16 +207,7 @@ def create_hub_app(  # pylint: disable=too-many-statements
         network = model_networks[record.provisioner]
         values["QWENPAW_HUB_MODEL_URL"] = network.url(model_listener.port)
         values["QWENPAW_HUB_MODEL_TOKEN"] = model_catalog.issue_token(record)
-        with governance.connect() as db:
-            template = db.execute(
-                "SELECT language,prompt FROM hub_templates t JOIN hub_bindings b "
-                "ON t.id=b.template_id WHERE b.user_id=?",
-                (record.owner_user_id,),
-            ).fetchone()
-        values["QWENPAW_HUB_TEMPLATE"] = json.dumps(
-            dict(template),
-            ensure_ascii=False,
-        )
+        values["QWENPAW_HUB_TEMPLATE"] = json.dumps({"managed": True})
         return values
 
     def user_profile(record):

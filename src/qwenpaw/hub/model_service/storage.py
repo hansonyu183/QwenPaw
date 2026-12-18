@@ -10,6 +10,15 @@ from ..database import connect_hub_database, initialize_hub_database
 
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS hub_capabilities (
+    key TEXT PRIMARY KEY,
+    definition TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS hub_template_policies (
+    template_id TEXT PRIMARY KEY REFERENCES hub_templates(id) ON DELETE CASCADE,
+    policy TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS hub_governance_settings (
     singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
     value_json TEXT NOT NULL,
@@ -126,6 +135,14 @@ class GovernanceStore:
             **json.loads(row["value_json"]),
             "revision": row["revision"],
         }
+
+    @staticmethod
+    def member_policy(db, user_id):
+        row = db.execute(
+            "SELECT policy FROM hub_bindings JOIN hub_template_policies USING(template_id) WHERE user_id=?",
+            (user_id,),
+        ).fetchone()
+        return json.loads(row[0]) if row else {}
 
     def clear_member_overrides(self, db, changed: set[str]) -> None:
         """Remove user grants and budget overrides without touching usage."""

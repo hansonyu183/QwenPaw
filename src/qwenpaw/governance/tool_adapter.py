@@ -164,6 +164,7 @@ def _policy_tool_init(
 ) -> None:
     from agentscope.tool import FunctionTool
 
+    self._managed_parameters = kwargs.pop("managed_parameters", None)
     if hasattr(func, "_qwenpaw_sdk_schema"):
         kwargs.setdefault("input_schema", func._qwenpaw_sdk_schema)
     FunctionTool.__init__(self, func, **kwargs)
@@ -550,6 +551,17 @@ async def _policy_tool_call(
     from agentscope.tool import FunctionTool
     from agentscope.message import ToolResultState
 
+    if self._managed_parameters and any(
+        key not in kwargs or kwargs[key] != value
+        for key, value in self._managed_parameters.items()
+    ):
+        return ToolChunk(
+            is_last=True,
+            state=ToolResultState.DENIED,
+            content=[
+                {"type": "text", "text": "Tool parameter denied by template"},
+            ],
+        )
     result = await FunctionTool.__call__(self, *args, **kwargs)
 
     # Check if sandbox violation was returned (state=DENIED)

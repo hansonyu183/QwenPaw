@@ -34,11 +34,12 @@ class TokenBudgetService:
         ).fetchone()
         if row is not None:
             return row["token_limit"]
-        return (
-            None
-            if subject == "organization"
-            else self.store.settings(db)["member_token_limit"]
-        )
+        if subject == "organization":
+            return None
+        policy = self.store.member_policy(db, subject)
+        if "token_limit" in policy:
+            return policy["token_limit"]
+        return self.store.settings(db)["member_token_limit"]
 
     def usage(self, db, subject, period):
         """Compute balances from committed ledger rows in one snapshot."""

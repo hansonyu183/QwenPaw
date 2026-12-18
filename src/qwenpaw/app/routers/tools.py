@@ -239,6 +239,12 @@ def _build_tool_info(tool_config: Any, tool_name: str) -> ToolInfo:
     return tool_info
 
 
+@router.get("/assignments")
+def assignments(request: Request):
+    """Expose management modes and credential field names, never their values."""
+    return getattr(request.app.state, "managed_capabilities", {})
+
+
 @router.get("", response_model=List[ToolInfo])
 async def list_tools(
     request: Request,
@@ -288,6 +294,9 @@ async def toggle_tool(
     Raises:
         HTTPException: If tool not found
     """
+    from ..managed_capabilities import require_optional
+
+    require_optional(request, "tool/" + tool_name)
     from ..agent_context import get_agent_for_request
     from ...config.config import load_agent_config, save_agent_config
 

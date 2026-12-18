@@ -19,6 +19,7 @@ import {
   type UsageReport,
 } from "../../../api/modules/hubGovernance";
 
+import { PolicyFields, type Policy } from "./Capabilities";
 const endpoint = "admin/templates";
 type Fields = {
   name: string;
@@ -26,6 +27,7 @@ type Fields = {
   language: string;
   prompt: string;
   is_default: boolean;
+  policy?: Policy;
 };
 type Template = Fields & { id: string; user_ids: string[] };
 
@@ -140,6 +142,7 @@ export default function Templates({
                       description: item.description,
                       language: item.language,
                       prompt: item.prompt,
+                      policy: item.policy,
                       name: item.name + " " + t("hub.templates.copy"),
                     })
                   }
@@ -207,6 +210,7 @@ export default function Templates({
           >
             <Input.TextArea rows={6} maxLength={16000} />
           </Form.Item>
+          <PolicyFields />
           <Form.Item name="is_default" valuePropName="checked">
             <Checkbox disabled={editing?.is_default}>
               {t("hub.templates.default")}

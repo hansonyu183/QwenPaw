@@ -644,7 +644,7 @@ def _ensure_workspace_json_files(
                 logger.debug("Created %s for %s", filename, label)
 
 
-def apply_personal_template() -> None:
+def apply_personal_template(app) -> None:
     """Apply Hub-owned fields after native initialization, before agent load."""
     from ..utils.io_utils import write_text_atomic
 
@@ -655,9 +655,33 @@ def apply_personal_template() -> None:
     agent.enabled = True
     config.agents.profiles = {"default": agent}
     config.agents.active_agent = "default"
-    save_config(config)
     profile = load_agent_config("default")
+    if template.get("managed"):
+        from .managed_capabilities import apply_capabilities
+
+        from ..providers.hub_managed import (
+            runtime_directory,
+            directory,
+            PROVIDER_ID,
+        )
+        from ..config.config import ModelSlotConfig
+
+        template = runtime_directory("capabilities")
+        apply_capabilities(
+            app,
+            config,
+            profile,
+            Path(agent.workspace_dir),
+            template["capabilities"],
+        )
+        default = directory()["default_model_id"]
+        profile.active_model = (
+            ModelSlotConfig(provider_id=PROVIDER_ID, model=default)
+            if default
+            else None
+        )
     profile.language = template["language"]
+    save_config(config)
     save_agent_config("default", profile)
     write_text_atomic(
         Path(agent.workspace_dir) / "SOUL.md",
