@@ -975,28 +975,6 @@ def _max_wire_image_bytes(value: Any) -> int:
     """
     largest = 0
 
-    def _payload(block: dict) -> tuple[str, str]:
-        media_type = ""
-        payload = ""
-        source = block.get("source")
-        if isinstance(source, dict):
-            media_type = str(source.get("media_type") or "")
-            payload = str(source.get("data") or "")
-        if not media_type:
-            inline = block.get("inline_data") or block.get("file_data")
-            if isinstance(inline, dict):
-                media_type = str(inline.get("mime_type") or "")
-                payload = str(inline.get("data") or "")
-        if not media_type:
-            image_url = block.get("image_url")
-            if isinstance(image_url, str):
-                media_type, payload = _split_data_url(image_url)
-            elif isinstance(image_url, dict):
-                media_type, payload = _split_data_url(
-                    str(image_url.get("url") or ""),
-                )
-        return media_type, payload
-
     def _walk(node: Any) -> None:
         nonlocal largest
         if isinstance(node, list):
@@ -1005,15 +983,13 @@ def _max_wire_image_bytes(value: Any) -> int:
             return
         if not isinstance(node, dict):
             return
-        if node.get("type") in _WIRE_MEDIA_BLOCK_TYPES:
-            media_type, payload = _payload(node)
+        is_media = node.get("type") in _WIRE_MEDIA_BLOCK_TYPES
+        if is_media or any(key in node for key in _WIRE_MEDIA_CONTAINER_KEYS):
+            media_type, payload = _wire_image_payload(node)
             if media_type.startswith("image/") and payload:
                 largest = max(largest, len(payload) * 3 // 4)
-            return
-        if any(key in node for key in _WIRE_MEDIA_CONTAINER_KEYS):
-            media_type, payload = _payload(node)
-            if media_type.startswith("image/") and payload:
-                largest = max(largest, len(payload) * 3 // 4)
+            if is_media:
+                return
         for item in node.values():
             _walk(item)
 

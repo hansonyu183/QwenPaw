@@ -2468,3 +2468,57 @@ def test_template_rejects_invalid_grants_and_personal_secrets(admin_client):
         )
         assert response.status_code == 422
     assert client.get(url).json() == before
+
+
+def test_template_batch_reuses_catalog_and_syncs_changed_members(admin_client):
+    client, token = admin_client
+    client.headers.update(_headers(token))
+    url = "/api/hub/admin/templates"
+    (default,) = client.get(url).json()
+    target = url + "/" + default["id"]
+    member, _ = _create_user(client, "member")
+    store = client.app.state.model_catalog.store
+    with store.connect() as db:
+        db.execute("INSERT INTO hub_capabilities VALUES ('skill/test','{}')")
+
+    def receipts():
+        with store.connect() as db:
+            return dict(
+                db.execute("SELECT user_id,receipt FROM hub_member_sync"),
+            )
+
+    connect = store.connect
+    queries = []
+
+    def traced():
+        db = connect()
+        db.set_trace_callback(queries.append)
+        return db
+
+    body = {
+        k: default[k] for k in ("name", "language", "prompt", "is_default")
+    }
+    body["policy"] = {"capabilities": {"skill/test": "allowed"}}
+    with patch.object(store, "connect", traced):
+        client.put(target, json=body).raise_for_status()
+    assert queries.count("SELECT key FROM hub_capabilities") == 1
+    first = receipts()
+    assert len(first) == 2
+    client.put(
+        target,
+        json={**body, "description": "Edited"},
+    ).raise_for_status()
+    assert receipts() == first
+
+    client.put(
+        url + "/members/" + member.user_id,
+        json={"template_id": default["id"], **body["policy"]},
+    ).raise_for_status()
+    body["policy"]["capabilities"]["skill/test"] = "required"
+    client.put(target, json=body).raise_for_status()
+    second = receipts()
+    assert second[member.user_id] == first[member.user_id]
+    assert second != first
+    client.put(target, json={**body, "prompt": "Revised"}).raise_for_status()
+    final = receipts()
+    assert all(final[uid] != receipt for uid, receipt in second.items())

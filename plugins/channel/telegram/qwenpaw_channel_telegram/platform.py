@@ -170,35 +170,6 @@ async def _download_telegram_file(
         return None
 
 
-async def _resolve_telegram_file_url(
-    *,
-    bot: Any,
-    file_id: str,
-    bot_token: str,
-    base_url: str = "",
-) -> str:
-    """Resolve the remote URL for a Telegram file.
-
-    Returns the file URL (either Telegram API URL or external URL).
-    Never exposes the bot token in the returned URL.
-    """
-    try:
-        from telegram.error import TelegramError
-
-        tg_file = await bot.get_file(file_id)
-    except TelegramError:
-        logger.exception("telegram: get_file failed for file_id=%s", file_id)
-        return ""
-    file_path = getattr(tg_file, "file_path", None) or ""
-    if not file_path:
-        return ""
-    if file_path.startswith("http"):
-        return file_path
-    _, base_file_url = _telegram_base_urls(base_url)
-    base_file_url = base_file_url or "https://api.telegram.org/file/bot"
-    return f"{base_file_url}{bot_token}/{file_path}"
-
-
 async def _build_content_parts_from_message(
     update: Any,
     *,

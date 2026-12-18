@@ -223,8 +223,6 @@ class TestToolEnableDisableAndAsyncToggle:
         test_name = request.node.name
 
         initial_status = None
-        enable_disable_button = None
-        status_text = None
         tool_switch = None
 
         try:
@@ -322,9 +320,7 @@ class TestToolEnableDisableAndAsyncToggle:
         finally:
             # 6. Restore the original state.
             # If the tool was toggled off (moved to the Available section),
-            # click its availableItem tile to re-enable it. Reading the old
-            # status_text is unsafe post-move, so we rely on the API seed
-            # having left a consistent baseline instead.
+            # click its availableItem tile to re-enable it.
             try:
                 if tool_switch is not None and initial_status is not None:
                     log_test_step("6. Restore original state")

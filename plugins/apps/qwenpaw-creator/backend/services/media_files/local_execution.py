@@ -63,6 +63,7 @@ from services.media_files.overlay import (
     render_pet_os_overlay,
 )
 from services.media_files.motion_engine import full_engine_digest
+from services.media_files.metadata import json_mapping
 from services.media_files.task_scratch import (
     link_asset_into_scratch,
     release_scratch_file,
@@ -4090,23 +4091,6 @@ def _reusable_succeeded_task(
     return task
 
 
-def _json_mapping(value: Any) -> dict[str, Any]:
-    if not isinstance(value, Mapping):
-        return {}
-    try:
-        encoded = json.dumps(
-            dict(value),
-            ensure_ascii=False,
-            allow_nan=False,
-            sort_keys=True,
-            separators=(",", ":"),
-        )
-        decoded = json.loads(encoded)
-    except (TypeError, ValueError):
-        return {}
-    return decoded if isinstance(decoded, dict) else {}
-
-
 def _terminal_task_message(task: TaskRecord) -> str:
     message = f"本地媒体 Task 已终止: {task.status.value}"
     if isinstance(task.error, Mapping):
@@ -5036,7 +5020,7 @@ class FileLocalMediaExecutionService:
             "commandType": resolved.command.value,
             "targetRef": resolved.target_ref,
             "sourceSelections": list(resolved.source_selections),
-            "runner": _json_mapping(runner_output.get("metadata")),
+            "runner": json_mapping(runner_output.get("metadata")),
         }
         reported_duration = runner_output.get("duration_seconds")
         duration = (

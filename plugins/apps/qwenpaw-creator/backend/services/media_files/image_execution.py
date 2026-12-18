@@ -21,7 +21,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import hashlib
-import json
 import math
 import mimetypes
 import os
@@ -77,6 +76,7 @@ from services.media_files.publication_retry import (
     commit_with_lock_retry,
     record_materialized_result,
 )
+from services.media_files.metadata import json_mapping
 from services.media_files.task_scratch import terminal_release_listener
 from services.media_files.element_adapter import (
     bind_candidate_output,
@@ -654,23 +654,6 @@ def _plain_sha256(value: str) -> str:
     if not re.fullmatch(r"[a-f0-9]{64}", normalized):
         raise ValidationError("provider checksum 不是合法 SHA-256")
     return normalized
-
-
-def _json_mapping(value: Any) -> dict[str, Any]:
-    if not isinstance(value, Mapping):
-        return {}
-    try:
-        encoded = json.dumps(
-            dict(value),
-            ensure_ascii=False,
-            allow_nan=False,
-            sort_keys=True,
-            separators=(",", ":"),
-        )
-        decoded = json.loads(encoded)
-    except (TypeError, ValueError):
-        return {}
-    return decoded if isinstance(decoded, dict) else {}
 
 
 def _list_of_strings(value: Any, *, label: str) -> list[str]:
@@ -2799,7 +2782,7 @@ class FileImageExecutionService:
                 "budgetDroppedReferenceVersionIds": list(
                     resolved.budget_dropped_version_ids,
                 ),
-                "provider": _json_mapping(output.get("metadata")),
+                "provider": json_mapping(output.get("metadata")),
             },
         )
         file_store = AssetFileStore(project_root)

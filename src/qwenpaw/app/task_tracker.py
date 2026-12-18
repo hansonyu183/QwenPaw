@@ -119,28 +119,6 @@ def response_outcome(
     return None
 
 
-def _has_successful_response(events: list[str]) -> bool:
-    """Require a successful response terminal, not just message completion."""
-    for sse in reversed(events):
-        for line in reversed(sse.splitlines()):
-            if not line.startswith(f"data:"):
-                continue
-            try:
-                event = json.loads(line.removeprefix(f"data:"))
-            except json.JSONDecodeError:
-                continue
-            if not isinstance(event, dict):
-                continue
-            outcome = response_outcome(
-                event.get("object"),
-                event.get("status"),
-                event.get("error"),
-            )
-            if outcome is not None:
-                return outcome == "completed"
-    return False
-
-
 @dataclass
 class _RunState:
     """Per-run state (task, queues, replay), guarded by tracker lock."""

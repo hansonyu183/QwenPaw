@@ -434,33 +434,6 @@ class CappingFormatterMixin:  # pylint: disable=too-few-public-methods
         finally:
             _MEDIA_GROUPS.reset(groups_token)
 
-    def _payload_keeping_suffix(
-        self,
-        occurrences: list[_MediaOccurrence],
-        dropped_before: int,
-    ) -> int:
-        """Wire payload after dropping the ``dropped_before`` oldest
-        occurrences.
-
-        Simulates the enforcing pass: occurrences before the cut are
-        dropped and never reach the wire, a folded duplicate of a source
-        still on the wire stays folded (it sends no bytes), and a folded
-        duplicate whose every earlier copy was dropped is re-inlined —
-        its occurrence slot becomes the surviving copy of that source.
-        """
-        seen: set[tuple[str, str, str]] = set()
-        total = 0
-        for index, occurrence in enumerate(occurrences):
-            if index < dropped_before:
-                continue
-            key = occurrence.key
-            if occurrence.folded and key is not None and key in seen:
-                continue
-            if key is not None:
-                seen.add(key)
-            total += occurrence.size
-        return total
-
     def _plan_dropped_prefix(
         self,
         occurrences: list[_MediaOccurrence],
