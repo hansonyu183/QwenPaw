@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { LANGUAGE_OPTIONS } from "@/constants/agentLanguages";
+import { useCallback, useEffect, useState } from "react";
 import {
   App,
   Button,
@@ -31,13 +32,16 @@ type Template = Fields & { id: string; user_ids: string[] };
 function useTemplates() {
   const [templates, setTemplates] = useState<Template[]>([]);
   const { message } = App.useApp();
-  const load = () =>
-    request<Template[]>(endpoint)
-      .then(setTemplates)
-      .catch((e) => message.error(e.message));
+  const load = useCallback(
+    () =>
+      request<Template[]>(endpoint)
+        .then(setTemplates)
+        .catch((e) => message.error(e.message)),
+    [message],
+  );
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
   return { templates, load };
 }
 
@@ -194,15 +198,7 @@ export default function Templates({
             label={t("hub.templates.language")}
             rules={[{ required: true }]}
           >
-            <Select
-              options={["zh", "en", "ru", "id"].map((value) => ({
-                value,
-                label: new Intl.DisplayNames(
-                  [document.documentElement.lang || "en"],
-                  { type: "language" },
-                ).of(value),
-              }))}
-            />
+            <Select options={LANGUAGE_OPTIONS} />
           </Form.Item>
           <Form.Item
             name="prompt"

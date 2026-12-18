@@ -96,7 +96,8 @@ from .static_files import (
     resolve_console_response,
     resolve_console_static_dir,
 )
-from .templates import require_personal_route, template_router
+from .templates import template_router
+from .personal_access import require_personal_route
 from .invitations import InvitationError, InvitationService
 from .model_service.storage import GovernanceStore
 from .model_service.catalog import ModelCatalog

@@ -73,7 +73,7 @@ it("removes management menus and routes only in Hub workspaces", () => {
     "core.agents",
     "core.models",
     "core.marketplace",
-    "core.skills",
+    "core.skill-pool",
     "core.files",
   ];
   const menus = buildMenuNamespace().add(

@@ -630,6 +630,27 @@
     "retry": "Thử lại"
   },
   "hub": {
+    "templates": {
+      "credentialKey": "Tên biến môi trường",
+      "credentialValue": "Thông tin xác thực cá nhân",
+      "template": "Mẫu cấu hình",
+      "create": "Tạo mẫu",
+      "name": "Tên",
+      "default": "Mẫu mặc định",
+      "language": "Ngôn ngữ",
+      "members": "Người dùng đã gán",
+      "actions": "Thao tác",
+      "assign": "Gán người dùng",
+      "edit": "Chỉnh sửa mẫu",
+      "copy": "Sao chép",
+      "delete": "Xóa",
+      "confirmDelete": "Xóa mẫu “{{name}}”?",
+      "description": "Mô tả",
+      "prompt": "Lời nhắc hệ thống cơ bản",
+      "warning": "Đổi mẫu sẽ xóa các ngoại lệ riêng về mô hình và ngân sách, đồng thời khởi động lại các phiên bản đang chạy.",
+      "saved": "Đã lưu",
+      "uses": "Số lần dùng mỗi mã mời"
+    },
     "brand": {
       "title": "Quản trị Hub",
       "subtitle": "Không gian làm việc cục bộ",
@@ -645,7 +666,7 @@
       "settings": "Cài đặt hệ thống"
     },
     "actions": {
-      "backToQwenPaw": "Quay lại QwenPaw",
+      "backToQwenPaw": "Quay lại ZAgent",
       "useLightTheme": "Dùng giao diện sáng",
       "useDarkTheme": "Sử dụng chủ đề tối",
       "signOut": "Đăng xuất",

@@ -4783,6 +4783,8 @@
   },
   "hub": {
     "templates": {
+      "credentialKey": "环境变量名",
+      "credentialValue": "个人凭证",
       "template": "配置模板",
       "create": "新建模板",
       "name": "名称",

@@ -14,8 +14,6 @@ const managedEntries = new Set([
   "core.marketplace",
   "core.import",
   "core.skill-pool",
-  "core.skills",
-  "core.mcp",
   "core.acp",
   "core.acp-alias",
   "core.agent-config",

@@ -1,4 +1,5 @@
-import { useLayoutEffect, useMemo } from "react";
+import { HubModeContext } from "@/contexts/HubModeContext";
+import { useContext, useLayoutEffect, useMemo } from "react";
 import { useSessionAttention } from "../../hooks/useSessionAttention";
 import { useSessionFavicon } from "../../hooks/useSessionFavicon";
 import { useAgentStore } from "../../stores/agentStore";
@@ -14,6 +15,7 @@ export function RouteDocumentTitle({
   title: string;
   sessionId?: string;
 }) {
+  const brand = useContext(HubModeContext) ? "ZAgent" : "QwenPaw";
   const agentId = useAgentStore((state) => state.selectedAgent);
   const session = useSessionListStore((state) =>
     sessionId && sessionId !== "new"
@@ -32,17 +34,17 @@ export function RouteDocumentTitle({
 
   useLayoutEffect(() => {
     const nextTitle = sessionName
-      ? `${sessionName} · QwenPaw`
+      ? `${sessionName} · ${brand}`
       : title === "QwenPaw"
-      ? title
-      : `${title} · QwenPaw`;
+      ? brand
+      : `${title} · ${brand}`;
     document.title = nextTitle;
     document.dispatchEvent(
       new CustomEvent("qwenpaw:document-title-change", {
         detail: nextTitle,
       }),
     );
-  }, [title, sessionName]);
+  }, [title, sessionName, brand]);
 
   return null;
 }

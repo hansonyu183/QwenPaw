@@ -655,7 +655,6 @@ def apply_personal_template() -> None:
     agent.enabled = True
     config.agents.profiles = {"default": agent}
     config.agents.active_agent = "default"
-    config.agents.create_qa_agent = False
     save_config(config)
     profile = load_agent_config("default")
     profile.language = template["language"]

@@ -8,8 +8,8 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, StringConstraints, field_validator
-from ..constant import SUPPORTED_AGENT_LANGUAGES
 
+from ..constant import SUPPORTED_AGENT_LANGUAGES
 from .database import utc_now
 from .models import RuntimeState
 
@@ -44,14 +44,14 @@ def template_router(store, service, require_admin):
     )
 
     def refresh(user_ids):
-        failures = []
+        failures = {}
         for uid in user_ids:
-            for record in service.list(uid):
-                if record.state == RuntimeState.RUNNING:
-                    try:
+            try:
+                for record in service.list(uid):
+                    if record.state == RuntimeState.RUNNING:
                         service.submit("restart", record.runtime_id).result()
-                    except Exception:  # pylint: disable=broad-except
-                        failures.append(uid)
+            except Exception as exc:  # pylint: disable=broad-except
+                failures[uid] = type(exc).__name__
         if failures:
             raise HTTPException(
                 503,
@@ -98,24 +98,7 @@ def template_router(store, service, require_admin):
                     )
                     changed.add(uid)
             if changed:
-                db.executemany(
-                    "DELETE FROM hub_token_budgets WHERE subject=?",
-                    [(uid,) for uid in changed],
-                )
-                for row in db.execute(
-                    "SELECT id,value_json FROM hub_managed_models",
-                ).fetchall():
-                    model = json.loads(row["value_json"])
-                    remaining = [
-                        u for u in model["user_ids"] if u not in changed
-                    ]
-                    if remaining != model["user_ids"]:
-                        model["user_ids"] = remaining
-                        db.execute(
-                            "UPDATE hub_managed_models SET value_json=?, revision=revision+1 WHERE id=?",
-                            (json.dumps(model), row["id"]),
-                        )
-                        store.bump(db)
+                store.clear_member_overrides(db, changed)
         refresh(changed)
 
     @router.post("", status_code=201)
@@ -129,12 +112,14 @@ def template_router(store, service, require_admin):
     def save(body, key, *, create_new):
         with store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            old = db.execute(
-                "SELECT * FROM hub_templates WHERE id=?",
-                (key,),
-            ).fetchone()
-            if not create_new and not old:
-                raise HTTPException(404, "Unknown template")
+            old = None
+            if not create_new:
+                old = db.execute(
+                    "SELECT language,prompt,is_default FROM hub_templates WHERE id=?",
+                    (key,),
+                ).fetchone()
+                if not old:
+                    raise HTTPException(404, "Unknown template")
             if body.is_default:
                 db.execute(
                     "UPDATE hub_templates SET is_default=0 WHERE is_default=1",
@@ -186,46 +171,3 @@ def template_router(store, service, require_admin):
                 raise HTTPException(409, "Template in use") from exc
 
     return router
-
-
-def require_personal_route(path: str, method: str) -> None:
-    """Allow personal work and preferences, keeping provisioning in Hub."""
-    if method in {"GET", "HEAD", "OPTIONS"}:
-        return
-    parts = path.strip("/").split("/")
-    if not ({"..", "."} & set(parts) or "%" in path or "\\" in path):
-        if parts[0] in {
-            "console",
-            "chats",
-            "sessions",
-            "inbox",
-            "approvals",
-            "cron",
-            "channels",
-            "envs",
-            "files",
-            "memory",
-            "notifications",
-            "projects",
-        }:
-            return
-        if parts[:2] == ["workspace", "memory"] and method == "PUT":
-            return
-        if parts[0] == "mcp" and len(parts) == 2 and method == "PUT":
-            return
-        if path in {
-            "workspace/files/PROFILE.md",
-            "workspace/files/MEMORY.md",
-            "workspace/files/notes.md",
-            "workspace/transcribe",
-            "models/active",
-            "models/hub-managed/pool/selection",
-        }:
-            return
-        if len(parts) == 3 and (
-            (parts[0] == "skills" and parts[2] in {"enable", "disable"})
-            or (parts[0] == "tools" and parts[2] == "toggle")
-            or parts[:2] == ["mcp", "toggle"]
-        ):
-            return
-    raise HTTPException(403, "Managed by ZAgent")

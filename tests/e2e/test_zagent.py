@@ -567,37 +567,74 @@ def test_template_onboarding(tmp_path):
         assert snapshot(b) == (["default"], "en", "current")
         assert a.runtime()["pid"] != b.runtime()["pid"]
         for user in (a, b):
+            for file in ("PROFILE", "MEMORY", "notes"):
+                user.call(
+                    f"workspace/files/{file}.md",
+                    {"content": user.uid},
+                    "PUT",
+                )
             user.call(
-                "workspace/files/PROFILE.md",
-                {"content": user.uid},
+                "hub/credentials",
+                {"name": "PERSONAL_KEY", "value": uuid4().hex},
                 "PUT",
             )
-        for path, method in [
-            ("hub/runtimes", "POST"),
-            ("agents", "POST"),
-            ("agents/default/copy", "POST"),
-            ("agents/default", "DELETE"),
-            ("skills", "POST"),
-            ("models/custom-providers", "POST"),
-            ("workspace/files/SOUL.md", "PUT"),
-            (url + "/assign", "PUT"),
-        ]:
-            a.call(
-                path,
-                {"runtime_id": "extra"} if path == "hub/runtimes" else {},
-                method,
-                denied=True,
+
+        def protected_state():
+            return (
+                a.runtime()["runtime_id"],
+                [item["name"] for item in a.call("skills")],
+                [item["id"] for item in a.call("models?view=stored")],
+                snapshot(a),
+                snapshot(b),
+                admin.call(url),
             )
-        assert snapshot(a) == (["default"], base["language"], base["prompt"])
+
+        before = protected_state()
+        for path, method, data in [
+            ("hub/runtimes", "POST", {"runtime_id": "extra"}),
+            ("agents", "POST", {"name": "extra"}),
+            ("agents/default/copy", "POST", {"name": "copy"}),
+            ("agents/default", "DELETE", None),
+            ("skills", "POST", {"name": "extra", "content": "example"}),
+            (
+                "models/custom-providers",
+                "POST",
+                {"id": "extra", "name": "Extra"},
+            ),
+            ("workspace/files/SOUL.md", "PUT", {"content": "changed"}),
+            (
+                "workspace/file-content?root=workspace&path=SOUL.md",
+                "PUT",
+                {"content": "changed"},
+            ),
+            (
+                url + "/assign",
+                "PUT",
+                {"template_id": base["id"], "user_ids": [b.uid]},
+            ),
+        ]:
+            a.call(path, data, method, denied=True)
+        assert protected_state() == before
+        data_before = [personal_data(user) for user in (a, b)]
+        pid_b = b.runtime()["pid"]
         admin.call(
             url + "/assign",
-            {"template_id": key, "user_ids": [a.uid, b.uid]},
+            {"template_id": key, "user_ids": [a.uid]},
+            "PUT",
+        )
+        assert snapshot(a) == (["default"], "en", "current")
+        assert b.runtime()["pid"] == pid_b
+        admin.call(
+            url + "/assign",
+            {"template_id": base["id"], "user_ids": [a.uid, b.uid]},
             "PUT",
         )
         a.call("hub/me/runtime/restart", {})
         for user in (a, b):
-            assert snapshot(user) == (["default"], "en", "current")
-            assert (
-                user.call("workspace/files/PROFILE.md")["content"] == user.uid
+            assert snapshot(user) == (
+                ["default"],
+                base["language"],
+                base["prompt"],
             )
             user.runtime()
+        assert [personal_data(user) for user in (a, b)] == data_before

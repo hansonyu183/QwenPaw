@@ -20,6 +20,12 @@ from .database import (
     utc_now,
 )
 
+HUB_RUNTIME_KEYS = (
+    "QWENPAW_HUB_MODEL_URL",
+    "QWENPAW_HUB_MODEL_TOKEN",
+    "QWENPAW_HUB_TEMPLATE",
+)
+
 _CREDENTIAL_NAME_PATTERN = re.compile(r"^[A-Z][A-Z0-9_]{0,127}$")
 _SYSTEM_TENANT_ID = "__qwenpaw_hub_system__"
 _SYSTEM_SCOPE = "control"

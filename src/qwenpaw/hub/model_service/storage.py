@@ -127,6 +127,25 @@ class GovernanceStore:
             "revision": row["revision"],
         }
 
+    def clear_member_overrides(self, db, changed: set[str]) -> None:
+        """Remove user grants and budget overrides without touching usage."""
+        db.executemany(
+            "DELETE FROM hub_token_budgets WHERE subject=?",
+            [(uid,) for uid in changed],
+        )
+        for row in db.execute(
+            "SELECT id,value_json FROM hub_managed_models",
+        ).fetchall():
+            model = json.loads(row["value_json"])
+            remaining = [u for u in model["user_ids"] if u not in changed]
+            if remaining != model["user_ids"]:
+                model["user_ids"] = remaining
+                db.execute(
+                    "UPDATE hub_managed_models SET value_json=?, revision=revision+1 WHERE id=?",
+                    (json.dumps(model), row["id"]),
+                )
+                self.bump(db)
+
     def bump(self, db) -> None:
         """Advance the catalog revision within the caller transaction."""
         db.execute(

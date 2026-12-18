@@ -55,7 +55,13 @@ from ...agents.memory.embedding_model import (
 from ...agents.memory.agent_md_manager import AgentMdManager
 from ...agents.templates import get_workspace_md_template_id
 from ...agents.utils import copy_workspace_md_files
-from ...constant import BUILTIN_QA_AGENT_ID, SUPPORTED_AGENT_LANGUAGES
+from ...constant import (
+    BUILTIN_QA_AGENT_ID,
+    SUPPORTED_AGENT_LANGUAGES,
+    CODING_PROJECT_SUBDIR,
+    WORKING_DIR,
+    SECRET_DIR,
+)
 from ...services.fs_name_rules import NameRules, probe_name_rules
 from ...services.workspace_files import (
     DEFAULT_CHUNK_SIZE,
@@ -492,6 +498,17 @@ async def write_workspace_file_content(
     files_root = await _resolve_files_root(request, workspace, root)
     try:
         async with _FILESYSTEM_SEMAPHORE:
+            if os.environ.get("QWENPAW_RUNTIME_MODE") == "hub":
+                target = resolve_workspace_path(files_root, path)
+                projects = (
+                    Path(workspace.workspace_dir).resolve()
+                    / CODING_PROJECT_SUBDIR
+                )
+                if target.is_relative_to(Path(SECRET_DIR).resolve()) or (
+                    target.is_relative_to(Path(WORKING_DIR).resolve())
+                    and not target.is_relative_to(projects)
+                ):
+                    raise HTTPException(403, "Use the managed workspace APIs")
             return await asyncio.to_thread(
                 save_text_file,
                 files_root,

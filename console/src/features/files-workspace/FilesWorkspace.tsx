@@ -283,7 +283,11 @@ export default function FilesWorkspace({
         return {
           content: loaded?.content ?? "",
           previewKind: metadata.preview_kind,
-          readOnly: hubMode || !isText,
+          readOnly:
+            !isText ||
+            (hubMode &&
+              target.root === "workspace" &&
+              !target.path.startsWith("coding_projects/")),
           etag: loaded?.etag ?? metadata.etag,
         };
       }
