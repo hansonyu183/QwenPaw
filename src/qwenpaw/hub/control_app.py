@@ -1725,6 +1725,16 @@ def create_hub_app(  # pylint: disable=too-many-statements
             )
         require_model_route(path, request.method)
         require_personal_route(path, request.method, admin=user.is_admin)
+        if "workspace" in path.split("/") and any(
+            {
+                "agent.json",
+                "access_control.json",
+                "wechat_bot_token",
+                "wechat_context_tokens.json",
+            }.intersection(value.casefold().replace("\\", "/").split("/"))
+            for value in request.query_params.getlist("path")
+        ):
+            raise HTTPException(403, "Managed by ZAgent")
         record = await ensure_personal_runtime(user, selected_agent(request))
         track(record)
         require_session_runtime(request, record)

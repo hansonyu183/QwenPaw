@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Apply Hub assignments before the native workspace and plugins load."""
 
+import asyncio
 import tempfile
 from pathlib import Path
 
@@ -31,7 +32,11 @@ from ..hub.capabilities import (
     resource_digest,
     package,
 )
-from ..hub.template_channels import CHANNEL_FIELDS
+from ..hub.template_channels import (
+    CHANNEL_FIELDS,
+    import_wechat_token,
+    read_token,
+)
 from ..plugins.architecture import PluginType
 from ..plugins.discovery import discover_plugins
 from ..plugins.settings import clear_plugin_intent, is_plugin_enabled
@@ -124,9 +129,10 @@ def apply_capabilities(app, config, profile, workspace, items):
     blocked = apply_plugins(config, items)
     if not draft:
         select_model(profile, directory())
+        app.state.template_lock = asyncio.Lock()
         app.state.managed_capabilities = set(items)
         app.state.blocked_plugins = blocked
-        apply_channels(profile, items)
+        apply_channels(profile, items, workspace)
     apply_services(workspace, items)
     for name, tool in profile.tools.builtin_tools.items():
         item = items.get("tool/" + name, {})
@@ -138,12 +144,15 @@ def apply_capabilities(app, config, profile, workspace, items):
     apply_skills(workspace, items)
 
 
-def apply_channels(profile, items):
+def apply_channels(profile, items, workspace=None):
     from ..config.config import ChannelConfig
 
     channels = (profile.channels or ChannelConfig()).model_dump()
+    if workspace is not None:
+        import_wechat_token(channels, workspace, read_token)
+        channels["wechat"]["bot_token_file"] = ""
     shared = dict(definitions(items, "channel"))
-    for name in profile.hub_channel_intent.keys() | shared.keys():
+    for name in channels.keys() | shared.keys():
         channel = channels.setdefault(name, {})
         fields = shared.get(name, {})
         # The template gates an account. It cannot opt a user into a connection.
@@ -151,6 +160,8 @@ def apply_channels(profile, items):
             name,
             name == "console" or channel.get("enabled", False),
         )
+        for key in CHANNEL_FIELDS:
+            channel.pop(key, None)
         channel.update(fields)
         channel["enabled"] = name == "console" or (
             intent and fields.get("enabled", False)
@@ -316,15 +327,12 @@ def export_resources():
 
 
 async def refresh_template_settings(state, previous, receipt):
-    import asyncio
     from ..config.config import update_agent_config_async
     from ..providers.hub_managed import runtime_directory
     from ..utils.io_utils import run_sync_io
 
     if not hasattr(state, "managed_capabilities"):
         raise HTTPException(404)
-    if not hasattr(state, "template_lock"):
-        state.template_lock = asyncio.Lock()
     async with state.template_lock:
         if state.template_receipt != previous:
             raise HTTPException(409, "Superseded delivery")

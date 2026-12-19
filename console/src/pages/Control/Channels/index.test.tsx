@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => {
     },
   };
   return {
+    channelScope: null as string | null,
+    error: vi.fn(),
     fetchChannels: vi.fn(),
     checkChannelConflict: vi.fn(),
     getAclAllPending: vi.fn(),
@@ -80,8 +82,18 @@ vi.mock("../../../api", () => ({
   },
 }));
 
+vi.mock("@/api/config", async (original) => ({
+  ...(await original<typeof import("@/api/config")>()),
+  get channelScope() {
+    return mocks.channelScope;
+  },
+}));
+
 vi.mock("../../../hooks/useAppMessage", () => ({
-  useAppMessage: () => ({ modal: { confirm: mocks.modalConfirm } }),
+  useAppMessage: () => ({
+    message: { error: mocks.error },
+    modal: { confirm: mocks.modalConfirm },
+  }),
 }));
 
 vi.mock("@/components/PageHeader", () => ({
@@ -180,6 +192,7 @@ function channelsState(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.channelScope = null;
   mocks.aclDrawerProps = null;
   mocks.pendingDrawerProps = null;
   mocks.channelDrawerProps = null;
@@ -190,6 +203,28 @@ beforeEach(() => {
   mocks.checkChannelConflict.mockResolvedValue({ conflict: false });
   mocks.modalConfirm.mockReturnValue({ destroy: vi.fn(), update: vi.fn() });
   mocks.useChannels.mockReturnValue(channelsState());
+});
+
+it("reports a Hub bot conflict without offering an override", async () => {
+  mocks.channelScope = "/hub/admin/users/alice/agents/second/api";
+  mocks.useChannels.mockReturnValue(
+    channelsState({
+      channels: { telegram: { enabled: false, isBuiltin: true } },
+      orderedKeys: ["telegram"],
+    }),
+  );
+  mocks.updateChannelConfig.mockRejectedValueOnce(new Error("ACCOUNT_IN_USE"));
+  renderWithProviders(<ChannelsPage />);
+  fireEvent.click(screen.getByRole("button", { name: "available-telegram" }));
+  await act(async () => {
+    await mocks.channelDrawerProps?.onSubmit({
+      enabled: true,
+      bot_token: "private",
+    });
+  });
+  expect(mocks.error).toHaveBeenCalledWith("channels.botConflictTitle");
+  expect(mocks.modalConfirm).not.toHaveBeenCalled();
+  expect(mocks.setChannels).not.toHaveBeenCalled();
 });
 
 describe("ChannelsPage load recovery", () => {

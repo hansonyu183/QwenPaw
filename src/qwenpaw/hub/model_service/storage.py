@@ -130,10 +130,21 @@ class GovernanceStore:
             for statement in SCHEMA.split(";"):
                 if statement.strip():
                     db.execute(statement)
-            if upgrade:
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS hub_migrations(name TEXT PRIMARY KEY)",
+            )
+            first = db.execute(
+                "INSERT OR IGNORE INTO hub_migrations VALUES('channel-accounts')",
+            ).rowcount
+            if upgrade or (
+                first
+                and db.execute("SELECT 1 FROM hub_agents LIMIT 1").fetchone()
+            ):
+                if not upgrade:
+                    backup = backup_database(database_path, "channels")
                 from ..template_migration import migrate_templates
 
-                migrate_templates(db, backup)
+                migrate_templates(db, backup, catalog=bool(upgrade))
                 self.bump(db)
             db.execute(
                 "UPDATE hub_invites SET policy_json=json_set(policy_json, "

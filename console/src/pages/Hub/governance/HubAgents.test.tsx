@@ -232,3 +232,26 @@ it("allows an administrator to retry a failed stop after access is revoked", asy
     undefined,
   );
 });
+
+it("opens native channels for the selected owner's second Agent", async () => {
+  render(
+    <App>
+      <HubAgents
+        owner={{
+          user_id: "alice",
+          username: "Alice",
+          templates: [office, support],
+        }}
+      />
+    </App>,
+  );
+  fireEvent.click(
+    within((await screen.findByText("Second")).closest("tr")!).getByRole(
+      "button",
+      { name: "nav.channels" },
+    ),
+  );
+  expect(
+    (await screen.findByTitle("Alice · Second")).getAttribute("src"),
+  ).toContain("channelOwner=alice&channelAgent=bot2&pane=channels");
+});

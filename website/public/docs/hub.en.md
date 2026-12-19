@@ -18,6 +18,12 @@ Use **Model settings** to select available models, a default from that list and 
 
 Review delivery and retry individual failures in the user’s Agent list. Stopped Agents apply changes on startup. Language, prompt or resource changes may restart running Agents and interrupt work. Members can use enabled capabilities in chat.
 
+## Agent channels
+
+Under **Users → Agent management**, select **Channels** on the running Agent’s row. Administrators can enter credentials or scan a QR code for a channel enabled by the template. Enable the account, test the connection and manage access requests here. Saved secrets stay masked. Each bot belongs to one Agent.
+
+Disabling a channel or revoking access disconnects the bot and preserves its account. Restoring access respects the previous account switch. Agent copies omit accounts. Deleting an account clears its settings and access list. Standalone deployments still use Settings.
+
 ## User environment variables
 
 In **Runtimes**, administrators can open **Environment Variables** on any instance or search for a user before their first launch. Review the user and affected Agents, then edit several variables together. Existing values stay hidden. Untouched fields keep their values. Deletions take effect when you save. Saving interrupts tasks and restarts that user’s running instances. Review each result and retry individual failures. Stopped and newly created Agents load the current values at startup.

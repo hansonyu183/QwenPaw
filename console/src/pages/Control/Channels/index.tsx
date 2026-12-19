@@ -1,4 +1,4 @@
-import { templateDraft } from "@/api/config";
+import { channelScope, templateDraft } from "@/api/config";
 import { useAgentStore } from "@/stores/agentStore";
 import { useAppMessage } from "../../../hooks/useAppMessage";
 import { Cascade } from "@/components/interaction/Cascade";
@@ -45,7 +45,7 @@ function ChannelsPage() {
   const { t } = useTranslation();
   const searchRequest = useSettingsSearchRequest("channels");
   const handledSearch = useRef<typeof searchRequest>(null);
-  const { modal } = useAppMessage();
+  const { modal, message } = useAppMessage();
   const {
     agentId,
     channels,
@@ -228,7 +228,7 @@ function ChannelsPage() {
           )
             Reflect.deleteProperty(proposedConfig, field);
         }
-      } else if (updatedChannel.enabled === true) {
+      } else if (!channelScope && updatedChannel.enabled === true) {
         try {
           const result = await api.checkChannelConflict(
             job.channel,
@@ -283,23 +283,26 @@ function ChannelsPage() {
 
       // Validated tasks retain their captured owner and authorization after
       // navigation; only their UI acknowledgement belongs to the live scope.
-      if (job.authSession === undefined) {
-        await api.updateChannelConfig(job.channel, proposedConfig, job.agentId);
-      } else {
-        await api.updateChannelConfig(
-          job.channel,
-          proposedConfig,
-          job.agentId,
-          job.authSession,
-        );
-      }
+      const saved =
+        job.authSession === undefined
+          ? await api.updateChannelConfig(
+              job.channel,
+              proposedConfig,
+              job.agentId,
+            )
+          : await api.updateChannelConfig(
+              job.channel,
+              proposedConfig,
+              job.agentId,
+              job.authSession,
+            );
       if (ownsProposal()) {
         setChannels(job.agentId, (current) => {
           const isBuiltin = current[job.channel]?.isBuiltin;
           return {
             ...current,
             [job.channel]: {
-              ...updatedChannel,
+              ...(channelScope ? saved : updatedChannel),
               ...(typeof isBuiltin === "boolean" ? { isBuiltin } : {}),
             },
           };
@@ -307,6 +310,14 @@ function ChannelsPage() {
       }
       return true;
     } catch (error) {
+      if (
+        channelScope &&
+        error instanceof Error &&
+        error.message.startsWith("ACCOUNT_IN_USE")
+      ) {
+        message.error(t("channels.botConflictTitle"));
+        return false;
+      }
       console.error("Failed to update channel config:", error);
       throw error;
     } finally {

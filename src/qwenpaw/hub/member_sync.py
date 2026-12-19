@@ -41,14 +41,13 @@ class MemberSync:
         )
         return receipts
 
-    def verify(self, record, receipt, *, wait, previous=None):
+    def runtime_client(self, record):
         token = self.vault.get_runtime_secret(
             tenant_id=record.tenant_id,
             runtime_id=record.runtime_id,
             name="QWENPAW_RUNTIME_INTERNAL_TOKEN",
         )
-        deadline = time.monotonic() + 60
-        with httpx.Client(
+        return httpx.Client(
             # The proxy URL may include an empty query. HTTPX joins a
             # relative path after the question mark unless it is removed.
             base_url=self.runtime_url(
@@ -58,7 +57,11 @@ class MemberSync:
             ).copy_with(query=None),
             headers={"X-QwenPaw-Runtime-Token": token},
             trust_env=False,
-        ) as client:
+        )
+
+    def verify(self, record, receipt, *, wait, previous=None):
+        deadline = time.monotonic() + 60
+        with self.runtime_client(record) as client:
             if previous:
                 client.patch(
                     "tools/assignments",

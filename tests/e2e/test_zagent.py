@@ -26,7 +26,13 @@ class Member:
             headers=self.headers,
             json=body,
         )
-        print(self.uid[:6], verb, path, r.status_code, flush=True)
+        print(
+            self.uid[:6],
+            verb,
+            path.partition("?")[0],
+            r.status_code,
+            flush=True,
+        )
         if denied:
             assert r.status_code == 403
             return None
@@ -768,6 +774,13 @@ def test_upgrade_template_exceptions(tmp_path):
         native.write_text(
             json.dumps(
                 {
+                    "channels": {
+                        "telegram": {
+                            "enabled": True,
+                            "bot_token": "private",
+                            "bot_prefix": "Team",
+                        },
+                    },
                     "tools": {
                         "builtin_tools": {
                             "get_current_time": {
@@ -859,6 +872,12 @@ def test_upgrade_template_exceptions(tmp_path):
 
             with store.connect() as db:
                 items = assignments(db, rid)
+            assert items["channel/telegram"] == dict(
+                enabled=True,
+                bot_prefix="Team",
+            )
+            assert "private" not in str(items)
+            assert admin.agent()["channels"] == ["telegram"]
             assert items["tool/get_current_time"]["enabled"]
             assert items["tool/get_current_time"]["async_execution"]
             assert "tool/read_file" not in items
@@ -958,3 +977,341 @@ def test_user_environment_delivery(tmp_path, monkeypatch):
         assert "private-value" not in str(
             admin.call("hub/admin/audit?page_size=100"),
         )
+
+
+@pytest.mark.skipif(
+    os.getenv("QWENPAW_LOCAL_RUNTIME_E2E") != "1",
+    reason="requires native Local sandbox",
+)
+def test_agent_channels(tmp_path, wechat_peer):
+    from qwenpaw.hub.control_app import create_hub_app
+
+    hub = create_hub_app(root_dir=tmp_path)
+    with TestClient(hub, client=("127.0.0.1", 1234)) as client:
+        admin = Member(
+            client,
+            client.post(
+                "/api/auth/register",
+                json=dict(
+                    username="owner",
+                    password=uuid4().hex,
+                ),
+            )
+            .raise_for_status()
+            .json(),
+        )
+        templates = "hub/admin/templates"
+        admin.environment(admin, NO_PROXY="127.0.0.1,localhost")
+        (base,) = admin.call(templates)
+        draft = admin.call(templates + "/drafts", {"source": base["id"]})["id"]
+        api = f"{templates}/drafts/{draft}/api/"
+        admin.call(api + "plugins/install", dict(source="bundled:wechat"))
+        admin.call(api + "config/channels/wechat", dict(enabled=True), "PUT")
+        admin.call(
+            f"{templates}/drafts/{draft}/api/config/channels/telegram",
+            dict(enabled=True, bot_prefix="shared"),
+            "PUT",
+        )
+        admin.call(
+            templates + "/" + base["id"],
+            dict(base, draft_id=draft),
+            "PUT",
+        )
+        rid = admin.agent()["runtime_id"]
+        admin.call("console/skills")
+
+        def scope(runtime):
+            return f"hub/admin/users/{admin.uid}/agents/{runtime}/api/config/channels"
+
+        url = scope(rid)
+        assert set(admin.call(url)) == {"telegram", "wechat"}
+        login = dict(username="member", password=uuid4().hex)
+        admin.call("hub/admin/users", login)
+        member = Member(
+            client,
+            client.post("/api/auth/login", json=login)
+            .raise_for_status()
+            .json(),
+        )
+        member.call(url, denied=True)
+        admin.call(url.replace(admin.uid, member.uid, 1), denied=True)
+        member.call("config/channels", denied=True)
+        values = dict(enabled=False, bot_token="private", bot_prefix="wrong")
+        admin.call(url + "/telegram", values, "PUT")
+        result = admin.call(url)
+        assert "private" not in str(result)
+        assert result["telegram"]["bot_prefix"] == "shared"
+        assert admin.agent()["channels"] == ["telegram"]
+        copy = admin.call(
+            "hub/agents",
+            dict(name="Copy", template_id=base["id"], copy_from=rid),
+        )["runtime_id"]
+        assert not admin.call(scope(copy))["telegram"]["bot_token"]
+        assert (
+            client.put(
+                "/api/" + scope(copy) + "/telegram",
+                headers=admin.headers,
+                json=values,
+            ).status_code
+            == 409
+        )
+        acl = url.removesuffix("config/channels") + "access-control"
+        admin.call(
+            acl + "/whitelist/add",
+            dict(entries=[dict(channel="telegram", user_id="lab")]),
+        )
+        assert "lab" in admin.call(acl + "/telegram")["whitelist"]
+        admin.call(
+            acl + "/whitelist/add",
+            dict(entries=[dict(channel="discord", user_id="lab")]),
+            denied=True,
+        )
+        admin.call(url + "/telegram", method="DELETE")
+        assert not admin.call(acl + "/telegram")["whitelist"]
+        assert not admin.call(url)["telegram"]["bot_token"]
+
+        peer, received = wechat_peer
+        qr = admin.call(url + "/wechat/qrcode?base_url=" + peer)
+        token = qr["poll_token"]
+        poll = "/wechat/qrcode/status"
+        headers = {**admin.headers, "X-Channel-Auth-Session": token}
+        assert client.get(
+            "/api/" + scope(copy) + poll,
+            headers=headers,
+        ).is_error
+        result = (
+            client.get("/api/" + url + poll, headers=headers)
+            .raise_for_status()
+            .json()
+        )
+        assert "lab-token" not in str(result)
+        assert result["status"] == "confirmed"
+        client.put(
+            "/api/" + url + "/wechat",
+            headers=headers,
+            json=dict(result["credentials"], enabled=True),
+        ).raise_for_status()
+        assert received.wait(20)
+        assert admin.call(url + "/wechat/health")["status"] == "healthy"
+        profile = (
+            hub.state.runtime_service.get(rid).working_dir
+            / "workspaces/default/agent.json"
+        )
+        assert "lab-token" not in profile.read_text()
+        for _ in range(40):
+            if "wechat" in str(admin.call("chats?hub_agent_id=" + rid)):
+                break
+            time.sleep(0.25)
+        else:
+            pytest.fail("No WeChat session")
+        assert "wechat" not in str(admin.call("chats?hub_agent_id=" + copy))
+        assert "lab-token" not in str(
+            admin.call("agents/default?hub_agent_id=" + rid),
+        )
+
+        def toggle(enabled):
+            current = next(
+                t for t in admin.call(templates) if t["id"] == base["id"]
+            )
+            key = admin.call(templates + "/drafts", {"source": base["id"]})[
+                "id"
+            ]
+            admin.call(
+                f"{templates}/drafts/{key}/api/config/channels/wechat",
+                dict(enabled=enabled),
+                "PUT",
+            )
+            admin.call(
+                templates + "/" + base["id"],
+                dict(current, draft_id=key),
+                "PUT",
+            )
+
+        toggle(False)
+        assert "wechat" not in admin.call(url)
+        admin.call(url + "/wechat", dict(enabled=True), "PUT", denied=True)
+        toggle(True)
+        assert admin.call(url)["wechat"]["enabled"]
+        other = admin.call(
+            templates,
+            dict(name="Other", language="en", prompt="Other"),
+        )["id"]
+        admin.call(
+            "hub/agents/" + rid,
+            dict(template_id=other, grant=True),
+            "PATCH",
+        )
+        assert "wechat" not in admin.call(url)
+        admin.call("hub/agents/" + rid, dict(template_id=base["id"]), "PATCH")
+        assert admin.call(url)["wechat"]["enabled"]
+        admin.call(url + "/wechat", dict(enabled=False), "PUT")
+        toggle(False)
+        toggle(True)
+        assert not admin.call(url)["wechat"]["enabled"]
+        for log in tmp_path.rglob("*.log"):
+            text = log.read_text(errors="replace")
+            assert token not in text and "lab-token" not in text
+
+
+@pytest.fixture
+def wechat_peer(monkeypatch):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread, Event
+
+    received = Event()
+
+    class Peer(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def reply(self, **values):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            from contextlib import suppress
+
+            with suppress(BrokenPipeError, ConnectionResetError):
+                self.wfile.write(json.dumps(values).encode())
+
+        def do_GET(self):
+            if "get_bot_qrcode" in self.path:
+                self.reply(
+                    qrcode="test",
+                    qrcode_img_content="https://login.test/scan",
+                )
+            else:
+                self.reply(
+                    status="confirmed",
+                    bot_token="lab-token",
+                    baseurl=address,
+                )
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            if "getupdates" in self.path:
+                time.sleep(0.2)
+                if not received.is_set():
+                    received.set()
+                    self.reply(
+                        ret=0,
+                        msgs=[
+                            dict(
+                                message_type=1,
+                                from_user_id="lab",
+                                context_token="lab-session",
+                                item_list=[
+                                    dict(type=1, text_item=dict(text="hello")),
+                                ],
+                            ),
+                        ],
+                    )
+                    return
+            self.reply(ret=0, msgs=[])
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Peer) as server:
+        address = f"http://127.0.0.1:{server.server_port}"
+        from qwenpaw.hub.process_isolation import MacOSSeatbeltIsolator
+
+        profile = MacOSSeatbeltIsolator._profile
+        monkeypatch.setattr(
+            MacOSSeatbeltIsolator,
+            "_profile",
+            lambda self, record: profile(self, record)
+            + f'\n(allow network-outbound (remote ip "localhost:{server.server_port}"))',
+        )
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            yield address, received
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def test_upgrade_channel_ownership_and_retry(tmp_path):
+    from qwenpaw.hub.control_app import create_hub_app
+    from qwenpaw.hub.models import RuntimeSpec
+
+    hub = create_hub_app(root_dir=tmp_path)
+    with TestClient(hub, client=("127.0.0.1", 1234)) as client:
+        login = (
+            client.post(
+                "/api/auth/register",
+                json=dict(username="owner", password=uuid4().hex),
+            )
+            .raise_for_status()
+            .json()
+        )
+        admin = Member(client, login)
+        rid = admin.agent()["runtime_id"]
+        runtime = hub.state.runtime_service.create(
+            RuntimeSpec(rid, "personal-" + admin.uid, admin.uid),
+        )
+        native = runtime.working_dir / "workspaces/default/agent.json"
+        native.parent.mkdir(parents=True, exist_ok=True)
+        native.write_text(
+            json.dumps(
+                dict(
+                    channels=dict(
+                        discord=dict(enabled=False, bot_token="private"),
+                    ),
+                ),
+            ),
+        )
+    store = hub.state.model_catalog.store
+    with store.connect() as db:
+        token_file = native.parent / "wechat/wechat_bot_token"
+        token_file.parent.mkdir(exist_ok=True)
+        token_file.write_text("private-wechat")
+        from qwenpaw.hub.capabilities import store_resources
+
+        store_resources(
+            db,
+            "default",
+            {"channel/telegram": {"enabled": True, "dm_disabled": True}},
+        )
+        db.execute("DROP TABLE hub_migrations")
+        db.execute("DELETE FROM hub_bindings")
+        db.execute("UPDATE hub_agents SET enabled=0")
+        db.execute("DELETE FROM hub_grants")
+        db.execute("UPDATE runtimes SET owner_user_id='wrong'")
+    with pytest.raises(ValueError, match="ownership mismatch"):
+        create_hub_app(root_dir=tmp_path)
+    with store.connect() as db:
+        db.execute("UPDATE runtimes SET owner_user_id=?", (admin.uid,))
+    for attempt in range(2):
+        with TestClient(
+            create_hub_app(root_dir=tmp_path),
+            client=("127.0.0.1", 1234),
+        ) as client:
+            admin = Member(client, login)
+            agent = admin.agent()
+            if not attempt:
+                assert not agent["authorized"]
+                admin.call(
+                    "hub/admin/grants",
+                    dict(
+                        user_ids=[admin.uid],
+                        template_ids=[agent["template_id"]],
+                    ),
+                    "PUT",
+                )
+            assert admin.agent()["authorized"]
+            assert agent["channels"] == ["discord", "wechat"]
+            from qwenpaw.hub.capabilities import assignments
+
+            with store.connect() as db:
+                items = assignments(db, rid)
+                assert items["channel/wechat"] == {"enabled": True}
+                assert "private-wechat" not in str(items)
+                assert items["channel/telegram"] == {
+                    "enabled": True,
+                }
+            assert len(admin.call("hub/admin/templates")) == 2
+    (saved,) = tmp_path.glob(
+        f"*.pre-channels-*.files/{rid}/workspaces/default/agent.json",
+    )
+    assert saved.read_bytes() == native.read_bytes()
+    assert (
+        saved.parent / "wechat/wechat_bot_token"
+    ).read_bytes() == token_file.read_bytes()

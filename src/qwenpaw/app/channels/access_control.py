@@ -504,6 +504,15 @@ class AccessControlStore:
             self._save()
             return True
 
+    def delete_account(self, channel: str) -> None:
+        """Never carry an old account's approvals into its replacement."""
+        with self._lock:
+            self._reload_if_stale()
+            previous = self._data.pop(channel, None)
+            if previous and not self._save():
+                self._data[channel] = previous
+                raise OSError("Cannot remove channel access list")
+
     def dismiss_pending(self, channel: str, user_id: str) -> bool:
         """Remove from pending without adding to any list."""
         with self._lock:

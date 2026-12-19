@@ -7,6 +7,13 @@ from uuid import uuid4
 
 import yaml
 
+from .template_channels import (
+    CHANNEL_FIELDS,
+    shared_channel,
+    import_wechat_token,
+)
+from .agent_channels import configured_names
+from ..app.channels.conflict import get_channel_bot_identity
 from .capabilities import store_resources, skill_source, package
 
 
@@ -15,18 +22,15 @@ class NativeState:
         self.root = Path(root).resolve() if root else None
         self.baseline = baseline
         self.backup = backup
-        self.tools = (
-            self.read("workspaces/default/agent.json")
-            .get("tools", {})
-            .get("builtin_tools", {})
-        )
+        self.agent = self.read("workspaces/default/agent.json")
+        self.tools = self.agent.get("tools", {}).get("builtin_tools", {})
         self.skills = self.read("workspaces/default/skill.json").get(
             "skills",
             {},
         )
         self.config = self.read("config.json")
 
-    def read(self, relative):
+    def read(self, relative, *, text=False):
         if not self.root:
             return {}
         path = (self.root / relative).resolve()
@@ -44,6 +48,8 @@ class NativeState:
         data = self.baseline[path]
         if data is None:
             return {}
+        if text:
+            return data.decode()
         return (
             json.loads(data)
             if path.suffix == ".json"
@@ -66,12 +72,22 @@ class NativeState:
         return {}
 
 
-def migrate_templates(db, backup):
+def migrate_templates(db, backup, *, catalog):
     from .model_service.catalog import assigned_model
 
-    definitions = dict(
-        db.execute("SELECT key,definition FROM hub_capabilities"),
+    definitions = (
+        dict(
+            db.execute("SELECT key,definition FROM hub_capabilities"),
+        )
+        if catalog
+        else {}
     )
+    exceptions = (
+        dict(db.execute("SELECT user_id,delta FROM hub_member_exceptions"))
+        if catalog
+        else {}
+    )
+    identities = set()
     files = backup.with_suffix(".files")
     files.mkdir(mode=0o700)
     baseline = {}
@@ -136,41 +152,92 @@ def migrate_templates(db, backup):
         return result
 
     templates = db.execute(
-        "SELECT t.*,p.policy FROM hub_templates t LEFT JOIN hub_template_policies p ON p.template_id=t.id",
+        "SELECT t.*,p.policy,r.resources FROM hub_templates t "
+        "LEFT JOIN hub_template_policies p ON p.template_id=t.id "
+        "LEFT JOIN hub_template_resources r ON r.template_id=t.id",
     ).fetchall()
     for template in templates:
         tid = template["id"]
         policy = json.loads(template["policy"] or "{}")
         modes = policy.pop("capabilities", {})
-        base = resources(modes, NativeState(None, baseline))
-        if base:
-            store_resources(db, tid, base)
-        db.execute(
-            "UPDATE hub_template_policies SET policy=? WHERE template_id=?",
-            (json.dumps(policy), tid),
+        base = (
+            resources(modes, NativeState(None, baseline))
+            if catalog
+            else json.loads(template["resources"] or "{}")
         )
+        # Older templates could carry account access controls. Keep their
+        # effective values in agent.json and retire them from publication.
+        changed = False
+        for key, fields in base.items():
+            if key.startswith("channel/") and fields.keys() - CHANNEL_FIELDS:
+                base[key] = shared_channel(
+                    {k: v for k, v in fields.items() if k in CHANNEL_FIELDS},
+                )
+                changed = True
+        if (catalog and base) or changed:
+            store_resources(db, tid, base)
+        if catalog:
+            db.execute(
+                "UPDATE hub_template_policies SET policy=? WHERE template_id=?",
+                (json.dumps(policy), tid),
+            )
         grants = db.execute(
             """
-          SELECT g.user_id,e.delta,a.runtime_id,json_extract(r.storage_json,'$.working_dir') AS root
-          FROM hub_grants g LEFT JOIN hub_bindings b USING(user_id,template_id)
-          LEFT JOIN hub_member_exceptions e ON e.user_id=b.user_id
-          LEFT JOIN hub_agents a ON a.user_id=g.user_id AND a.template_id=g.template_id
-          LEFT JOIN runtimes r ON r.runtime_id=a.runtime_id WHERE g.template_id=?
+          WITH members AS (
+              SELECT user_id,template_id FROM hub_grants
+              UNION SELECT user_id,template_id FROM hub_agents
+          )
+          SELECT m.user_id,g.user_id AS granted,b.user_id AS primary_user,
+                 a.runtime_id,r.owner_user_id,json_extract(r.storage_json,'$.working_dir') AS root
+          FROM members m LEFT JOIN hub_bindings b USING(user_id,template_id)
+          LEFT JOIN hub_grants g USING(user_id,template_id)
+          LEFT JOIN hub_agents a USING(user_id,template_id)
+          LEFT JOIN runtimes r ON r.runtime_id=a.runtime_id WHERE m.template_id=?
         """,
             (tid,),
         ).fetchall()
         variants = {}
         for row in grants:
             uid = row["user_id"]
-            delta = json.loads(row["delta"] or "{}")
-            items = resources(
-                {**modes, **delta.get("capabilities", {})},
-                NativeState(
-                    row["root"],
-                    baseline,
-                    files / row["runtime_id"] if row["root"] else None,
-                ),
+            delta = json.loads(exceptions.get(row["primary_user"]) or "{}")
+            if row["root"] and row["owner_user_id"] != uid:
+                raise ValueError("Channel account ownership mismatch")
+            state = NativeState(
+                row["root"],
+                baseline,
+                files / row["runtime_id"] if row["root"] else None,
             )
+            items = (
+                resources({**modes, **delta.get("capabilities", {})}, state)
+                if catalog
+                else base.copy()
+            )
+            channels = state.agent.get("channels") or {}
+            if "weixin" in channels:
+                channels.setdefault("wechat", channels.pop("weixin"))
+            if state.root:
+                import_wechat_token(
+                    channels,
+                    state.root / "workspaces/default",
+                    lambda path: state.read(path, text=True),
+                )
+            for name in configured_names(channels):
+                data = channels[name]
+                identity = get_channel_bot_identity(name, data)
+                if identity:
+                    if (name, identity) in identities:
+                        raise ValueError("Duplicate channel account")
+                    identities.add((name, identity))
+                key = "channel/" + name
+                if key not in base and name not in state.agent.get(
+                    "hub_channel_intent",
+                    {},
+                ):
+                    items[key] = shared_channel(
+                        {k: v for k, v in data.items() if k in CHANNEL_FIELDS},
+                    ) | {"enabled": True}
+            if not catalog and items == base and not changed:
+                continue
             effective = policy.copy()
             if delta.get("models"):
                 ids = []
@@ -210,10 +277,11 @@ def migrate_templates(db, backup):
                         (key, json.dumps(effective)),
                     )
                     store_resources(db, key, items)
-                    db.execute(
-                        "INSERT INTO hub_grants VALUES (?,?)",
-                        (uid, key),
-                    )
+                    if row["granted"]:
+                        db.execute(
+                            "INSERT INTO hub_grants VALUES (?,?)",
+                            (uid, key),
+                        )
                 if row["runtime_id"]:
                     db.execute(
                         "UPDATE hub_agents SET template_id=? WHERE runtime_id=?",
@@ -240,5 +308,6 @@ def migrate_templates(db, backup):
     for path, data in baseline.items():
         if (path.read_bytes() if path.exists() else None) != data:
             raise ValueError("Native configuration changed during migration")
-    db.execute("DROP TABLE hub_member_exceptions")
-    db.execute("DROP TABLE hub_capabilities")
+    if catalog:
+        db.execute("DROP TABLE hub_member_exceptions")
+        db.execute("DROP TABLE hub_capabilities")

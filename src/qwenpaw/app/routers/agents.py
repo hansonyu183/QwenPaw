@@ -684,10 +684,17 @@ async def set_agent_pinned(
     summary="Get agent details",
     description="Get complete configuration for a specific agent",
 )
-async def get_agent(agentId: str = PathParam(...)) -> AgentProfileConfig:
+async def get_agent(
+    agentId: str = PathParam(...),
+    request: Request = None,
+) -> AgentProfileConfig:
     """Get agent configuration."""
     try:
         agent_config = await run_sync_io(load_agent_config, agentId)
+        if request and hasattr(request.app.state, "managed_capabilities"):
+            return agent_config.model_copy(
+                update={"channels": None, "hub_channel_intent": {}},
+            )
         return agent_config
     except (ValueError, AppBaseException) as e:
         raise HTTPException(status_code=404, detail=str(e)) from e

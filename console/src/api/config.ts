@@ -6,7 +6,19 @@ declare const TOKEN: string;
 import { isPlatformWebApp } from "../features/platform-web/client";
 import { consoleHost } from "../features/platform-web/context";
 
-const draft = new URLSearchParams(window.location.search).get("templateDraft");
+const params = new URLSearchParams(window.location.search);
+const draft = params.get("templateDraft");
+const owner = params.get("channelOwner");
+const agent = params.get("channelAgent");
+export const channelScope =
+  window.parent !== window &&
+  owner &&
+  agent &&
+  /^[\w-]+$/.test(owner) &&
+  /^[\w-]+$/.test(agent) &&
+  params.get("pane") === "channels"
+    ? `/hub/admin/users/${owner}/agents/${agent}/api`
+    : null;
 export const templateDraft =
   window.parent !== window && draft && /^[a-f0-9]{32}$/.test(draft)
     ? draft
@@ -59,6 +71,8 @@ export function getApiUrl(path: string): string {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   if (templateDraft)
     return `${base}/api/hub/admin/templates/drafts/${templateDraft}/api${normalizedPath}`;
+  if (channelScope)
+    return `${base}${apiPrefix}${channelScope}${normalizedPath}`;
   const url = `${base}${apiPrefix}${normalizedPath}`;
   if (!hubAgentId) return url;
   return `${url}${
