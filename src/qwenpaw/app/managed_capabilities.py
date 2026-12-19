@@ -291,14 +291,10 @@ def export_resources():
         if path.is_dir():
             items["skill/" + name] = dict(archive=package(path))
     for manifest, path in discover_plugins([get_plugins_dir()]).plugins:
-        if (
-            manifest.plugin_type in {PluginType.CHANNEL, PluginType.TOOL}
-            or manifest.id == "qwenpaw-mcp"
-        ):
-            items["plugin/" + manifest.id] = dict(
-                archive=package(path),
-                enabled=is_plugin_enabled(config.plugins.get(manifest.id)),
-            )
+        items["plugin/" + manifest.id] = dict(
+            archive=package(path),
+            enabled=is_plugin_enabled(config.plugins.get(manifest.id)),
+        )
     return items
 
 

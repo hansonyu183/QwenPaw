@@ -63,12 +63,6 @@ def store_resources(db, key, resources):
     )
 
 
-def assignments(db, agent_id):
-    from .resources import project
-
-    return project(db, agent_id)
-
-
 def package(root):
     import io
 

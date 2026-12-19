@@ -82,91 +82,98 @@ export function usePluginManager(draft = false) {
     onError: () => message.error(t("pluginManager.loadFailed")),
   });
 
-  const loadUpdates = useCallback(async (installed: PluginInfo[]) => {
-    updateRequestRef.current?.abort();
-    if (installed.length === 0) {
-      setUpdates(new Map());
-      return;
-    }
-
-    const controller = new AbortController();
-    updateRequestRef.current = controller;
-    setUpdatesLoading(true);
-    try {
-      const nextUpdates = new Map<string, PluginUpdateInfo>();
-      const catalog = await fetchPluginCatalog().catch(() => null);
-      if (controller.signal.aborted) return;
-
-      for (const entry of catalog?.plugins ?? []) {
-        const plugin = installed.find((item) => item.id === entry.plugin_id);
-        if (!plugin || !entry.upgrade_available) continue;
-        const currentUpdate = nextUpdates.get(plugin.id);
-        if (
-          currentUpdate &&
-          compareVersions(currentUpdate.version, entry.version) >= 0
-        ) {
-          continue;
-        }
-        nextUpdates.set(plugin.id, {
-          version: entry.version,
-          source: entry.install_url,
-          name: entry.name,
-        });
+  const loadUpdates = useCallback(
+    async (installed: PluginInfo[]) => {
+      updateRequestRef.current?.abort();
+      if (installed.length === 0) {
+        setUpdates(new Map());
+        return;
       }
 
-      let marketEntries = marketEntriesRef.current;
-      if (marketEntries === null) {
-        marketEntries = [];
-        const seenEntryIds = new Set<string>();
-        let page = 1;
-        let total = Number.POSITIVE_INFINITY;
-        try {
-          while (
-            !controller.signal.aborted &&
-            page <= MARKET_MAX_PAGES &&
-            marketEntries.length < total
+      const controller = new AbortController();
+      updateRequestRef.current = controller;
+      setUpdatesLoading(true);
+      try {
+        const nextUpdates = new Map<string, PluginUpdateInfo>();
+        const catalog = await fetchPluginCatalog().catch(() => null);
+        if (controller.signal.aborted) return;
+
+        for (const entry of catalog?.plugins ?? []) {
+          const plugin = installed.find((item) => item.id === entry.plugin_id);
+          if (!plugin || !entry.upgrade_available) continue;
+          const currentUpdate = nextUpdates.get(plugin.id);
+          if (
+            currentUpdate &&
+            compareVersions(currentUpdate.version, entry.version) >= 0
           ) {
-            const result = await fetchMarketPlugins(
-              {
-                page_number: page,
-                page_size: MARKET_PAGE_SIZE,
-                sort_by: "updated_time",
-              },
-              { signal: controller.signal },
-            );
-            total = result.total;
-            if (result.plugins.length === 0) break;
-
-            const previousSize = seenEntryIds.size;
-            for (const entry of result.plugins) {
-              if (seenEntryIds.has(entry.id)) continue;
-              seenEntryIds.add(entry.id);
-              marketEntries.push(entry);
-            }
-            if (seenEntryIds.size === previousSize) break;
-            page += 1;
+            continue;
           }
-          marketEntriesRef.current = marketEntries;
-        } catch (err) {
-          if (controller.signal.aborted) return;
-          console.warn("Failed to check community plugin updates", err);
+          nextUpdates.set(plugin.id, {
+            version: entry.version,
+            source: entry.install_url,
+            name: entry.name,
+          });
         }
-      }
 
-      if (controller.signal.aborted) return;
-      for (const plugin of installed) {
-        for (const entry of marketEntries) {
-          addMarketUpdate(nextUpdates, plugin, entry);
+        if (draft) {
+          setUpdates(nextUpdates);
+          return;
+        }
+        let marketEntries = marketEntriesRef.current;
+        if (marketEntries === null) {
+          marketEntries = [];
+          const seenEntryIds = new Set<string>();
+          let page = 1;
+          let total = Number.POSITIVE_INFINITY;
+          try {
+            while (
+              !controller.signal.aborted &&
+              page <= MARKET_MAX_PAGES &&
+              marketEntries.length < total
+            ) {
+              const result = await fetchMarketPlugins(
+                {
+                  page_number: page,
+                  page_size: MARKET_PAGE_SIZE,
+                  sort_by: "updated_time",
+                },
+                { signal: controller.signal },
+              );
+              total = result.total;
+              if (result.plugins.length === 0) break;
+
+              const previousSize = seenEntryIds.size;
+              for (const entry of result.plugins) {
+                if (seenEntryIds.has(entry.id)) continue;
+                seenEntryIds.add(entry.id);
+                marketEntries.push(entry);
+              }
+              if (seenEntryIds.size === previousSize) break;
+              page += 1;
+            }
+            marketEntriesRef.current = marketEntries;
+          } catch (err) {
+            if (controller.signal.aborted) return;
+            console.warn("Failed to check community plugin updates", err);
+          }
+        }
+
+        if (controller.signal.aborted) return;
+        for (const plugin of installed) {
+          for (const entry of marketEntries) {
+            addMarketUpdate(nextUpdates, plugin, entry);
+          }
+        }
+        setUpdates(nextUpdates);
+      } finally {
+        if (updateRequestRef.current === controller) {
+          updateRequestRef.current = null;
+          setUpdatesLoading(false);
         }
       }
-      setUpdates(nextUpdates);
-    } finally {
-      if (updateRequestRef.current === controller) {
-        updateRequestRef.current = null;
-        setUpdatesLoading(false);
-      }
-    }
-  }, []);
+    },
+    [draft],
+  );
 
   useEffect(() => {
     void loadUpdates(plugins ?? []);

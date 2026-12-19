@@ -900,13 +900,18 @@ def test_upgrade_template_exceptions(tmp_path):
             ] == [models["Pro"]]
             assert admin.usage()["token_limit"] == 10000
 
-            from qwenpaw.hub.capabilities import assignments
-
-            with store.connect() as db:
-                items = assignments(db, rid)
+            resources = {
+                r["key"]: r for r in admin.call("hub/admin/resources")
+            }
+            items = {
+                k: variant["grants"][r["id"]]
+                for k, r in resources.items()
+                if r["id"] in variant["grants"]
+            }
             assert items["channel/telegram"] == dict(
                 enabled=True,
                 bot_prefix="Team",
+                revision=resources["channel/telegram"]["revision"],
             )
             assert "private" not in str(items)
             assert admin.agent()["channels"] == ["telegram"]
@@ -1062,6 +1067,7 @@ def test_agent_channels(tmp_path, wechat_peer):
         draft = admin.call(templates + "/drafts", {"plugins": True})["id"]
         api = f"{templates}/drafts/{draft}/api/"
         admin.call(api + "plugins/install", dict(source="bundled:wechat"))
+        admin.call(api + "plugins/install", dict(source="bundled:telegram"))
         admin.call("hub/admin/resources/import", dict(draft_id=draft))
         resources = {r["key"]: r for r in admin.call("hub/admin/resources")}
         grants = {
@@ -1261,15 +1267,7 @@ def wechat_peer(monkeypatch):
 
     with ThreadingHTTPServer(("127.0.0.1", 0), Peer) as server:
         address = f"http://127.0.0.1:{server.server_port}"
-        from qwenpaw.hub.process_isolation import MacOSSeatbeltIsolator
-
-        profile = MacOSSeatbeltIsolator._profile
-        monkeypatch.setattr(
-            MacOSSeatbeltIsolator,
-            "_profile",
-            lambda self, record: profile(self, record)
-            + f'\n(allow network-outbound (remote ip "localhost:{server.server_port}"))',
-        )
+        zagent_hub.allow_test_peer(monkeypatch, server.server_port)
         thread = Thread(target=server.serve_forever)
         thread.start()
         try:

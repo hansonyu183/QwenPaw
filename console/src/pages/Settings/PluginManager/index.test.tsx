@@ -554,6 +554,8 @@ it("allows native installs in a Hub draft without loading frontend code or navig
   vi.clearAllMocks();
   renderWithProviders(<PluginManagerPage draft />);
   expect(screen.queryByTestId("market-header")).toBeNull();
+  expect(screen.queryByText("pluginManager.marketTitle")).toBeNull();
+  expect(screen.getByText("pluginManager.officialTitle")).toBeInTheDocument();
   fireEvent.click(screen.getByText("pluginManager.installBtn"));
   expect(env.openModal).toHaveBeenCalledOnce();
   await env.capturedOnSuccess!({ id: "test" } as InstallPluginResult);

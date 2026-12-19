@@ -58,6 +58,8 @@ Your personal AI assistant — deploy locally or in the cloud, extend with Skill
 
 ---
 
+See the [ZAgent guide](docs/zagent.md) for this fork’s plugin administration, role templates and personal runtime settings.
+
 ## News
 
 - [2026-12-14] **v2.3.1** | Mobile Web App for conversations and approvals across cloud and connected local workspaces, conversation forks, a Linux desktop package, and official plugins for local models and agent backends. [v2.3.1 Release Notes →](https://qwenpaw.agentscope.io/release-notes#v2.3.1)

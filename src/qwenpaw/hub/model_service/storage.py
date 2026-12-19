@@ -16,7 +16,7 @@ from ..database import (
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS hub_resources (
     id TEXT PRIMARY KEY, key TEXT NOT NULL, definition TEXT NOT NULL,
-    archive TEXT, card TEXT, revision TEXT NOT NULL, enabled INTEGER NOT NULL
+    archive TEXT, card TEXT, revision TEXT NOT NULL, enabled INTEGER NOT NULL, generation TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS hub_resource_credentials (
     resource_id TEXT NOT NULL REFERENCES hub_resources(id) ON DELETE CASCADE,

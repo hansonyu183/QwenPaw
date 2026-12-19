@@ -486,10 +486,14 @@ async def list_plugins(request: Request):
         "Marks plugins already installed under the working directory."
     ),
 )
-async def get_plugin_catalog():
+async def get_plugin_catalog(request: Request = None):
     """Return official plugins from OSS metadata (server-side fetch)."""
     from ...plugins.download_catalog import fetch_plugin_catalog_async
 
+    if request and getattr(request.app.state, "template_draft", False):
+        from ...plugins.download_catalog import build_plugin_catalog
+
+        return await asyncio.to_thread(build_plugin_catalog, managed=True)
     return await fetch_plugin_catalog_async()
 
 

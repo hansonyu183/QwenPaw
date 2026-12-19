@@ -168,6 +168,9 @@ def template_router(catalog, drafts, sync, require_admin):
             db.execute("BEGIN IMMEDIATE")
             old = None
             resources = body.grants
+            rows = (
+                inventory(db) if resources is not None or body.source else {}
+            )
             if body.source:
                 if not create_new or body.is_default:
                     raise HTTPException(422, "A copy cannot be the default")
@@ -177,7 +180,7 @@ def template_router(catalog, drafts, sync, require_admin):
                 if resources is None:
                     resources = public_grants(
                         source["resources"],
-                        inventory(db),
+                        rows,
                     )
             if not create_new:
                 old = read_template(
@@ -223,8 +226,7 @@ def template_router(catalog, drafts, sync, require_admin):
             changed = set()
             if resources is not None:
                 prior = json.loads(old["resources"] or "{}") if old else {}
-                rows = inventory(db)
-                resources = validate_grants(rows, resources)
+                resources = validate_grants(rows, resources, prior)
                 for rid, grant in resources.items():
                     if prior.get(rid, {}).get("preserve_local") and grant.get(
                         "config",

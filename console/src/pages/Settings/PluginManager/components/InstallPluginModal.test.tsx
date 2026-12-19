@@ -201,6 +201,13 @@ describe("InstallPluginModal", () => {
     cleanup();
   });
 
+  it("keeps ZIP installation in Hub drafts without remote sources", () => {
+    renderModal({ draft: true, localSel: zipSelection });
+    expect(screen.queryByText("pluginManager.installFromUrl")).toBeNull();
+    fireEvent.click(localInstallButton());
+    expect(mocks.handleInstallLocal).toHaveBeenCalledOnce();
+  });
+
   it("renders nothing while the dialog is closed", () => {
     renderModal({ installOpen: false });
 

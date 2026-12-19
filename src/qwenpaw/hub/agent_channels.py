@@ -16,7 +16,7 @@ from ..security.secret_store import (
     secret_cipher,
 )
 from cryptography.fernet import InvalidToken
-from .capabilities import assignments
+from .resources import project
 from .models import RuntimeState
 from .personal_access import resolve_agent, native_agent_id, user_runtime_id
 from .template_channels import CHANNEL_FIELDS, import_wechat_token, read_token
@@ -293,10 +293,8 @@ def channel_router(sync, changes, require_admin):
                 resolve_agent(db, uid, rid)
                 allowed = {
                     k.split("/", 1)[1]
-                    for k, v in assignments(db, rid).items()
-                    if k.startswith("channel/")
-                    and k != "channel/console"
-                    and v.get("enabled")
+                    for k in project(db, rid, versions=True)
+                    if k.startswith("channel/") and k != "channel/console"
                 }
                 receipt = db.execute(
                     "SELECT receipt FROM hub_agent_sync WHERE agent_id=?",

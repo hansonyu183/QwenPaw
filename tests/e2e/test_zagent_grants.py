@@ -192,3 +192,97 @@ Use cwd skills/manual to run the manual.
         )
         assert result.status_code == 503
     assert "manual" not in [s["name"] for s in owner.call("console/skills")]
+
+
+@pytest.mark.asyncio
+async def test_http_peer_sessions_follow_agent_grants(
+    runtime,
+    tmp_path,
+    monkeypatch,
+):
+    from tests.integration.test_mcp_plugin import local_peer
+    from .zagent_hub import allow_test_peer
+
+    admin, calls, _ = runtime
+    async with local_peer(tmp_path / "managed", "streamable_http") as endpoint:
+        allow_test_peer(monkeypatch, httpx.URL(endpoint["url"]).port)
+        base = endpoint["url"].removesuffix("/mcp")
+        service = admin.call(
+            "hub/admin/resources",
+            dict(
+                key="mcp/lab",
+                definition=dict(
+                    auth="platform",
+                    service=endpoint,
+                    tools=["process_info", "echo"],
+                ),
+            ),
+        )
+        path = "hub/admin/resources/" + service["id"] + "/credentials/platform"
+        secret = "Bearer " + uuid4().hex
+        admin.call(
+            path,
+            dict(
+                revision=admin.call(path)["revision"],
+                values={"Authorization": secret},
+            ),
+            "PUT",
+        )
+
+        def scope(tool):
+            return {
+                service["id"]: dict(
+                    revision=service["revision"],
+                    enabled=True,
+                    allowed_tools=[tool],
+                ),
+            }
+
+        templates = "hub/admin/templates"
+        (first,) = admin.call(templates)
+        admin.call(
+            templates + "/" + first["id"],
+            dict(first, grants=scope("process_info")),
+            "PUT",
+        )
+        second = admin.call(
+            templates,
+            dict(
+                name="Echo",
+                prompt="Test",
+                language="en",
+                grants=scope("echo"),
+            ),
+        )["id"]
+        observed = admin.chat(calls, "Flash", "CALL_PEER")
+        assert "has_controlled_env" in str(observed)
+        assert "lab__echo" not in tools(observed[0])
+        other = admin.call(
+            "hub/agents",
+            dict(name="Second", template_id=second, grant=True),
+        )["agent_id"]
+        admin.headers["X-Hub-Agent-Id"] = other
+        exposed = tools(admin.chat(calls, "Flash")[0])
+        assert "lab__echo" in exposed and "lab__process_info" not in exposed
+        sessions = (
+            httpx.get(base + "/sessions", trust_env=False)
+            .raise_for_status()
+            .json()
+        )
+        assert len({s["id"] for s in sessions if s["delete"] is None}) == 2
+        requests = (
+            httpx.get(base + "/requests", trust_env=False)
+            .raise_for_status()
+            .json()
+        )
+        assert requests and set(requests) == {secret}
+        denied = admin.chat(calls, "Flash", "CALL_PEER")
+        assert "has_controlled_env" not in str(denied)
+        assert (
+            httpx.get(base + "/requests", trust_env=False).json() == requests
+        )
+        assert secret not in str(calls)
+        admin.call(
+            "hub/runtimes/" + admin.runtime()["runtime_id"] + "/stop",
+            {},
+        )

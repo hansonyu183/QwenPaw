@@ -10,12 +10,13 @@ from starlette.concurrency import run_in_threadpool
 from .capabilities import store_resources, package, skill_source
 from .model_service.api_models import StrictBody
 from .template_drafts import platform_plugins
-from .resource_migration import add_plugin, plugin_manifest
+from .resource_migration import add_plugin, plugin_manifest, tool_definitions
 from .resources import (
     Definition,
     MCP_PLUGIN,
     catalog,
     credential,
+    check_parameters,
     digest,
     insert,
     public_config,
@@ -83,8 +84,8 @@ def inventory(db):
     return rows
 
 
-def current(db, rid, revision=None):
-    row = catalog(db).get(rid)
+def current(rows, rid, revision=None):
+    row = rows.get(rid)
     if not row:
         raise HTTPException(404, "Unknown resource")
     if revision is not None and row["revision"] != revision:
@@ -99,6 +100,10 @@ def definition_for(db, key, raw, old=None):
         raise HTTPException(422, "Invalid public definition") from None
     public_config(spec.get("config", {}))
     public_config(dict.fromkeys(spec.get("parameters", []), True))
+    if spec.get("plugin_type") or (
+        spec.get("auth") == "platform" and not key.startswith("mcp/")
+    ):
+        raise HTTPException(422, "Invalid resource ownership")
     if key == "tool/browser" and (
         "experimental" in spec.get("config", {})
         or "experimental" in spec.get("parameters", [])
@@ -111,17 +116,8 @@ def definition_for(db, key, raw, old=None):
             (MCP_PLUGIN,),
         ).fetchone()
         if not plugin:
-            from ..plugins.optional_mcp import get_optional_mcp_plugin_dir
-
-            spec["dependencies"] = [
-                add_plugin(
-                    db,
-                    MCP_PLUGIN,
-                    package(get_optional_mcp_plugin_dir()),
-                ),
-            ]
-        else:
-            spec["dependencies"] = [plugin[0]]
+            raise HTTPException(409, "Install MCP in plugin management first")
+        spec["dependencies"] = [plugin[0]]
     elif spec.get("service") or spec.get("tools"):
         raise HTTPException(
             422,
@@ -132,11 +128,7 @@ def definition_for(db, key, raw, old=None):
         and spec.get("auth", "none") != "none"
     ):
         raise HTTPException(422, "Channel accounts belong to Agents")
-    if key == "tool/web_search" and spec.get("config", {}).get(
-        "provider",
-        "anysearch",
-    ) not in {"firecrawl", "tavily", "anysearch"}:
-        raise HTTPException(422, "Unknown search provider")
+    check_parameters(key, spec, {})
     if old is not None and (
         old.get("plugin_type") != spec.get("plugin_type")
         or (
@@ -170,12 +162,29 @@ def update_resource(db, row, spec, enabled, archive=None):
     rid = row["id"]
     rev = uuid4().hex
     previous = row["definition"]
-    rebound = (
-        any(
-            previous.get(k) != spec.get(k)
-            for k in ("service", "auth", "config")
+
+    def binding(d):
+        return (
+            d.get("auth", "none"),
+            d.get("service"),
+            d.get("config", {}).get("provider")
+            if row["key"] == "tool/web_search"
+            else None,
         )
-        or archive is not None
+
+    rebound = binding(previous) != binding(spec)
+    changed = (
+        archive is not None
+        or rebound
+        or row["enabled"] != enabled
+        or any(
+            previous.get(k, default) != spec.get(k, default)
+            for k, default in (
+                ("config", {}),
+                ("dependencies", []),
+                ("tools", []),
+            )
+        )
     )
     if rebound:
         db.execute(
@@ -184,12 +193,14 @@ def update_resource(db, row, spec, enabled, archive=None):
         )
     db.execute(
         "UPDATE hub_resources SET revision=?,enabled=?,definition=?,archive=coalesce(?,archive),"
-        "card=CASE WHEN ? THEN NULL ELSE card END WHERE id=?",
+        "generation=CASE WHEN ? THEN ? ELSE generation END,card=CASE WHEN ? THEN NULL ELSE card END WHERE id=?",
         (
             rev,
             enabled,
             json.dumps(spec),
             archive,
+            changed,
+            digest([rev, spec, archive]),
             previous.get("service") != spec.get("service"),
             rid,
         ),
@@ -203,24 +214,7 @@ def update_resource(db, row, spec, enabled, archive=None):
         grant["revision"] = rev
         if rebound:
             grant.pop("preserve_local", None)
-        if grant.get("config", {}).keys() - set(spec.get("parameters", [])):
-            raise HTTPException(
-                409,
-                "Remove role overrides before deleting parameters",
-            )
-        if (
-            row["key"] == "tool/web_search"
-            and spec.get("auth", "none") != "none"
-            and grant.get("config", {}).get(
-                "provider",
-                spec.get("config", {}).get("provider", "anysearch"),
-            )
-            != spec.get("config", {}).get("provider", "anysearch")
-        ):
-            raise HTTPException(
-                409,
-                "Remove conflicting provider overrides first",
-            )
+        check_parameters(row["key"], spec, grant.get("config", {}))
         if "allowed_tools" in grant:
             grant["allowed_tools"] = [
                 t for t in grant["allowed_tools"] if t in spec.get("tools", [])
@@ -228,22 +222,20 @@ def update_resource(db, row, spec, enabled, archive=None):
             if not grant["allowed_tools"]:
                 grant["enabled"] = False
         store_resources(db, tid, grants)
+    return changed
 
 
 def publish_plugin(db, key, item, agents):
     rows = inventory(db)
     plugin = next((r for r in rows.values() if r["key"] == key), None)
     if not plugin:
-        if db.execute(
-            "SELECT 1 FROM hub_template_resources JOIN json_each(resources) j "
-            "JOIN hub_resources r ON j.key=r.id WHERE r.key=?",
-            ("channel/" + key.split("/", 1)[1],),
-        ).fetchone():
+        try:
+            rid = add_plugin(db, key, item["archive"])
+        except ValueError:
             raise HTTPException(
                 409,
-                "Unlink the existing channel before installing " + key,
-            )
-        rid = add_plugin(db, key, item["archive"])
+                "Invalid or conflicting plugin: " + key,
+            ) from None
         if not item["enabled"]:
             db.execute("UPDATE hub_resources SET enabled=0 WHERE id=?", (rid,))
         return rid
@@ -276,21 +268,32 @@ def publish_plugin(db, key, item, agents):
             [(k,) for k in linked | {rid}],
         )
         return rid
-    manifest = plugin_manifest(key, item["archive"])
-    kind = "protocol" if key == MCP_PLUGIN else manifest.get("type", "tool")
+    manifest, kind, channel = plugin_manifest(key, item["archive"])
+    if channel and "channel/" + channel not in {r["key"] for r in provided}:
+        raise HTTPException(409, "Channel identity changed")
     if kind != plugin["definition"]["plugin_type"]:
         raise HTTPException(409, "Plugin type mismatch")
     if kind == "tool":
-        names = {
-            "tool/" + t["name"]
-            for t in manifest.get("meta", {}).get("tools", [])
-        }
-        if names != {
-            r["key"] for r in provided if r["key"].startswith("tool/")
-        }:
+        declarations = tool_definitions(manifest, rid)
+        tools = {r["key"]: r for r in provided if r["key"].startswith("tool/")}
+        if declarations.keys() != tools.keys():
             raise HTTPException(
                 409,
                 "Tool set changed. Unlink and reinstall " + key,
+            )
+        for name, tool in tools.items():
+            fields = declarations[name]["parameters"]
+            spec = tool["definition"]
+            if spec.get("config", {}).keys() - set(fields):
+                raise HTTPException(
+                    409,
+                    "Remove retired public parameters: " + name,
+                )
+            update_resource(
+                db,
+                tool,
+                dict(spec, parameters=fields),
+                tool["enabled"],
             )
     update_resource(
         db,
@@ -386,7 +389,7 @@ def resource_router(sync, drafts, require_admin):
                     if draft.plugins is not None:
                         rid = publish_plugin(db, key, item, agents)
                     elif body.id:
-                        row = current(db, body.id, body.revision)
+                        row = current(catalog(db), body.id, body.revision)
                         if row["key"] != key:
                             raise HTTPException(409, "Skill identity mismatch")
                         rid = body.id
@@ -425,7 +428,9 @@ def resource_router(sync, drafts, require_admin):
     def update(rid: str, body: Update, actor=Depends(require_admin)):
         with store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            row = current(db, rid, body.revision)
+            row = current(catalog(db), rid, body.revision)
+            if row["key"].startswith("plugin/"):
+                raise HTTPException(409, "Use platform plugin management")
             spec = definition_for(
                 db,
                 row["key"],
@@ -435,8 +440,8 @@ def resource_router(sync, drafts, require_admin):
             if row["key"] == "channel/console" and not body.enabled:
                 raise HTTPException(422, "Console must remain available")
             agents = targets(db, rid)
-            update_resource(db, row, spec, body.enabled)
-            receipts = sync.stage(db, agents)
+            changed = update_resource(db, row, spec, body.enabled)
+            receipts = sync.stage(db, agents) if changed else {}
             sync.audit(
                 db,
                 actor,
@@ -452,11 +457,12 @@ def resource_router(sync, drafts, require_admin):
     def delete(rid: str, revision: str, actor=Depends(require_admin)):
         with store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            row = current(db, rid, revision)
-            refs = inventory(db)[rid]["templates"]
+            rows = inventory(db)
+            row = current(rows, rid, revision)
+            refs = row["templates"]
             deps = [
                 r["key"]
-                for r in catalog(db).values()
+                for r in rows.values()
                 if rid in r["definition"].get("dependencies", [])
             ]
             if row["key"].startswith("plugin/") or (
@@ -478,7 +484,7 @@ def resource_router(sync, drafts, require_admin):
     def credentials(rid, uid, actor=None, change=None):
         with store.connect() as db:
             db.execute("BEGIN IMMEDIATE" if change else "BEGIN")
-            row = current(db, rid)
+            row = current(catalog(db), rid)
             auth = row["definition"].get("auth", "none")
             if auth == "none" or (auth == "platform") != (uid == "platform"):
                 raise HTTPException(422, "Credential scope does not match")

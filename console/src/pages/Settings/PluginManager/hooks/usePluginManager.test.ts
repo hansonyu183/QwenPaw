@@ -7,7 +7,7 @@ const hoisted = vi.hoisted(() => ({
     success: vi.fn(),
     error: vi.fn(),
   },
-  stableT: vi.fn((k: string, _options?: unknown) => k),
+  stableT: vi.fn<(key: string, options?: unknown) => string>((key) => key),
   fetchPluginsMock: vi.fn(),
   fetchPluginCatalogMock: vi.fn(),
   fetchMarketPluginsMock: vi.fn(),
@@ -103,6 +103,23 @@ describe("usePluginManager", () => {
     hoisted.pluginsData = [makePlugin()];
   });
 
+  it("checks only official plugin updates inside a draft", async () => {
+    hoisted.fetchPluginCatalogMock.mockResolvedValue({
+      plugins: [
+        {
+          plugin_id: "p1",
+          upgrade_available: true,
+          version: "2",
+          install_url: "bundled:demo",
+        },
+      ],
+    });
+    const { result } = renderHook(() => usePluginManager(true));
+    await waitFor(() =>
+      expect(result.current.updates.get("p1")?.source).toBe("bundled:demo"),
+    );
+    expect(hoisted.fetchMarketPluginsMock).not.toHaveBeenCalled();
+  });
   it("initializes plugins from useRequest", () => {
     const { result } = renderHook(() => usePluginManager());
 

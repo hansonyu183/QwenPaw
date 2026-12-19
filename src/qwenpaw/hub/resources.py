@@ -5,11 +5,11 @@ import re
 from dataclasses import asdict
 from hashlib import sha256
 from urllib.parse import urlsplit
+from typing import Literal
 from uuid import uuid4
 
 from fastapi import HTTPException
 from pydantic import Field
-from typing import Literal
 
 from ..config.config import MCPClientConfig
 from ..drivers.adapters.mcp_card_builder import build_mcp_driver_card
@@ -90,7 +90,7 @@ def digest(value):
 def insert(db, key, definition, archive=None, card=None):
     rid = uuid4().hex
     db.execute(
-        "INSERT INTO hub_resources(id,key,definition,archive,card,revision,enabled) VALUES(?,?,?,?,?,?,1)",
+        "INSERT INTO hub_resources(id,key,definition,archive,card,revision,enabled,generation) VALUES(?,?,?,?,?,?,1,?)",
         (
             rid,
             key,
@@ -98,6 +98,7 @@ def insert(db, key, definition, archive=None, card=None):
             archive,
             json.dumps(card) if card else None,
             uuid4().hex,
+            digest([key, definition, archive, card]),
         ),
     )
     return rid
@@ -116,7 +117,27 @@ def catalog(db):
     }
 
 
-def validate_grants(rows, grants):
+def check_parameters(key, spec, overrides):
+    if overrides.keys() - set(spec.get("parameters", [])):
+        raise HTTPException(422, "Undeclared role parameter: " + key)
+    public_config(overrides)
+    defaults = spec.get("config", {})
+    if any(
+        type(defaults[k]) is not type(v)
+        for k, v in overrides.items()
+        if k in defaults
+    ):
+        raise HTTPException(422, "Role parameter type mismatch")
+    if key == "tool/web_search":
+        default = defaults.get("provider", "anysearch")
+        selected = overrides.get("provider", default)
+        if selected not in {"firecrawl", "tavily", "anysearch"} or (
+            spec.get("auth", "none") != "none" and selected != default
+        ):
+            raise HTTPException(422, "Invalid provider for this credential")
+
+
+def validate_grants(rows, grants, prior):
     if any(
         rows.get(rid, {}).get("key", "").startswith("plugin/")
         for rid in grants
@@ -143,7 +164,12 @@ def validate_grants(rows, grants):
         if not row or raw.get("revision") != row["revision"]:
             raise HTTPException(409, "Resource changed. Reload before saving.")
         key = row["key"]
-        if key in keys or not row["enabled"]:
+        unchanged = {
+            k: v
+            for k, v in prior.get(rid, {}).items()
+            if k != "preserve_local"
+        } == raw
+        if key in keys or (not row["enabled"] and not unchanged):
             raise HTTPException(
                 422,
                 "Duplicate or unavailable resource: " + key,
@@ -171,36 +197,7 @@ def validate_grants(rows, grants):
                 grant = Grant.model_validate(raw, strict=True)
             except ValueError:
                 raise HTTPException(422, "Invalid grant: " + key) from None
-            if grant.config.keys() - set(definition.get("parameters", [])):
-                raise HTTPException(422, "Undeclared role parameter: " + key)
-            public_config(grant.config)
-            if (
-                key == "tool/web_search"
-                and "provider" in grant.config
-                and (
-                    grant.config["provider"]
-                    not in {"firecrawl", "tavily", "anysearch"}
-                    or (
-                        definition.get("auth", "none") != "none"
-                        and grant.config["provider"]
-                        != definition.get("config", {}).get(
-                            "provider",
-                            "anysearch",
-                        )
-                    )
-                )
-            ):
-                raise HTTPException(
-                    422,
-                    "Invalid search provider for this credential",
-                )
-            defaults = definition.get("config", {})
-            if any(
-                type(defaults[k]) is not type(v)
-                for k, v in grant.config.items()
-                if k in defaults
-            ):
-                raise HTTPException(422, "Role parameter type mismatch")
+            check_parameters(key, definition, grant.config)
             if set(grant.allowed_tools) - set(definition.get("tools", [])) or (
                 kind == "mcp" and grant.enabled and not grant.allowed_tools
             ):
@@ -208,10 +205,9 @@ def validate_grants(rows, grants):
             result[rid] = grant.model_dump(exclude_unset=True)
         if result[rid]["enabled"]:
             for dep in definition.get("dependencies", []):
-                if not rows.get(dep, {}).get("enabled") or not grants.get(
-                    dep,
-                    {},
-                ).get("enabled"):
+                if (
+                    not unchanged and not rows.get(dep, {}).get("enabled")
+                ) or not grants.get(dep, {}).get("enabled"):
                     raise HTTPException(422, "Missing dependency: " + key)
     return result
 
@@ -230,7 +226,7 @@ def project(db, agent_id, *, vault=None, versions=False, missing=None):
     result = {}
     rows = db.execute(
         """
-    SELECT p.user_id,r.id,r.key,r.enabled,r.revision,r.definition,g.value
+    SELECT p.user_id,r.id,r.key,r.enabled,r.generation,r.definition,g.value
     FROM hub_agent_policies p JOIN hub_template_resources t USING(template_id)
     JOIN json_each(t.resources) g JOIN hub_resources r ON r.id=g.key
     WHERE p.agent_id=? AND p.enabled""",
@@ -241,12 +237,13 @@ def project(db, agent_id, *, vault=None, versions=False, missing=None):
         grant = json.loads(row["value"])
         spec = json.loads(row["definition"])
         auth = spec.get("auth", "none")
-        secret = credential(db, row["id"], auth, row["user_id"])
         if not grant["enabled"]:
-            if not versions and row["key"].startswith("tool/"):
-                grant.pop("revision")
-                result[row["key"]] = grant
             continue
+        secret = (
+            credential(db, row["id"], auth, row["user_id"])
+            if row["enabled"]
+            else None
+        )
         if not row["enabled"] or (auth != "none" and not secret):
             if missing is not None:
                 missing.append(row["key"])
@@ -261,12 +258,15 @@ def project(db, agent_id, *, vault=None, versions=False, missing=None):
             if missing is not None:
                 missing.append(active[rid][0]["key"])
             del active[rid]
+    if missing is not None:
+        return missing
     for rid, (row, grant, spec, secret) in active.items():
         key = row["key"]
+        grant.pop("revision")
         version = digest(
             [
                 rid,
-                row["revision"],
+                row["generation"],
                 grant,
                 secret["revision"] if secret else None,
             ],
@@ -274,7 +274,6 @@ def project(db, agent_id, *, vault=None, versions=False, missing=None):
         if versions:
             result[key] = version
             continue
-        grant.pop("revision")
         kind, name = key.split("/", 1)
         if kind != "channel":
             grant["grant"] = version

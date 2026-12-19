@@ -80,6 +80,14 @@ def test_shared_resource(admin):
         == 409
     )
 
+    preserved = next(t for t in admin.call(TEMPLATES) if t["id"] == base["id"])
+    admin.call(
+        TEMPLATES + "/" + base["id"],
+        dict(preserved, description="Retained"),
+        "PUT",
+    )
+    assert admin.agent()["missing_resources"] == ["tool/web_search"]
+
 
 def test_credential_binding_and_scope(admin):
     spec = dict(
@@ -192,7 +200,14 @@ def test_platform_plugin_lifecycle(admin):
 
     draft, api = open_plugins()
     assert "qwenpaw-mcp" in {r["id"] for r in admin.call(api)}
-    admin.call(api + "/install", dict(source="bundled:wechat"))
+    official = {
+        r["plugin_id"]: r for r in admin.call(api + "/catalog")["plugins"]
+    }
+    assert official["qwenpaw-mcp"]["installed"]
+    admin.call(
+        api + "/install",
+        dict(source=official["wechat"]["install_url"]),
+    )
     admin.call(RESOURCES + "/import", dict(draft_id=draft))
     resources = {r["key"]: r for r in admin.call(RESOURCES)}
     channel = resources["channel/wechat"]
@@ -227,3 +242,18 @@ def test_platform_plugin_lifecycle(admin):
     admin.call(tpl, dict(admin.call(TEMPLATES)[0], grants={}), "PUT")
     admin.call(RESOURCES + "/import", dict(draft_id=draft))
     assert "plugin/wechat" not in {r["key"] for r in admin.call(RESOURCES)}
+    draft, api = open_plugins()
+    admin.call(api + "/qwenpaw-mcp", method="DELETE")
+    admin.call(RESOURCES + "/import", dict(draft_id=draft))
+    blocked = admin.client.post(
+        "/api/" + RESOURCES,
+        headers=admin.headers,
+        json=dict(
+            key="mcp/removed",
+            definition=dict(service=dict(transport="stdio", command="server")),
+        ),
+    )
+    assert blocked.status_code == 409
+    assert "plugin/qwenpaw-mcp" not in {
+        r["key"] for r in admin.call(RESOURCES)
+    }

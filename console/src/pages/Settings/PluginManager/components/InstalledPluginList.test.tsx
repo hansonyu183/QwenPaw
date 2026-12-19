@@ -19,6 +19,10 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("@/hooks/useIsMobile", () => ({ useIsMobile: () => false }));
 
+const lookup = vi.hoisted(() => vi.fn(async () => ({ resources: [] })));
+vi.mock("@/api/modules/communityReport", () => ({
+  lookupInstalledPluginLinks: lookup,
+}));
 const props = {
   loading: false,
   uninstallingId: null,
@@ -122,4 +126,11 @@ describe("installed plugin status", () => {
         expect(other).not.toHaveBeenCalled();
     },
   );
+});
+
+it("does not request community links in either draft view", () => {
+  lookup.mockClear();
+  render(<InstalledPluginList {...props} draft plugins={[plugin(true)]} />);
+  fireEvent.click(screen.getByLabelText("skills.listView"));
+  expect(lookup).not.toHaveBeenCalled();
 });
