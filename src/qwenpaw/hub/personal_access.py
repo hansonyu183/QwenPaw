@@ -47,7 +47,10 @@ def resolve_agent(db: Connection, user_id: str, runtime_id: str | None) -> str:
 
 
 def require_personal_route(
-    path: str, method: str, *, admin: bool = False
+    path: str,
+    method: str,
+    *,
+    admin: bool = False,
 ) -> None:
     """Allow personal work and preferences, keeping provisioning in Hub."""
     parts = path.strip("/").split("/")

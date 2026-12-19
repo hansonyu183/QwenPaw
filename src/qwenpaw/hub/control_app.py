@@ -565,12 +565,12 @@ def create_hub_app(  # pylint: disable=too-many-statements
 
     def selected_runtime(
         user: HubUser,
-        runtime_id: str | None,
+        requested_id: str | None,
         *,
         resume: bool = False,
     ) -> RuntimeRecord:
         with governance.connect() as db:
-            agent = granted_agent(db, user.user_id, runtime_id)
+            agent = granted_agent(db, user.user_id, requested_id)
         runtime_id = agent["runtime_id"]
         if not agent["enabled"] and not resume:
             stopped = runtime_service.registry.get(runtime_id)
