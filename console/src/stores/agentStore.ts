@@ -1,3 +1,4 @@
+import { hubStorageKey } from "@/api/hubAgent";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { AgentSummary } from "../api/types/agents";
@@ -122,7 +123,7 @@ export const useAgentStore = create<AgentStore>()(
         const shouldRefresh = get().selectedAgent === agentId;
         set((state) => {
           const remainingChatIds = { ...state.lastChatIdByAgent };
-          delete remainingChatIds[agentId];
+          delete remainingChatIds[hubStorageKey(agentId)];
           return {
             agents: state.agents.filter((a) => a.id !== agentId),
             lastChatIdByAgent: remainingChatIds,
@@ -148,24 +149,28 @@ export const useAgentStore = create<AgentStore>()(
         if (isLocalTimestamp(chatId)) {
           set((state) => {
             const remainingChatIds = { ...state.lastChatIdByAgent };
-            delete remainingChatIds[agentId];
+            delete remainingChatIds[hubStorageKey(agentId)];
             return { lastChatIdByAgent: remainingChatIds };
           });
           return;
         }
         set((state) => ({
-          lastChatIdByAgent: { ...state.lastChatIdByAgent, [agentId]: chatId },
+          lastChatIdByAgent: {
+            ...state.lastChatIdByAgent,
+            [hubStorageKey(agentId)]: chatId,
+          },
         }));
       },
 
       removeLastChatId: (agentId) =>
         set((state) => {
           const remainingChatIds = { ...state.lastChatIdByAgent };
-          delete remainingChatIds[agentId];
+          delete remainingChatIds[hubStorageKey(agentId)];
           return { lastChatIdByAgent: remainingChatIds };
         }),
 
-      getLastChatId: (agentId) => get().lastChatIdByAgent[agentId],
+      getLastChatId: (agentId) =>
+        get().lastChatIdByAgent[hubStorageKey(agentId)],
     }),
     {
       name: STORAGE_KEY,

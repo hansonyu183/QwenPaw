@@ -1,3 +1,4 @@
+import { hubStorageKey } from "@/api/hubAgent";
 /**
  * Pending (not-yet-persisted) Session project directories.
  *
@@ -23,7 +24,7 @@ export interface PendingProjectDirsValue {
 }
 
 function storageKey(agentId: string, sessionId: string): string {
-  return `${KEY_PREFIX}${agentId}:${sessionId}`;
+  return hubStorageKey(`${KEY_PREFIX}${agentId}:${sessionId}`);
 }
 
 function toEntry(raw: unknown): PendingProjectDirEntry | null {

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, AsyncIterator
 from urllib.parse import quote, unquote
 
+from anyio import CancelScope
 import httpx
 import uvicorn
 from fastapi import (
@@ -30,7 +31,7 @@ from fastapi.responses import (
     StreamingResponse,
 )
 from starlette.concurrency import run_in_threadpool
-from starlette.requests import ClientDisconnect
+from starlette.requests import ClientDisconnect, HTTPConnection
 
 from ..__version__ import __version__
 from ..app.exception_handlers import register_exception_handlers
@@ -96,9 +97,15 @@ from .static_files import (
     resolve_console_response,
     resolve_console_static_dir,
 )
+from .agent_routes import agent_router, user_summaries
 from .templates import template_router
 from .member_sync import MemberSync
-from .personal_access import require_personal_route
+from .personal_access import (
+    granted_agent,
+    require_personal_route,
+    resolve_agent,
+    selected_agent,
+)
 from .invitations import InvitationError, InvitationService
 from .model_service.storage import GovernanceStore
 from .model_service.catalog import ModelCatalog
@@ -203,6 +210,15 @@ def create_hub_app(  # pylint: disable=too-many-statements
     model_networks: dict[str, RuntimeModelNetwork] = {}
     original_credentials = runtime_service.credential_provider
 
+    def authorized_id(user_id: str, runtime_id: str | None) -> str:
+        with governance.connect() as db:
+            return resolve_agent(db, user_id, runtime_id)
+
+    def require_agent_access(record: RuntimeRecord) -> None:
+        authorized_id(record.owner_user_id, record.runtime_id)
+
+    runtime_service.require_access = require_agent_access
+
     def managed_credentials(record):
         values = dict(original_credentials(record))
         network = model_networks[record.provisioner]
@@ -210,10 +226,15 @@ def create_hub_app(  # pylint: disable=too-many-statements
         values["QWENPAW_HUB_MODEL_TOKEN"] = model_catalog.issue_token(record)
         with governance.connect() as db:
             template = db.execute(
-                "SELECT language,prompt,receipt FROM hub_templates t JOIN hub_bindings b "
-                "ON t.id=b.template_id LEFT JOIN hub_member_sync USING(user_id) WHERE b.user_id=?",
-                (record.owner_user_id,),
+                "SELECT language,prompt,receipt FROM hub_agents a "
+                "JOIN hub_templates t ON t.id=a.template_id "
+                "JOIN hub_grants USING(user_id,template_id) "
+                "JOIN hub_agent_sync USING(runtime_id) "
+                "WHERE a.runtime_id=? AND a.user_id=? AND a.enabled=1",
+                (record.runtime_id, record.owner_user_id),
             ).fetchone()
+        if template is None:
+            raise HTTPException(403, "Agent is not authorized")
         values["QWENPAW_HUB_TEMPLATE"] = json.dumps(
             dict(template),
             ensure_ascii=False,
@@ -267,8 +288,40 @@ def create_hub_app(  # pylint: disable=too-many-statements
             for record in records
         ]
 
+    streams: dict[str, set[CancelScope]] = {}
+
+    def disconnect(runtime_id: str) -> None:
+        for scope in streams.pop(runtime_id, ()):
+            scope.cancel()
+
+    async def live_proxy(connection: HTTPConnection):
+        # A request-scoped dependency remains active through the final chunk.
+        with CancelScope() as scope:
+            runtime_id = None
+
+            def track(record: RuntimeRecord) -> None:
+                nonlocal runtime_id
+                runtime_id = record.runtime_id
+                streams.setdefault(runtime_id, set()).add(scope)
+
+            try:
+                yield track
+            finally:
+                if runtime_id in streams:
+                    active = streams[runtime_id]
+                    active.discard(scope)
+                    if not active:
+                        del streams[runtime_id]
+        if scope.cancel_called and isinstance(connection, WebSocket):
+            await connection.close(code=4403)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        loop = asyncio.get_running_loop()
+        runtime_service.disconnect = lambda rid: loop.call_soon_threadsafe(
+            disconnect,
+            rid,
+        )
         platform_watch = asyncio.create_task(platform_connections.watch())
         try:
             await run_in_threadpool(model_gateway.recover)
@@ -280,6 +333,20 @@ def create_hub_app(  # pylint: disable=too-many-statements
                     )
             bind_hosts = {item.bind_host for item in model_networks.values()}
             async with model_listener.serve(bind_hosts):
+                # Restore each previously running Agent through the same
+                # grant checks and capacity admission as a template restart.
+                records = await run_in_threadpool(
+                    runtime_service.registry.list,
+                )
+                await asyncio.gather(
+                    *(
+                        runtime_service.execute("sync", record.runtime_id)
+                        for record in records
+                        if record.desired_state is RuntimeState.RUNNING
+                        and record.state is not RuntimeState.FAILED
+                    ),
+                    return_exceptions=True,  # Each failure is logged by the service.
+                )
                 yield
         finally:
             platform_watch.cancel()
@@ -409,7 +476,7 @@ def create_hub_app(  # pylint: disable=too-many-statements
     async def require_runtime_access(
         runtime_id: str,
         user: HubUser,
-    ) -> None:
+    ) -> RuntimeRecord:
         try:
             record = await run_in_threadpool(
                 runtime_service.get,
@@ -422,6 +489,7 @@ def create_hub_app(  # pylint: disable=too-many-statements
             ) from exc
         if not user.is_admin and record.owner_user_id != user.user_id:
             raise HTTPException(status_code=404, detail="Runtime not found")
+        return record
 
     def personal_tenant_id(user: HubUser) -> str:
         return f"personal-{user.user_id}"
@@ -485,52 +553,82 @@ def create_hub_app(  # pylint: disable=too-many-statements
                 action,
             )
 
-    async def personal_runtime(user: HubUser) -> RuntimeRecord:
-        try:
-            runtime_service.require_provisioner_available(
-                runtime_service.default_provisioner,
+    def set_enabled(record: RuntimeRecord, enabled: bool) -> None:
+        with governance.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if enabled:
+                granted_agent(db, record.owner_user_id, record.runtime_id)
+            db.execute(
+                "UPDATE hub_agents SET enabled=? WHERE runtime_id=?",
+                (enabled, record.runtime_id),
             )
-        except RuntimeProvisionerUnavailableError as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
-        records = await run_in_threadpool(
-            runtime_service.list,
-            user.user_id,
+
+    def selected_runtime(
+        user: HubUser,
+        requested_id: str | None,
+        *,
+        resume: bool = False,
+    ) -> RuntimeRecord:
+        with governance.connect() as db:
+            agent = granted_agent(db, user.user_id, requested_id)
+        runtime_id = agent["runtime_id"]
+        if not agent["enabled"] and not resume:
+            stopped = runtime_service.registry.get(runtime_id)
+            if (
+                stopped
+                and stopped.owner_user_id == user.user_id
+                and stopped.desired_state is RuntimeState.STOPPED
+            ):
+                return stopped
+            raise HTTPException(423, "Agent is stopped")
+        runtime_service.require_provisioner_available(
+            runtime_service.default_provisioner,
         )
-        preferred = next(
-            (
-                record
-                for record in records
-                if record.metadata.get("hub_default") is True
-            ),
-            None,
-        )
-        record = preferred or (records[0] if records else None)
-        if record is None:
-            runtime_id = f"personal-{user.user_id[:24]}"
+        try:
+            record = runtime_service.status(runtime_id)
+        except KeyError:
             try:
-                record = await run_in_threadpool(
-                    runtime_service.create,
+                record = runtime_service.create(
                     RuntimeSpec(
                         runtime_id=runtime_id,
                         tenant_id=personal_tenant_id(user),
                         owner_user_id=user.user_id,
-                        metadata={"hub_default": True},
                     ),
                 )
-            except ValueError as exc:
-                record = await run_in_threadpool(
-                    runtime_service.get,
-                    runtime_id,
-                )
-                if record.owner_user_id != user.user_id:
-                    raise HTTPException(
-                        status_code=409,
-                        detail="Personal runtime ID is unavailable",
-                    ) from exc
+            except ValueError:
+                # Concurrent first requests can race to register the same ID.
+                record = runtime_service.registry.get(runtime_id)
+                if record is None:
+                    raise
+        if record.owner_user_id != user.user_id:
+            raise HTTPException(403, "Agent is not owned")
+        if resume and not agent["enabled"]:
+            if record.start_policy is RuntimeStartPolicy.ADMIN_ONLY:
+                raise HTTPException(423, "Runtime disabled by administrator")
+            set_enabled(record, True)
         return record
 
-    async def ensure_personal_runtime(user: HubUser) -> RuntimeRecord:
-        record = await personal_runtime(user)
+    async def personal_runtime(
+        user: HubUser,
+        runtime_id: str | None,
+        *,
+        resume: bool = False,
+    ) -> RuntimeRecord:
+        try:
+            return await run_in_threadpool(
+                selected_runtime,
+                user,
+                runtime_id,
+                resume=resume,
+            )
+        except RuntimeProvisionerUnavailableError as exc:
+            raise HTTPException(503, str(exc)) from exc
+
+    async def ensure_personal_runtime(
+        user: HubUser,
+        runtime_id: str | None = None,
+    ) -> RuntimeRecord:
+        record = await personal_runtime(user, runtime_id)
         if record.desired_state is RuntimeState.STOPPED:
             detail = (
                 "Personal runtime was disabled by an administrator."
@@ -555,6 +653,8 @@ def create_hub_app(  # pylint: disable=too-many-statements
                 )
             except RuntimeOperationConflictError as exc:
                 raise HTTPException(status_code=409, detail=str(exc)) from exc
+            except HTTPException:
+                raise
             except Exception as exc:
                 raise HTTPException(
                     status_code=503,
@@ -608,10 +708,21 @@ def create_hub_app(  # pylint: disable=too-many-statements
 
     @app.get("/api/hub/healthz")
     async def healthz(
+        request: Request,
         user: HubUser = Depends(require_user),
     ) -> dict[str, Any]:
         runtime_available = runtime_service.runtime_available()
-        record = await personal_runtime(user) if runtime_available else None
+        runtime_id = selected_agent(request)
+        record = None
+        stopped = False
+        if runtime_available:
+            try:
+                record = await personal_runtime(user, runtime_id)
+            except HTTPException as exc:
+                if exc.status_code == 423:
+                    stopped = True
+                elif exc.status_code != 403 or runtime_id is not None:
+                    raise
         if (
             record is not None
             and record.desired_state is not RuntimeState.STOPPED
@@ -636,6 +747,8 @@ def create_hub_app(  # pylint: disable=too-many-statements
             if active_operation in {"start", "restart", "rebuild"}
             else record.state
             if record is not None
+            else RuntimeState.STOPPED
+            if stopped
             else None
         )
         security_levels = {
@@ -657,7 +770,9 @@ def create_hub_app(  # pylint: disable=too-many-statements
             "runtime_available": runtime_available,
             "runtime_state": runtime_state.value if runtime_state else None,
             "runtime_desired_state": (
-                record.desired_state.value if record else None
+                record.desired_state.value
+                if record
+                else ("stopped" if stopped else None)
             ),
             "runtime_start_policy": (
                 record.start_policy.value if record else None
@@ -821,9 +936,14 @@ def create_hub_app(  # pylint: disable=too-many-statements
 
     @app.post("/api/hub/me/runtime/restart")
     async def restart_own_runtime(
+        request: Request,
         user: HubUser = Depends(require_user),
     ) -> dict[str, Any]:
-        record = await personal_runtime(user)
+        record = await personal_runtime(
+            user,
+            selected_agent(request),
+            resume=True,
+        )
         try:
             restarted = await runtime_service.execute(
                 "restart",
@@ -836,6 +956,8 @@ def create_hub_app(  # pylint: disable=too-many-statements
             raise HTTPException(status_code=423, detail=str(exc)) from exc
         except RuntimeProvisionerUnavailableError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except HTTPException:
+            raise
         except Exception as exc:
             raise HTTPException(
                 status_code=503,
@@ -849,17 +971,17 @@ def create_hub_app(  # pylint: disable=too-many-statements
         )
         return await runtime_payload(restarted)
 
+    sync = MemberSync(model_catalog, runtime_service, operations, runtime_url)
     app.include_router(
-        template_router(
-            model_catalog,
-            model_budgets,
-            MemberSync(
-                model_catalog,
-                runtime_service,
-                operations,
-                runtime_url,
-            ),
+        template_router(model_catalog, model_budgets, sync, require_admin),
+    )
+    app.include_router(
+        agent_router(
+            sync,
+            require_user,
             require_admin,
+            ensure_personal_runtime,
+            hub_auth,
         ),
     )
 
@@ -884,7 +1006,7 @@ def create_hub_app(  # pylint: disable=too-many-statements
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return _page_payload(
-            [listed_user.to_dict() for listed_user in users],
+            await run_in_threadpool(user_summaries, governance, users),
             page,
             page_size,
             total,
@@ -1244,6 +1366,11 @@ def create_hub_app(  # pylint: disable=too-many-statements
             )
 
         try:
+            await run_in_threadpool(
+                authorized_id,
+                user.user_id,
+                body.runtime_id,
+            )
             record = await run_in_threadpool(
                 runtime_service.create,
                 RuntimeSpec(
@@ -1268,6 +1395,9 @@ def create_hub_app(  # pylint: disable=too-many-statements
         except ValueError as exc:
             await audit_creation_failure(str(exc))
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except HTTPException as exc:
+            await audit_creation_failure(str(exc.detail))
+            raise
         except Exception as exc:
             await audit_creation_failure(str(exc))
             raise HTTPException(status_code=500, detail=str(exc)) from exc
@@ -1306,7 +1436,8 @@ def create_hub_app(  # pylint: disable=too-many-statements
         runtime_id: str,
         user: HubUser = Depends(require_admin),
     ) -> dict[str, Any]:
-        await require_runtime_access(runtime_id, user)
+        target = await require_runtime_access(runtime_id, user)
+        await run_in_threadpool(set_enabled, target, True)
         try:
             record = await runtime_service.execute(
                 "start",
@@ -1323,6 +1454,8 @@ def create_hub_app(  # pylint: disable=too-many-statements
             ) from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except HTTPException:
+            raise
         except Exception as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
         await record_audit(
@@ -1356,6 +1489,8 @@ def create_hub_app(  # pylint: disable=too-many-statements
             ) from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except HTTPException:
+            raise
         except Exception as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
         await record_audit(
@@ -1384,6 +1519,7 @@ def create_hub_app(  # pylint: disable=too-many-statements
                 status_code=404,
                 detail="Runtime not found",
             ) from exc
+        await run_in_threadpool(set_enabled, record, False)
         await record_audit(
             user,
             "runtime.stop",
@@ -1411,6 +1547,7 @@ def create_hub_app(  # pylint: disable=too-many-statements
                 status_code=404,
                 detail="Runtime not found",
             ) from exc
+        await run_in_threadpool(set_enabled, record, False)
         await record_audit(
             user,
             "runtime.disable",
@@ -1512,6 +1649,7 @@ def create_hub_app(  # pylint: disable=too-many-statements
                 status_code=404,
                 detail="OAuth callback runtime is unavailable",
             ) from exc
+        await run_in_threadpool(require_agent_access, record)
         if record.state != RuntimeState.RUNNING:
             raise HTTPException(
                 status_code=503,
@@ -1578,7 +1716,7 @@ def create_hub_app(  # pylint: disable=too-many-statements
         user: HubUser = Depends(require_user),
     ) -> Response:
         validate_app_id(app_id)
-        record = await ensure_personal_runtime(user)
+        record = await ensure_personal_runtime(user, selected_agent(request))
         internal_token = await run_in_threadpool(
             credential_vault.get_runtime_secret,
             tenant_id=record.tenant_id,
@@ -1638,6 +1776,7 @@ def create_hub_app(  # pylint: disable=too-many-statements
         path: str,
         request: Request,
         user: HubUser = Depends(require_personal_runtime_user),
+        track=Depends(live_proxy),
     ) -> Response:
         if path.startswith("remote-access/"):
             raise HTTPException(
@@ -1645,9 +1784,9 @@ def create_hub_app(  # pylint: disable=too-many-statements
                 detail="Unknown Hub operation",
             )
         require_model_route(path, request.method)
-        if not user.is_admin:
-            require_personal_route(path, request.method)
-        record = await ensure_personal_runtime(user)
+        require_personal_route(path, request.method, admin=user.is_admin)
+        record = await ensure_personal_runtime(user, selected_agent(request))
+        track(record)
         require_session_runtime(request, record)
         target = runtime_url(
             record,
@@ -1687,6 +1826,8 @@ def create_hub_app(  # pylint: disable=too-many-statements
             "cookie",
             PAWAPP_SCOPE_HEADER.lower(),
             "x-qwenpaw-runtime-token",
+            "x-hub-agent-id",
+            "x-agent-id",
             "connection",
             "content-length",
             "host",
@@ -1785,7 +1926,8 @@ def create_hub_app(  # pylint: disable=too-many-statements
                 detail=f"Personal QwenPaw is unavailable: {exc}",
             ) from exc
         except BaseException:
-            await client.aclose()
+            with CancelScope(shield=True):
+                await client.aclose()
             raise
 
         excluded_response_headers = {
@@ -1812,8 +1954,9 @@ def create_hub_app(  # pylint: disable=too-many-statements
                 async for chunk in upstream.aiter_raw():
                     yield chunk
             finally:
-                await upstream.aclose()
-                await client.aclose()
+                with CancelScope(shield=True):
+                    await upstream.aclose()
+                    await client.aclose()
 
         return StreamingResponse(
             stream_upstream(),
@@ -1825,6 +1968,7 @@ def create_hub_app(  # pylint: disable=too-many-statements
     async def personal_runtime_websocket_proxy(
         websocket: WebSocket,
         path: str,
+        track=Depends(live_proxy),
     ) -> None:
         authorization = websocket.headers.get("authorization", "")
         prefix = "Bearer "
@@ -1841,7 +1985,11 @@ def create_hub_app(  # pylint: disable=too-many-statements
             await websocket.close(code=4401)
             return
         try:
-            record = await ensure_personal_runtime(user)
+            record = await ensure_personal_runtime(
+                user,
+                selected_agent(websocket),
+            )
+            track(record)
             target = runtime_url(
                 record,
                 scheme="ws",
@@ -1866,6 +2014,8 @@ def create_hub_app(  # pylint: disable=too-many-statements
                 },
                 max_size=(proxy_config.websocket_max_message_size_bytes),
             )
+        except HTTPException as exc:
+            await websocket.close(code=4403 if exc.status_code < 500 else 1013)
         except Exception:  # pylint: disable=broad-exception-caught
             logging.exception("Personal runtime WebSocket proxy failed")
             try:

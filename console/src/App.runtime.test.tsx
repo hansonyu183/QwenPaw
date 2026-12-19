@@ -3,6 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { hubHealth } from "./test/hubFixtures";
 
 const hubApiMock = vi.hoisted(() => ({
+  listAgents: vi.fn(async () => ({
+    agents: [{ runtime_id: "office", enabled: true, authorized: true }],
+  })),
   getHealth: vi.fn(),
   restartOwnRuntime: vi.fn(),
 }));
@@ -31,10 +34,15 @@ import {
   getAppThemeToken,
   RuntimeAvailabilityGuard,
 } from "./App";
+import { getApiUrl } from "./api/config";
+import { bindHubAgent, HUB_AGENT_KEY } from "./api/hubAgent";
+import { getStorageKey } from "./stores/messageQueueStore";
+import { getDraftStorageKey } from "./pages/Chat/chatInputDraft";
 import { getUiFontScale } from "./utils/uiFontSizePreference";
 
 afterEach(() => {
   cleanup();
+  bindHubAgent();
   vi.clearAllMocks();
   vi.useRealTimers();
 });
@@ -62,6 +70,37 @@ describe("RuntimeAvailabilityGuard", () => {
 
     expect(screen.getByText("runtime application")).toBeInTheDocument();
     expect(hubApiMock.getHealth).toHaveBeenCalledTimes(2);
+    expect(getApiUrl("/console/chat?materialized_replay=1")).toContain(
+      "materialized_replay=1&hub_agent_id=office",
+    );
+    expect(getApiUrl("/workspace/file-download")).toContain(
+      "?hub_agent_id=office",
+    );
+  });
+
+  it("restores a different selected runtime, keeping native default drafts and sends isolated", async () => {
+    bindHubAgent("office");
+    const draft = getDraftStorageKey("default", "new");
+    const queue = getStorageKey("session");
+    sessionStorage.setItem(HUB_AGENT_KEY, "support");
+    expect(getApiUrl("/console/chat")).toContain("hub_agent_id=office");
+    hubApiMock.listAgents.mockResolvedValueOnce({
+      agents: [
+        { runtime_id: "office", enabled: true, authorized: true },
+        { runtime_id: "support", enabled: true, authorized: true },
+      ],
+    });
+    hubApiMock.getHealth.mockResolvedValueOnce(hubHealth());
+    render(
+      <RuntimeAvailabilityGuard enabled>
+        <div>support ready</div>
+      </RuntimeAvailabilityGuard>,
+    );
+    expect(await screen.findByText("support ready")).toBeInTheDocument();
+    expect(getApiUrl("/models/active")).toContain("hub_agent_id=support");
+    expect(getApiUrl("/cron/jobs")).toContain("hub_agent_id=support");
+    expect(getDraftStorageKey("default", "new")).not.toBe(draft);
+    expect(getStorageKey("session")).not.toBe(queue);
   });
 
   it("shows the lifecycle failure instead of mounting the application", async () => {

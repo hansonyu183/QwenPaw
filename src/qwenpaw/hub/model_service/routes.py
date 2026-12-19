@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from starlette.concurrency import run_in_threadpool
 
 from ..api_models import PasswordChangeBody
+from ..personal_access import selected_agent
 from .analytics import usage_details
 from .provider_setup import discover_models, provider_presets, preview_model
 from .api_models import (
@@ -268,8 +269,14 @@ def governance_router(
             raise HTTPException(422, str(exc)) from exc
 
     @router.get("/me/models")
-    def member_models(user=Depends(require_user)):
-        return catalog.member_catalog(user.user_id)
+    def member_models(request: Request, user=Depends(require_user)):
+        try:
+            return catalog.member_catalog(
+                user.user_id,
+                selected_agent(request),
+            )
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc)) from exc
 
     @router.get("/me/usage")
     def member_usage(user=Depends(require_user)):
@@ -306,12 +313,18 @@ def runtime_model_router(catalog, gateway):
         from ..capabilities import assignments
 
         with catalog.store.connect() as db:
-            return assignments(db, identity["user_id"])
+            return assignments(db, identity["runtime_id"])
 
     @router.get("/model-runtime/catalog")
     def runtime_catalog(identity=Depends(require_runtime)):
-        result = catalog.member_catalog(identity["user_id"])
-        catalog.observe(identity["runtime_id"], result["revision"])
+        try:
+            result = catalog.member_catalog(
+                identity["user_id"],
+                identity["runtime_id"],
+            )
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc)) from exc
+        catalog.observe(identity, result["revision"])
         return result
 
     @router.post("/model-runtime/v1/chat/completions")

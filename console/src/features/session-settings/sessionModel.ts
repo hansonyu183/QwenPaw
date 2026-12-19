@@ -1,3 +1,4 @@
+import { hubStorageKey } from "@/api/hubAgent";
 import { clearPendingThinking } from "./pendingThinking";
 import { request } from "@/api/request";
 import type { ActiveModelsInfo } from "@/api/types";
@@ -12,7 +13,7 @@ export interface SessionModel {
   model: string;
 }
 const key = (agent: string, session: string) =>
-  `qwenpaw-session-model:${agent}:${session}`;
+  hubStorageKey(`qwenpaw-session-model:${agent}:${session}`);
 type PendingModelSettings = Partial<SessionModel>;
 function readPendingSettings(
   agent: string,

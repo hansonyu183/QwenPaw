@@ -8,7 +8,6 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from qwenpaw.hub.control_app import create_hub_app
-from qwenpaw.hub.model_service.api_models import ModelBody
 from qwenpaw.hub.models import RuntimeSpec, RuntimeState
 
 
@@ -111,21 +110,19 @@ def create_lab(root, transport):
         models = {
             row["name"]: row for row in catalog.rows("hub_managed_models")
         }
-        pro = models["Pro"]
-        granted = bool(extra)
-        if (uid in pro["user_ids"]) != granted:
-            update = pro.copy()
-            users = set(update["user_ids"])
-            if granted:
-                users.add(uid)
-            else:
-                users.remove(uid)
-            update["user_ids"] = sorted(users)
-            model_id = update.pop("id")
-            catalog.save_model(ModelBody(**update), model_id)
         names = {"Pro" if template["pro"] else "Flash"}
-        if granted:
-            names.add("Pro")
+        with connect() as db:
+            if extra:
+                names.add("Pro")
+                db.execute(
+                    "INSERT OR REPLACE INTO hub_member_exceptions VALUES(?,?)",
+                    (uid, json.dumps({"models": {models["Pro"]["id"]: True}})),
+                )
+            else:
+                db.execute(
+                    "DELETE FROM hub_member_exceptions WHERE user_id=?",
+                    (uid,),
+                )
         return [
             {"provider_id": "hub-managed", "model": models[name]["id"]}
             for name in names
@@ -258,9 +255,14 @@ def create_lab(root, transport):
         admin(request)
         with connect() as db:
             db.execute(
-                "UPDATE hub_bindings SET template_id=? WHERE user_id=?",
-                (body["template"], uid),
+                "INSERT OR IGNORE INTO hub_grants VALUES(?,?)",
+                (uid, body["template"]),
             )
+            for table in ("hub_bindings", "hub_agents"):
+                db.execute(
+                    f"UPDATE {table} SET template_id=? WHERE user_id=?",
+                    (body["template"], uid),
+                )
             db.execute(
                 "INSERT INTO members(uid,template) VALUES (?,?) "
                 "ON CONFLICT(uid) DO UPDATE SET template=excluded.template,extra=0 "

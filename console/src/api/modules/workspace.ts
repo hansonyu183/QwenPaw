@@ -391,7 +391,7 @@ export const workspaceApi = {
 
   /** Returns the URL for the SSE file-watch stream (Coding Mode). */
   getWatchUrl: (root: WorkspaceRoot = "project") =>
-    `${getApiUrl("/workspace/watch")}?root=${encodeURIComponent(root)}`,
+    getApiUrl(`/workspace/watch?root=${encodeURIComponent(root)}`),
 
   /**
    * Returns the URL for a binary file (image, PDF, CSV) preview.

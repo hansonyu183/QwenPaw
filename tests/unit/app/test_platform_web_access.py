@@ -584,7 +584,7 @@ async def test_hub_bindings_are_scoped_to_local_user_and_runtime_owner(
     hub = HubPlatformConnections(
         tmp_path,
         SimpleNamespace(get_user=users.get),
-        SimpleNamespace(get=runtimes.get),
+        SimpleNamespace(get=runtimes.get, require_access=lambda _: None),
         SimpleNamespace(
             get_runtime_secret=lambda **kw: kw["runtime_id"],
             get_or_create_system_secret=lambda _name: (

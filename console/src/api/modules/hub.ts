@@ -2,7 +2,31 @@ import { clearAuthToken, getApiToken, getApiUrl } from "../config";
 import { responseErrorMessage } from "../error";
 import { addRouterBasename } from "../../utils/navigationMode";
 
+export interface HubAgent {
+  runtime_id: string;
+  name: string;
+  description: string;
+  avatar: string;
+  template_id: string;
+  template_name: string;
+  authorized: boolean;
+  enabled: boolean;
+  channels: string[];
+  runtime: string;
+  sync: string;
+  reason: string | null;
+}
+
+export interface HubDirectory {
+  templates: { id: string; name: string }[];
+  primary_template_id: string | null;
+  agents: HubAgent[];
+}
+
 export interface HubUser {
+  template_ids?: string[];
+  agent_count?: number;
+  primary_template_id?: string | null;
   user_id: string;
   username: string;
   role: "admin" | "user";
@@ -266,6 +290,7 @@ function listPath<T extends HubListParams>(path: string, params: T): string {
 }
 
 export const hubApi = {
+  listAgents: () => request<HubDirectory>("/hub/agents"),
   getHealth: () => request<HubHealth>("/hub/healthz"),
   me: () => request<HubUser>("/hub/me"),
   changePassword: (newPassword: string) =>

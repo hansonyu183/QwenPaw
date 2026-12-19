@@ -64,6 +64,7 @@ import { useAgentStore } from "@/stores/agentStore";
 import { supportsPortabilityImport } from "@/utils/agentBackend";
 import { openExternalLink } from "@/utils/openExternalLink";
 import GeneralSettings from "./GeneralSettings";
+import HubAgentSelector from "@/components/AgentSelector/HubAgentSelector";
 import SettingsAgentSelector from "./SettingsAgentSelector";
 import styles from "./index.module.less";
 import {
@@ -358,7 +359,9 @@ export default function SettingsCenter({
   const { isDark } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
-  const hubMode = useContext(HubModeContext);
+  const AgentSelector = useContext(HubModeContext)
+    ? HubAgentSelector
+    : SettingsAgentSelector;
   const routes = useRoutes();
   const pluginSearch = usePluginSettingsSearch();
   const selectedAgent = useAgentStore((state) => state.selectedAgent);
@@ -864,11 +867,10 @@ export default function SettingsCenter({
               ]),
             }))}
           />
-          {!hubMode &&
-            activePage?.routeId &&
+          {activePage?.routeId &&
             SETTINGS_GROUPS[1].pages.some(
               (page) => page.key === activePage.key,
-            ) && <SettingsAgentSelector />}
+            ) && <AgentSelector />}
         </div>
         <aside className={styles.sidebar}>
           <Button
@@ -899,9 +901,7 @@ export default function SettingsCenter({
               {visibleGroups.map((group) => (
                 <section key={group.key} className={styles.navGroup}>
                   <h2>{t(group.labelKey, group.fallback)}</h2>
-                  {!hubMode && group.key === "agent-configuration" && (
-                    <SettingsAgentSelector />
-                  )}
+                  {group.key === "agent-configuration" && <AgentSelector />}
                   {group.pages.map((page) => {
                     const Icon = page.Icon;
                     return (

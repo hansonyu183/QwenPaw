@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { App, Button, Modal, Select, Space, Table, Tag } from "antd";
+import { App, Button, Modal, Select, Table, Tag } from "antd";
 import { useTranslation } from "react-i18next";
 import {
   governanceRequest as request,
@@ -15,13 +15,10 @@ type Exceptions = {
   token_limit?: number | null;
 };
 type Member = {
-  template_id: string;
+  template_id: string | null;
   exceptions: Exceptions;
   effective: Policy;
   usage: { actual: number };
-  runtime: string;
-  sync: string;
-  reason?: string;
 };
 
 export default function MemberPolicy({
@@ -66,17 +63,14 @@ export default function MemberPolicy({
       setBusy(false);
     }
   };
-  const submit = async (retry: boolean) => {
+  const submit = async () => {
     setBusy(true);
     try {
-      if (retry) await request(path + "/retry", "POST");
-      else
-        await request(path, "PUT", {
-          ...delta,
-          template_id: data?.template_id,
-          token_limit:
-            mode === "inherit" ? undefined : budgetLimit(mode, amount),
-        });
+      await request(path, "PUT", {
+        ...delta,
+        template_id: data?.template_id,
+        token_limit: mode === "inherit" ? undefined : budgetLimit(mode, amount),
+      });
       message.success(t("hub.templates.saved"));
     } catch (e) {
       message.error((e as Error).message);
@@ -107,36 +101,15 @@ export default function MemberPolicy({
           onCancel={() => {
             if (!busy) setData(undefined);
           }}
-          onOk={() => submit(false)}
+          onOk={submit}
           okText={t("common.save")}
           confirmLoading={busy}
           okButtonProps={{
-            disabled: mode === "limited" && (!amount || amount < 1),
+            disabled:
+              !data.template_id ||
+              (mode === "limited" && (!amount || amount < 1)),
           }}
         >
-          <Space wrap>
-            <Tag>{t("hub.runtimeStates." + data.runtime)}</Tag>
-            <Tag
-              color={
-                data.sync === "failed"
-                  ? "error"
-                  : data.sync === "verified"
-                  ? "success"
-                  : "default"
-              }
-            >
-              {t("hub.templates." + data.sync)}
-            </Tag>
-            {data.reason && <span role="alert">{data.reason}</span>}
-            {data.sync === "failed" && (
-              <Button disabled={busy} onClick={() => submit(true)}>
-                {t("common.retry")}
-              </Button>
-            )}
-            <Button disabled={busy} onClick={load}>
-              {t("common.refresh")}
-            </Button>
-          </Space>
           <p>
             {t("hub.governance.users.monthlyUsage")} · {data.usage.actual} /{" "}
             {data.effective.token_limit ?? t("hub.governance.budget.unlimited")}

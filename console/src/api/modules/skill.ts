@@ -72,10 +72,6 @@ export function invalidateSkillCache(options?: {
   }
 }
 
-function getStreamApiUrl(): string {
-  return getApiUrl("").replace(/\/$/, "");
-}
-
 async function _uploadZip(
   endpoint: string,
   file: File,
@@ -575,9 +571,7 @@ export const skillApi = {
     signal: AbortSignal,
     language: string = "en",
   ): Promise<void> {
-    const apiUrl = getStreamApiUrl();
-
-    const response = await fetch(`${apiUrl}/skills/ai/optimize/stream`, {
+    const response = await fetch(getApiUrl("/skills/ai/optimize/stream"), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

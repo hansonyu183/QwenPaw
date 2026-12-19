@@ -14,13 +14,15 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import {
   useEffect,
   useLayoutEffect,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
 import enUS from "antd/locale/en_US";
 import { useUiLocale } from "./hooks/useUiLocale";
-import { HubModeContext } from "./contexts/HubModeContext";
+import { bindHubAgent, HUB_AGENT_KEY } from "./api/hubAgent";
+import { HubModeContext, HubDirectoryContext } from "./contexts/HubModeContext";
 import { useAgentStore } from "./stores/agentStore";
 import MainLayout from "./layouts/MainLayout";
 import { useTheme } from "./contexts/ThemeContext";
@@ -41,6 +43,7 @@ import {
 } from "./utils/navigationMode";
 
 const LoginPage = lazyImportWithRetry("./pages/Login/index");
+const HubAgents = lazy(() => import("./pages/Hub/governance/HubAgents"));
 const HubPage = lazyImportWithRetry("./pages/Hub/index");
 // Desktop OS shell. Uses React.lazy (not lazyImportWithRetry, which only
 // resolves the ./pages/** glob) so it can load from ./os/.
@@ -54,7 +57,7 @@ import {
   type BackendInfo,
 } from "./auth/gate";
 import type { AuthStatusResponse } from "./api/modules/auth";
-import { hubApi, type HubHealth } from "./api/modules/hub";
+import { hubApi, type HubHealth, type HubDirectory } from "./api/modules/hub";
 import { isTauri } from "@tauri-apps/api/core";
 import { useDesktopTrayLabels } from "./tauri/useDesktopTrayLabels";
 import { isDesktopTauriRuntime } from "./utils/openExternalLink";
@@ -205,6 +208,8 @@ export function RuntimeAvailabilityGuard({
   enabled: boolean;
 }) {
   const { t } = useTranslation();
+  const directory = useRef<HubDirectory>();
+  const [manage, setManage] = useState(false);
   const [health, setHealth] = useState<HubHealth | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const [restarting, setRestarting] = useState(false);
@@ -215,10 +220,22 @@ export function RuntimeAvailabilityGuard({
     let cancelled = false;
     setHealth(null);
     setErrorMessage("");
-    hubApi
-      .getHealth()
+    (directory.current
+      ? Promise.resolve(directory.current)
+      : hubApi.listAgents()
+    )
+      .then((next) => {
+        if (cancelled) return;
+        const selected = sessionStorage.getItem(HUB_AGENT_KEY);
+        const available = next.agents.filter((a) => a.enabled && a.authorized);
+        const agent =
+          available.find((a) => a.runtime_id === selected) ?? available[0];
+        bindHubAgent(agent?.runtime_id);
+        directory.current = next;
+        return hubApi.getHealth();
+      })
       .then((nextHealth) => {
-        if (!cancelled) setHealth(nextHealth);
+        if (!cancelled && nextHealth) setHealth(nextHealth);
       })
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -237,6 +254,7 @@ export function RuntimeAvailabilityGuard({
     if (
       !enabled ||
       !health?.runtime_available ||
+      health.runtime_desired_state === "stopped" ||
       !["created", "starting", "stopped"].includes(health.runtime_state || "")
     ) {
       return;
@@ -283,54 +301,74 @@ export function RuntimeAvailabilityGuard({
       />
     );
   }
-  if (health?.runtime_desired_state === "stopped") {
-    const ownerCanStart = health.runtime_start_policy === "owner_allowed";
+  if (manage || (health?.runtime_available && !health.runtime_state)) {
     return (
-      <BackendLoadingPage
-        status="error"
-        elapsed={0}
-        totalSec={1}
-        statusText={t(
-          ownerCanStart
-            ? "account.runtimeStoppedTitle"
-            : "account.runtimeDisabledTitle",
-        )}
-        hintText={t(
-          ownerCanStart
-            ? "account.runtimeStoppedDescription"
-            : "account.runtimeDisabledDescription",
-        )}
-        errorMessage={errorMessage}
-        onRetry={restartRuntime}
-        retryLabel={
-          restarting
-            ? t("account.runtimeRestarting")
-            : t("account.runtimeRestart")
-        }
-        showRetry={ownerCanStart}
-        retryDisabled={restarting}
-      />
+      <ChunkRecoverySuspense fallback={null}>
+        <HubAgents withoutRuntime />
+      </ChunkRecoverySuspense>
     );
   }
-  if (health?.runtime_available && health.runtime_state === "failed") {
+  const manageButton = (
+    <button
+      type="button"
+      onClick={() => setManage(true)}
+      style={{ position: "fixed", right: 20, top: 20, zIndex: 1 }}
+    >
+      {t("agent.management")}
+    </button>
+  );
+
+  const stopped = health?.runtime_desired_state === "stopped";
+  if (
+    stopped ||
+    (health?.runtime_available && health.runtime_state === "failed")
+  ) {
+    const ownerCanStart =
+      !stopped || health.runtime_start_policy === "owner_allowed";
     return (
-      <BackendLoadingPage
-        status="error"
-        elapsed={0}
-        totalSec={1}
-        errorMessage={health.runtime_last_error || errorMessage}
-        onRetry={restartRuntime}
-        retryLabel={
-          restarting
-            ? t("account.runtimeRestarting")
-            : t("account.runtimeRestart")
-        }
-        retryDisabled={restarting}
-      />
+      <>
+        {manageButton}
+        <BackendLoadingPage
+          status="error"
+          elapsed={0}
+          totalSec={1}
+          statusText={
+            stopped
+              ? t(
+                  ownerCanStart
+                    ? "account.runtimeStoppedTitle"
+                    : "account.runtimeDisabledTitle",
+                )
+              : undefined
+          }
+          hintText={
+            stopped
+              ? t(
+                  ownerCanStart
+                    ? "account.runtimeStoppedDescription"
+                    : "account.runtimeDisabledDescription",
+                )
+              : undefined
+          }
+          errorMessage={health.runtime_last_error || errorMessage}
+          onRetry={restartRuntime}
+          retryLabel={
+            restarting
+              ? t("account.runtimeRestarting")
+              : t("account.runtimeRestart")
+          }
+          showRetry={ownerCanStart}
+          retryDisabled={restarting}
+        />
+      </>
     );
   }
   if (health?.runtime_available && health.runtime_state === "running") {
-    return <>{children}</>;
+    return (
+      <HubDirectoryContext.Provider value={directory.current}>
+        {children}
+      </HubDirectoryContext.Provider>
+    );
   }
 
   if (health?.runtime_available) {
@@ -348,13 +386,19 @@ export function RuntimeAvailabilityGuard({
   if (health) return null;
 
   return (
-    <BackendLoadingPage
-      status="error"
-      elapsed={0}
-      totalSec={1}
-      errorMessage={errorMessage}
-      onRetry={() => setRetryKey((current) => current + 1)}
-    />
+    <>
+      {manageButton}
+      <BackendLoadingPage
+        status="error"
+        elapsed={0}
+        totalSec={1}
+        errorMessage={errorMessage}
+        onRetry={() => {
+          directory.current = undefined;
+          setRetryKey((current) => current + 1);
+        }}
+      />
+    </>
   );
 }
 

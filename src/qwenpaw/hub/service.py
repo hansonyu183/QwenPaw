@@ -64,6 +64,8 @@ class RuntimeService:
         self.registry = registry
         self.provisioners = dict(provisioners)
         self.credential_provider = credential_provider
+        self.require_access: Callable[[RuntimeRecord], None] = lambda _: None
+        self.disconnect: Callable[[str], None] = lambda _: None
         self.profile_provider: Callable[
             [RuntimeRecord],
             Mapping[str, object],
@@ -131,14 +133,6 @@ class RuntimeService:
             metadata[provisioner_name] = normalized_config
         if self.registry.get(spec.runtime_id) is not None:
             raise ValueError(f"Runtime already exists: {spec.runtime_id}")
-        if any(
-            record.tenant_id == spec.tenant_id
-            for record in self.registry.list()
-        ):
-            raise ValueError(
-                f"Tenant already has a runtime: {spec.tenant_id}",
-            )
-
         runtime_root = self._runtime_root(spec.runtime_id)
         record = RuntimeRecord(
             runtime_id=spec.runtime_id,
@@ -222,6 +216,7 @@ class RuntimeService:
     def _start_locked(self, runtime_id: str) -> RuntimeRecord:
         """Start a runtime while the lifecycle lock is held."""
         record = self._status_locked(runtime_id)
+        self.require_access(record)
         if record.state is RuntimeState.RUNNING:
             return record
         if not is_loopback_host(record.host):
@@ -290,12 +285,18 @@ class RuntimeService:
         """Stop a runtime through its configured provisioner."""
         with self._runtime_lock(runtime_id):
             record = self.get(runtime_id)
+            self.disconnect(runtime_id)
             requested = replace(
                 record,
                 desired_state=RuntimeState.STOPPED,
                 start_policy=start_policy,
             )
-            stopped = self._provisioner(requested).stop(requested)
+            try:
+                stopped = self._provisioner(requested).stop(requested)
+            except Exception:
+                # Never restore a runtime whose stop has not yet succeeded.
+                self.registry.save(requested)
+                raise
             return self.registry.save(stopped)
 
     def restart(
@@ -332,6 +333,7 @@ class RuntimeService:
                         desired_state=RuntimeState.STOPPED,
                     )
                 )
+                self.disconnect(runtime_id)
                 stopped = self._provisioner(requested).stop(requested)
                 record = self.registry.save(stopped)
             reconciled = replace(
@@ -359,12 +361,14 @@ class RuntimeService:
         """Recreate a Docker runtime with the current global image policy."""
         with self._runtime_lock(runtime_id):
             record = self.get(runtime_id)
+            self.require_access(record)
             if record.provisioner != "docker":
                 raise ValueError("Only Docker runtimes can be rebuilt.")
             if record.state in {
                 RuntimeState.STARTING,
                 RuntimeState.RUNNING,
             }:
+                self.disconnect(runtime_id)
                 record = self._provisioner(record).stop(record)
             metadata = dict(record.metadata)
             metadata["docker"] = self.provisioners["docker"].validate_config(

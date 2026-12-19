@@ -1,3 +1,4 @@
+import { hubStorageKey, hubAgentId } from "@/api/hubAgent";
 import { create } from "zustand";
 import {
   createClientMessageId,
@@ -149,7 +150,7 @@ interface PersistedQueue {
 }
 
 export function getStorageKey(sessionId: string): string {
-  return `${STORAGE_PREFIX}${sessionId}`;
+  return hubStorageKey(`${STORAGE_PREFIX}${sessionId}`);
 }
 
 /** Read main's business-parameter snapshots through the SDK 1.2 queue shape. */
@@ -252,6 +253,7 @@ export function nextQueueId(): string {
 // ---------------------------------------------------------------------------
 
 type BroadcastPayload = {
+  scope?: string;
   type:
     | "enqueue"
     | "remove"
@@ -285,7 +287,7 @@ function broadcast(payload: BroadcastPayload) {
   const ch = getChannel();
   if (ch) {
     try {
-      ch.postMessage(payload);
+      ch.postMessage(hubAgentId ? { ...payload, scope: hubAgentId } : payload);
     } catch {
       // ignore
     }
@@ -849,7 +851,8 @@ if (typeof window !== "undefined") {
   if (ch) {
     ch.addEventListener("message", (event: MessageEvent<BroadcastPayload>) => {
       const data = event.data;
-      if (!data || typeof data !== "object") return;
+      if (!data || typeof data !== "object" || data.scope !== hubAgentId)
+        return;
       const store = useMessageQueueStore.getState();
       if (data.type === "migrate") {
         // Source cleared, destination set with merged items.
@@ -880,8 +883,9 @@ if (typeof window !== "undefined") {
   // storage event: fallback for environments without BroadcastChannel, and
   // also covers the case where another tab wrote without our channel.
   window.addEventListener("storage", (event) => {
-    if (!event.key || !event.key.startsWith(STORAGE_PREFIX)) return;
-    const sessionId = event.key.slice(STORAGE_PREFIX.length);
+    const prefix = getStorageKey("");
+    if (!event.key || !event.key.startsWith(prefix)) return;
+    const sessionId = event.key.slice(prefix.length);
     const store = useMessageQueueStore.getState();
     if (event.newValue == null) {
       store.applyRemoteItems(sessionId, []);

@@ -205,6 +205,28 @@ class TenantCredentialVault:
                 raise KeyError(cache_key)
         self._cache.pop(cache_key, None)
 
+    def delete_runtime_credentials(
+        self,
+        db,
+        tenant_id: str,
+        runtime_id: str,
+    ) -> None:
+        """Forget one Agent's credentials without changing shared tenant values."""
+        for tenant, scope in (
+            (tenant_id, f"runtime:{runtime_id}"),
+            (
+                _SYSTEM_TENANT_ID,
+                self._runtime_control_scope(tenant_id, runtime_id),
+            ),
+        ):
+            db.execute(
+                "DELETE FROM tenant_credentials WHERE tenant_id=? AND scope=?",
+                (tenant, scope),
+            )
+            for key in list(self._cache):
+                if key[:2] == (tenant, scope):
+                    del self._cache[key]
+
     def resolve_environment(
         self,
         *,

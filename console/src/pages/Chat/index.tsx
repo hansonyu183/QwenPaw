@@ -347,7 +347,7 @@ import {
   recoverLegacyDraftQueue,
   type QueueItem,
   MAX_QUEUE_SIZE,
-  STORAGE_PREFIX,
+  getStorageKey,
   findQueueItemSessionId,
   withSendLock,
   withBackgroundSendLock,
@@ -732,10 +732,11 @@ async function startBackgroundQueue(
  * and any that already have an active background sender).
  */
 function startAllBackgroundQueues(excludeSessionId?: string) {
+  const prefix = getStorageKey("");
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
-    if (!key || !key.startsWith(STORAGE_PREFIX)) continue;
-    const sessionId = key.slice(STORAGE_PREFIX.length);
+    if (!key || !key.startsWith(prefix)) continue;
+    const sessionId = key.slice(prefix.length);
     if (sessionId === excludeSessionId || isDraftQueueKey(sessionId)) continue;
     // Skip sessions already running a background sender
     if (hasBackgroundQueue(sessionId)) continue;

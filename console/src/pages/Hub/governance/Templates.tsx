@@ -1,8 +1,6 @@
-import MemberPolicy from "./MemberPolicy";
 import { LANGUAGE_OPTIONS } from "@/constants/agentLanguages";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import {
-  App,
   Button,
   Checkbox,
   Form,
@@ -15,42 +13,16 @@ import {
   Tag,
 } from "antd";
 import { useTranslation } from "react-i18next";
+import { type UsageReport } from "../../../api/modules/hubGovernance";
+
+import { useGovernanceSave } from "./useGovernanceSave";
+import { PolicyFields } from "./Capabilities";
 import {
-  governanceRequest as request,
-  type UsageReport,
-} from "../../../api/modules/hubGovernance";
-
-import { PolicyFields, type Policy } from "./Capabilities";
-const endpoint = "admin/templates";
-type Fields = {
-  name: string;
-  description: string;
-  language: string;
-  prompt: string;
-  is_default: boolean;
-  policy?: Policy;
-};
-type Template = Fields & {
-  id: string;
-  user_ids: string[];
-  sync?: Record<string, string>;
-};
-
-function useTemplates() {
-  const [templates, setTemplates] = useState<Template[]>([]);
-  const { message } = App.useApp();
-  const load = useCallback(
-    () =>
-      request<Template[]>(endpoint)
-        .then(setTemplates)
-        .catch((e) => message.error(e.message)),
-    [message],
-  );
-  useEffect(() => {
-    void load();
-  }, [load]);
-  return { templates, load };
-}
+  endpoint,
+  useTemplates,
+  type Fields,
+  type Template,
+} from "./useTemplates";
 
 export function TemplateField() {
   const { templates } = useTemplates();
@@ -71,31 +43,24 @@ export function TemplateField() {
 
 export default function Templates({
   members,
+  onChange,
+  catalog,
 }: {
-  members: UsageReport["members"];
+  catalog: ReturnType<typeof useTemplates>;
+  onChange: () => void;
+  members: Pick<UsageReport["members"][number], "user_id" | "username">[];
 }) {
   const { t } = useTranslation();
-  const { message } = App.useApp();
-  const { templates, load } = useTemplates();
+  const { templates, load } = catalog;
   const [editing, setEditing] = useState<Partial<Template>>();
   const [target, setTarget] = useState<Template>();
   const [users, setUsers] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
   const [form] = Form.useForm<Fields>();
-  const submit = async (path: string, method: string, body?: unknown) => {
-    setBusy(true);
-    try {
-      await request(path, method, body);
-      setEditing(undefined);
-      setTarget(undefined);
-      message.success(t("hub.templates.saved"));
-    } catch (e) {
-      message.error((e as Error).message);
-    } finally {
-      await load();
-      setBusy(false);
-    }
-  };
+  const { busy, submit } = useGovernanceSave(() => {
+    if (target) onChange();
+    setEditing(undefined);
+    setTarget(undefined);
+  }, load);
   const names = new Map(members.map((m) => [m.user_id, m.username]));
   return (
     <>
@@ -123,20 +88,7 @@ export default function Templates({
             title: t("hub.templates.members"),
             render: (_, item) =>
               item.user_ids.map((id) => (
-                <Space key={id}>
-                  <MemberPolicy
-                    uid={id}
-                    name={names.get(id) ?? id}
-                    onChange={load}
-                  />
-                  {item.sync?.[id] && (
-                    <Tag
-                      color={item.sync[id] === "failed" ? "error" : "default"}
-                    >
-                      {t("hub.templates." + item.sync[id])}
-                    </Tag>
-                  )}
-                </Space>
+                <Tag key={id}>{names.get(id) ?? id}</Tag>
               )),
           },
           {
@@ -252,15 +204,13 @@ export default function Templates({
         confirmLoading={busy}
         okButtonProps={{ disabled: !users.length }}
         onOk={() =>
-          submit(endpoint + "/assign", "PUT", {
-            template_id: target?.id,
+          submit("admin/grants", "PUT", {
+            template_ids: [target?.id],
             user_ids: users,
           })
         }
       >
-        <p>
-          {t("hub.templates.warning")} {t("hub.templates.restart")}
-        </p>
+        <p>{t("hub.templates.warning")}</p>
         <Select
           style={{ width: "100%" }}
           mode="multiple"

@@ -1113,6 +1113,16 @@ export default function HubPage() {
                       className={styles.filterSelect}
                       onChange={setAuditAction}
                       options={[
+                        "agent.create",
+                        "agent.edit",
+                        "agent.start",
+                        "agent.stop",
+                        "agent.delete",
+                        "agent.sync",
+                        "agent.retry",
+                        "agent.readback",
+                        "grant.add",
+                        "grant.replace",
                         "runtime.create",
                         "runtime.start",
                         "runtime.stop",
@@ -2124,9 +2134,9 @@ function AuditTable({
               <td>
                 <strong>{event.resource_id}</strong>
                 <small>{event.resource_type}</small>
-                {["member", "template"].includes(event.resource_type) && (
-                  <small>{JSON.stringify(event.detail)}</small>
-                )}
+                {["agent", "grant", "member", "template"].includes(
+                  event.resource_type,
+                ) && <small>{JSON.stringify(event.detail)}</small>}
               </td>
               <td>
                 <Tag color={event.outcome === "success" ? "success" : "error"}>

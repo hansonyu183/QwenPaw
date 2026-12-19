@@ -66,14 +66,10 @@ export const chatApi = {
       return filename;
     const cleaned = filename.replace(/^\/+/, "");
     const path = `${FILES_PREVIEW}/${cleaned}`;
-    const url = getApiUrl(path);
-
     const token = getApiToken();
-    if (token) {
-      return `${url}?token=${encodeURIComponent(token)}`;
-    }
-
-    return url;
+    return getApiUrl(
+      token ? `${path}?token=${encodeURIComponent(token)}` : path,
+    );
   },
   listChats: (params?: {
     user_id?: string;

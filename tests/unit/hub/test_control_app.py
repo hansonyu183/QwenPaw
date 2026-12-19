@@ -165,6 +165,11 @@ def _register(client: TestClient, username: str) -> str:
     return str(response.json()["token"])
 
 
+def _first_agent(client: TestClient, token: str) -> str:
+    response = client.get("/api/hub/agents", headers=_headers(token))
+    return response.raise_for_status().json()["agents"][0]["runtime_id"]
+
+
 def _create_user(client: TestClient, username: str) -> tuple[HubUser, str]:
     auth = client.app.state.auth_service
     user = auth.create_user(
@@ -257,6 +262,30 @@ def test_websocket_proxy_relays_real_text_and_binary_frames(
                     assert websocket.receive_text() == "hello"
                     websocket.send_bytes(b"binary")
                     assert websocket.receive_bytes() == b"binary"
+                    runtime = client.get(
+                        "/api/hub/runtimes",
+                        headers=_headers(token),
+                    ).json()["items"][0]
+                    client.put(
+                        f"/api/hub/admin/users/{runtime['owner_user_id']}/grants",
+                        headers=_headers(token),
+                        json={"template_ids": [], "confirm_count": 1},
+                    ).raise_for_status()
+                    for path in [
+                        f"/api/hub/runtimes/{runtime['runtime_id']}/start",
+                        f"/api/hub/runtimes/{runtime['runtime_id']}/rebuild",
+                        "/api/hub/me/runtime/restart",
+                    ]:
+                        assert (
+                            client.post(
+                                path,
+                                headers=_headers(token),
+                            ).status_code
+                            == 403
+                        )
+                    websocket.send_text("stale connection")
+                    with pytest.raises(WebSocketDisconnect):
+                        websocket.receive_text()
         finally:
             server.shutdown()
             thread.join(timeout=2)
@@ -276,6 +305,69 @@ def test_websocket_proxy_rejects_unavailable_runtime(tmp_path: Path) -> None:
                 pass
 
     assert caught.value.code == 1013
+
+
+def test_explicit_agent_selection_cannot_fall_back_to_another_runtime(
+    tmp_path: Path,
+) -> None:
+    with _client(tmp_path) as client:
+        owner = _register(client, "owner")
+        member, _ = _create_user(client, "member")
+        foreign_id = f"personal-{member.user_id[:24]}"
+        headers = {**_headers(owner), "X-Hub-Agent-Id": foreign_id}
+        for path in ["/api/hub/healthz", "/api/chats", "/api/hub/me/models"]:
+            assert client.get(path, headers=headers).status_code == 403
+        assert (
+            client.post(
+                f"/api/hub/me/runtime/restart?hub_agent_id={foreign_id}",
+                headers=_headers(owner),
+            ).status_code
+            == 403
+        )
+        with pytest.raises(WebSocketDisconnect) as caught:
+            with client.websocket_connect(
+                f"/api/ws/chrome?hub_agent_id={foreign_id}",
+                headers=_headers(owner),
+            ):
+                pass
+        assert caught.value.code == 4403
+        assert (
+            client.post(
+                "/api/hub/runtimes",
+                headers=_headers(owner),
+                json={"runtime_id": foreign_id, "auto_start": True},
+            ).status_code
+            == 403
+        )
+        assert client.app.state.runtime_service.registry.list() == []
+
+
+def test_hub_restart_restores_running_agents_only(tmp_path):
+    with _client(tmp_path) as client:
+        token = _register(client, "owner")
+        client.headers.update(_headers(token))
+        first = client.post("/api/hub/me/runtime/restart").json()["runtime_id"]
+        second, paused = [
+            client.post(
+                "/api/hub/agents",
+                json=dict(name=name, template_id="default"),
+            )
+            .raise_for_status()
+            .json()["runtime_id"]
+            for name in ["Work", "Paused"]
+        ]
+        client.post(f"/api/hub/runtimes/{paused}/stop").raise_for_status()
+
+    with _client(tmp_path) as client:
+        items = client.get(
+            "/api/hub/runtimes",
+            headers=_headers(token),
+        ).json()["items"]
+        assert {r["runtime_id"]: r["state"] for r in items} == {
+            first: "running",
+            second: "running",
+            paused: "stopped",
+        }
 
 
 def test_public_version_does_not_create_runtime(
@@ -521,7 +613,7 @@ def test_unavailable_provisioner_keeps_control_plane_in_safe_mode(
         )
         created = client.post(
             "/api/hub/runtimes",
-            json={"runtime_id": "blocked-runtime"},
+            json={"runtime_id": _first_agent(client, token)},
             headers=_headers(token),
         )
         proxied = client.get(
@@ -655,13 +747,13 @@ def test_runtime_ownership_and_admin_user_management(tmp_path: Path) -> None:
 
         created = client.post(
             "/api/hub/runtimes",
-            json={"runtime_id": "admin-runtime"},
+            json={"runtime_id": _first_agent(client, admin_token)},
             headers=_headers(admin_token),
         )
         assert created.status_code == 201
 
         forbidden = client.get(
-            "/api/hub/runtimes/admin-runtime",
+            f"/api/hub/runtimes/{_first_agent(client, admin_token)}",
             headers=_headers(user_token),
         )
         assert forbidden.status_code == 404
@@ -682,7 +774,7 @@ def test_runtime_ownership_and_admin_user_management(tmp_path: Path) -> None:
             headers=_headers(admin_token),
         )
         assert {item["runtime_id"] for item in admin_list.json()["items"]} == {
-            "admin-runtime",
+            _first_agent(client, admin_token),
         }
 
         denied_users = client.get(
@@ -737,7 +829,10 @@ def test_settings_apply_immediately_and_reject_stale_revision(
         )
         blocked = client.post(
             "/api/hub/runtimes",
-            json={"runtime_id": "over-quota", "auto_start": True},
+            json={
+                "runtime_id": _first_agent(client, admin_token),
+                "auto_start": True,
+            },
             headers=_headers(admin_token),
         )
         stale = client.put(
@@ -848,7 +943,10 @@ def test_standard_api_proxies_to_personal_runtime(tmp_path: Path) -> None:
         assert runtimes["total"] == 1
         assert runtimes["items"][0]["state"] == "running"
         assert runtimes["items"][0]["owner_user_id"]
-        assert runtimes["items"][0]["metadata"]["hub_default"] is True
+        assert runtimes["items"][0]["runtime_id"] == _first_agent(
+            client,
+            token,
+        )
 
 
 @pytest.mark.parametrize("path", ["runtime-probe", "models"])
@@ -1207,7 +1305,7 @@ def test_proxy_does_not_time_out_stream_after_response_headers(
     assert response.text == "event: complete\n\n"
 
 
-def test_deleted_personal_runtime_is_recreated_on_next_proxy(
+def test_deleted_personal_runtime_is_recreated_on_explicit_restart(
     tmp_path: Path,
 ) -> None:
     async def proxy_handler(request: httpx.Request) -> httpx.Response:
@@ -1235,7 +1333,13 @@ def test_deleted_personal_runtime_is_recreated_on_next_proxy(
             f"/api/hub/runtimes/{runtime_id}",
             headers=_headers(admin_token),
         )
-        recreated_response = client.get("/api/probe", headers=member_headers)
+        assert (
+            client.get("/api/probe", headers=member_headers).status_code == 423
+        )
+        recreated_response = client.post(
+            "/api/hub/me/runtime/restart",
+            headers=member_headers,
+        )
         recreated = client.app.state.runtime_service.get(runtime_id)
 
         assert stopped.status_code == 200
@@ -1566,7 +1670,7 @@ def test_operations_overview_and_audit_are_real_and_sanitized(
         )
         created = client.post(
             "/api/hub/runtimes",
-            json={"runtime_id": "audited-runtime"},
+            json={"runtime_id": _first_agent(client, token)},
             headers=_headers(token),
         )
 
@@ -1803,7 +1907,7 @@ def test_failed_runtime_creation_is_audited(tmp_path: Path) -> None:
         token = _register(client, "owner")
         created = client.post(
             "/api/hub/runtimes",
-            json={"runtime_id": "blocked-runtime"},
+            json={"runtime_id": _first_agent(client, token)},
             headers=_headers(token),
         )
 
@@ -1816,7 +1920,7 @@ def test_failed_runtime_creation_is_audited(tmp_path: Path) -> None:
         assert created.status_code == 503
         assert audit.json()["total"] == 1
         assert events[0]["outcome"] == "failure"
-        assert events[0]["resource_id"] == "blocked-runtime"
+        assert events[0]["resource_id"] == _first_agent(client, token)
         assert "sandbox unavailable" in events[0]["detail"]["reason"]
 
 
@@ -1885,7 +1989,7 @@ def test_audit_store_failure_keeps_runtime_error_status(
         ):
             created = client.post(
                 "/api/hub/runtimes",
-                json={"runtime_id": "blocked-runtime"},
+                json={"runtime_id": _first_agent(client, token)},
                 headers=_headers(token),
             )
 
@@ -2332,7 +2436,7 @@ def test_community_password_through_authenticated_hub(
         assert service.connect_password.await_count == 1
 
 
-def test_template_onboarding_and_reassignment(admin_client):
+def test_template_onboarding_and_additive_grants(admin_client):
     client, token = admin_client
     client.headers["Authorization"] = "Bearer " + token
     url = "/api/hub/admin/templates"
@@ -2367,18 +2471,19 @@ def test_template_onboarding_and_reassignment(admin_client):
 
     assert members()["Office"] == {a, c}
     client.put(
-        url + "/assign",
+        "/api/hub/admin/grants",
         json={
-            "template_id": template["id"],
+            "template_ids": [template["id"]],
             "user_ids": [a, b, *default["user_ids"]],
         },
     ).raise_for_status()
     assert members()["Office"] == {a, b, c, *default["user_ids"]}
     assert client.delete(target).status_code == 409
-    client.delete(url + "/" + default["id"]).raise_for_status()
+    assert members()[default["name"]] == {b, *default["user_ids"]}
+    assert client.delete(url + "/" + default["id"]).status_code == 409
 
 
-def test_adoption_binds_only_missing_users(tmp_path):
+def test_restart_does_not_regrant_after_revocation(tmp_path):
     url = "/api/hub/admin/templates"
     with _client(tmp_path) as client:
         headers = _headers(_register(client, "owner"))
@@ -2394,17 +2499,19 @@ def test_adoption_binds_only_missing_users(tmp_path):
                 "is_default": True,
             },
         ).json()
-    # Reproduce a database containing an account predating template management.
-    with closing(sqlite3.connect(tmp_path / "control.db")) as db, db:
-        db.execute("DELETE FROM hub_bindings WHERE user_id=?", (user.user_id,))
+        client.put(
+            f"/api/hub/admin/users/{user.user_id}/grants",
+            headers=headers,
+            json={"template_ids": [], "confirm_count": 1},
+        ).raise_for_status()
     with _client(tmp_path) as client:
         templates = client.get(url, headers=headers).raise_for_status().json()
         assigned = {item["id"]: item["user_ids"] for item in templates}
-        assert assigned[other["id"]] == [user.user_id]
+        assert assigned[other["id"]] == []
         assert assigned[first["id"]] == first["user_ids"]
 
 
-def test_reassignment_clears_only_transferred_users_budget(admin_client):
+def test_primary_template_change_preserves_member_budget(admin_client):
     client, token = admin_client
     client.headers.update(_headers(token))
     url = "/api/hub/admin/templates"
@@ -2421,8 +2528,11 @@ def test_reassignment_clears_only_transferred_users_budget(admin_client):
 
     def transfer(template_id):
         client.put(
-            url + "/assign",
-            json={"template_id": template_id, "user_ids": [user.user_id]},
+            f"/api/hub/admin/users/{user.user_id}/grants",
+            json={
+                "template_ids": [first["id"], other["id"]],
+                "primary_template_id": template_id,
+            },
         ).raise_for_status()
         members = client.get("/api/hub/admin/usage").json()["members"]
         return next(
@@ -2430,7 +2540,7 @@ def test_reassignment_clears_only_transferred_users_budget(admin_client):
         )
 
     assert transfer(first["id"])["token_limit"] == 123
-    assert transfer(other["id"])["inherits_budget"]
+    assert transfer(other["id"])["token_limit"] == 123
 
 
 def test_template_rejects_invalid_grants_and_personal_secrets(admin_client):
@@ -2484,7 +2594,7 @@ def test_template_batch_reuses_catalog_and_syncs_changed_members(admin_client):
     def receipts():
         with store.connect() as db:
             return dict(
-                db.execute("SELECT user_id,receipt FROM hub_member_sync"),
+                db.execute("SELECT runtime_id,receipt FROM hub_agent_sync"),
             )
 
     connect = store.connect
@@ -2517,8 +2627,308 @@ def test_template_batch_reuses_catalog_and_syncs_changed_members(admin_client):
     body["policy"]["capabilities"]["skill/test"] = "required"
     client.put(target, json=body).raise_for_status()
     second = receipts()
-    assert second[member.user_id] == first[member.user_id]
+    agent_id = f"personal-{member.user_id[:24]}"
+    assert second[agent_id] == first[agent_id]
     assert second != first
     client.put(target, json={**body, "prompt": "Revised"}).raise_for_status()
     final = receipts()
     assert all(final[uid] != receipt for uid, receipt in second.items())
+
+
+def test_retry_changes_only_the_selected_agent_of_the_same_user(admin_client):
+    client, token = admin_client
+    client.headers.update(_headers(token))
+    templates = "/api/hub/admin/templates"
+    (primary,) = client.get(templates).json()
+    first = _first_agent(client, token)
+    second = (
+        client.post(
+            "/api/hub/agents",
+            json=dict(name="Paused", template_id=primary["id"], enabled=False),
+        )
+        .raise_for_status()
+        .json()["runtime_id"]
+    )
+    service = client.app.state.runtime_service
+    with patch.object(service, "status", side_effect=OSError("unavailable")):
+        response = client.put(
+            templates + "/" + primary["id"],
+            json={**primary, "prompt": "Revised"},
+        )
+    assert response.status_code == 503
+    assert set(response.json()["detail"]["restart_failed"]) == {first, second}
+    retry = templates + "/agents/" + first + "/retry"
+    client.post(retry).raise_for_status()
+    assert client.post(retry).status_code == 409
+    (template,) = client.get(templates).json()
+    assert template["sync"] == {first: "pending", second: "failed"}
+
+
+def test_stale_sync_failure_cannot_replace_a_newer_delivery(admin_client):
+    from concurrent.futures import ThreadPoolExecutor
+
+    client, token = admin_client
+    client.headers.update(_headers(token))
+    templates = "/api/hub/admin/templates"
+    (default,) = client.get(templates).json()
+    target = templates + "/" + default["id"]
+    body = {k: default[k] for k in ("name", "language", "is_default")}
+    service = client.app.state.runtime_service
+    status = service.status
+    blocked = threading.Event()
+    release = threading.Event()
+
+    def delayed_failure(runtime_id):
+        if not blocked.is_set():
+            blocked.set()
+            assert release.wait(10)
+            raise OSError("obsolete")
+        return status(runtime_id)
+
+    with patch.object(
+        service,
+        "status",
+        delayed_failure,
+    ), ThreadPoolExecutor() as pool:
+        old = pool.submit(client.put, target, json={**body, "prompt": "First"})
+        try:
+            assert blocked.wait(10)
+            client.put(
+                target,
+                json={**body, "prompt": "Last"},
+            ).raise_for_status()
+        finally:
+            release.set()
+        old.result().raise_for_status()
+    (template,) = client.get(templates).json()
+    assert template["prompt"] == "Last"
+    assert list(template["sync"].values()) == ["pending"]
+
+
+def test_runtime_gateway_uses_agent_models_and_shared_primary_limit(
+    admin_client,
+):
+    client, token = admin_client
+    client.headers.update(_headers(token))
+    state = client.app.state
+    admin = "/api/hub/admin/"
+    (primary,) = client.get(admin + "templates").json()
+    (uid,) = primary["user_ids"]
+    connection = (
+        client.post(
+            admin + "model-connections",
+            json=dict(
+                name="Example",
+                base_url="https://custom.example/v1",
+                api_key="isolated-key",
+                quota_scope="example",
+            ),
+        )
+        .raise_for_status()
+        .json()
+    )
+    first, second = [
+        client.post(
+            admin + "models",
+            json=dict(
+                connection_id=connection["id"],
+                upstream_model=name,
+                name=name,
+                input_token_limit=1000,
+                output_token_limit=100,
+                budget_verified=True,
+                user_ids=[uid],
+            ),
+        )
+        .raise_for_status()
+        .json()["id"]
+        for name in ("one", "two")
+    ]
+    client.put(
+        admin + "templates/" + primary["id"],
+        json={**primary, "policy": dict(model_ids=[first], token_limit=1100)},
+    ).raise_for_status()
+    extra = (
+        client.post(
+            admin + "templates",
+            json=dict(
+                name="Other",
+                language="en",
+                prompt="Hello",
+                policy=dict(model_ids=[second], token_limit=0),
+            ),
+        )
+        .raise_for_status()
+        .json()
+    )
+    a = (
+        client.post("/api/hub/me/runtime/restart")
+        .raise_for_status()
+        .json()["runtime_id"]
+    )
+    b = (
+        client.post(
+            "/api/hub/agents",
+            json=dict(name="Work", template_id=extra["id"], grant=True),
+        )
+        .raise_for_status()
+        .json()["runtime_id"]
+    )
+    tokens = {
+        rid: _headers(
+            state.model_catalog.issue_token(state.runtime_service.get(rid)),
+        )
+        for rid in (a, b)
+    }
+    state.model_gateway.transport = httpx.MockTransport(
+        lambda _: httpx.Response(
+            200,
+            json=dict(
+                id="result",
+                choices=[],
+                usage=dict(prompt_tokens=5, completion_tokens=3),
+            ),
+        ),
+    )
+    root = "/api/hub/model-runtime/"
+    with TestClient(state.model_listener.app) as gateway:
+        for rid, expected in [(a, first), (b, second)]:
+            models = client.get(
+                "/api/hub/me/models",
+                params={"hub_agent_id": rid},
+            ).json()
+            assert [m["id"] for m in models["models"]] == [expected]
+            assert (
+                gateway.get(root + "catalog", headers=tokens[rid]).json()
+                == models
+            )
+
+        def complete(rid, model):
+            return gateway.post(
+                root + "v1/chat/completions",
+                headers=tokens[rid],
+                json=dict(model=model, messages=[]),
+            )
+
+        assert complete(b, first).json()["detail"] == "hub_model_unavailable"
+        complete(b, second).raise_for_status()
+        assert complete(a, first).json()["detail"] == "hub_budget_exceeded"
+        client.put(
+            admin + f"budgets/{uid}",
+            json={"token_limit": 5000},
+        ).raise_for_status()
+        client.put(
+            admin + "budgets/organization",
+            json={"token_limit": 1100},
+        ).raise_for_status()
+        assert complete(a, first).json()["detail"] == "hub_budget_exceeded"
+        client.put(
+            admin + f"users/{uid}/grants",
+            json=dict(template_ids=[primary["id"]], confirm_count=1),
+        ).raise_for_status()
+        assert (
+            gateway.get(root + "catalog", headers=tokens[b]).status_code == 401
+        )
+        assert client.get("/api/hub/me/usage").json()["member"]["actual"] == 8
+
+
+def test_agent_lifecycle_retry_after_capacity_and_stop_failure(tmp_path):
+    with _client(tmp_path) as client:
+        token = _register(client, "owner")
+        client.headers.update(_headers(token))
+        service = client.app.state.runtime_service
+        service.hub_config.capacity.max_running_runtimes = 1
+        first = (
+            client.post("/api/hub/me/runtime/restart")
+            .raise_for_status()
+            .json()
+        )
+        agents = "/api/hub/agents"
+        response = client.post(
+            agents,
+            json=dict(name="Overflow", template_id="default"),
+        )
+        assert response.status_code == 503
+        detail = response.json()["detail"]
+        assert detail["saved"]
+        (rid,) = detail["restart_failed"]
+        retry = f"/api/hub/admin/templates/agents/{rid}/retry"
+        client.patch(
+            agents + "/" + first["runtime_id"],
+            json=dict(enabled=False),
+        ).raise_for_status()
+        with patch.object(
+            service.provisioners["local"],
+            "start",
+            side_effect=OSError,
+        ):
+            assert client.post(retry).status_code == 503
+        assert service.get(rid).state == RuntimeState.FAILED
+        client.post(retry).raise_for_status()
+        runtime = service.get(rid)
+        assert runtime.state == RuntimeState.RUNNING
+        config = runtime.working_dir / "workspaces/default/agent.json"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text(
+            json.dumps(
+                dict(
+                    channels=dict(
+                        feishu=dict(enabled=False, app_id="hidden"),
+                        mqtt=dict(enabled=False, host="hidden"),
+                        sip=dict(enabled=False, sip_username="hidden"),
+                        onebot=dict(enabled=False, access_token="hidden"),
+                        telegram=dict(enabled=False, bot_token=""),
+                    ),
+                ),
+            ),
+        )
+        item = client.get(agents).json()["agents"][-1]
+        assert item["channels"] == ["feishu", "mqtt", "sip", "onebot"]
+        assert "hidden" not in str(item)
+        with patch.object(
+            service.provisioners["local"],
+            "stop",
+            side_effect=OSError,
+        ):
+            response = client.put(
+                "/api/hub/admin/users/" + first["owner_user_id"] + "/grants",
+                json=dict(template_ids=[], confirm_count=2),
+            )
+            assert response.status_code == 503
+        assert service.get(rid).desired_state == RuntimeState.STOPPED
+        assert (
+            client.get(
+                "/api/agents",
+                params=dict(hub_agent_id=rid),
+            ).status_code
+            == 403
+        )
+        client.post(retry).raise_for_status()
+        assert service.get(rid).state == RuntimeState.STOPPED
+
+
+@pytest.mark.parametrize("revoked", [True, False])
+def test_rebind_and_pause_keeps_agent_stopped(admin_client, revoked):
+    client, token = admin_client
+    client.headers.update(_headers(token))
+    first = (
+        client.post("/api/hub/me/runtime/restart").raise_for_status().json()
+    )
+    rid = first["runtime_id"]
+    other = client.post(
+        "/api/hub/admin/templates",
+        json=dict(name="Office", language="en", prompt="New"),
+    ).json()["id"]
+    if revoked:
+        client.put(
+            "/api/hub/admin/users/" + first["owner_user_id"] + "/grants",
+            json=dict(template_ids=[], confirm_count=1),
+        ).raise_for_status()
+    client.patch(
+        "/api/hub/agents/" + rid,
+        json=dict(template_id=other, grant=True, enabled=False),
+    ).raise_for_status()
+    (agent,) = client.get("/api/hub/agents").json()["agents"]
+    assert agent["template_id"] == other and agent["authorized"]
+    assert agent["sync"] == "pending"
+    assert not agent["enabled"] and agent["runtime"] == "stopped"

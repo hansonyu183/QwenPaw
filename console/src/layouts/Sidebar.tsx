@@ -38,6 +38,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useAppMessage } from "../hooks/useAppMessage";
+import HubAgentSelector from "../components/AgentSelector/HubAgentSelector";
 import AgentSelector from "../components/AgentSelector";
 import {
   Bot as SparkAgentLine,
@@ -862,7 +863,9 @@ export default function Sidebar({
                   <SparkOperateRightLine size={18} />
                 </button>
               </Tooltip>
-              {!hubMode && (
+              {hubMode ? (
+                <HubAgentSelector collapsed />
+              ) : (
                 <Popover
                   open={agentPopoverOpen}
                   onOpenChange={(open) => {
@@ -1009,11 +1012,7 @@ export default function Sidebar({
                   onClick={toggleToolsFromHeader}
                 />
                 <div className={skin.agent}>
-                  {hubMode ? (
-                    <strong>ZAgent</strong>
-                  ) : (
-                    <AgentSelector compact />
-                  )}
+                  {hubMode ? <HubAgentSelector /> : <AgentSelector compact />}
                 </div>
                 <button
                   type="button"

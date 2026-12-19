@@ -10,7 +10,6 @@ import { menuRegistry, routeRegistry, slotRegistry, subscribe } from "./store";
 import type { MenuItem, MenuLocation, SlotName } from "./types";
 
 const managedEntries = new Set([
-  "core.agents",
   "core.marketplace",
   "core.import",
   "core.skill-pool",

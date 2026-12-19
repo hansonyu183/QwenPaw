@@ -101,7 +101,12 @@ ModelAvailabilityStatus = Literal[
 async def hub_model_status():
     """Probe the runtime's model-only connection for its provisioner."""
     catalog = await run_sync_io(directory)
-    return {"connected": True, "revision": catalog["revision"]}
+    return {
+        "connected": True,
+        "revision": catalog["revision"],
+        "model_ids": [model["id"] for model in catalog["models"]],
+        "default_model_id": catalog["default_model_id"],
+    }
 
 
 async def get_provider_manager(request: Request) -> ProviderManager:

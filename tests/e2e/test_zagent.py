@@ -48,6 +48,23 @@ class Member:
             "PUT",
         )
 
+    def agent(self):
+        (item,) = self.call("hub/agents")["agents"]
+        return item
+
+    def reassign(self, user, key):
+        rid = user.agent()["runtime_id"]
+        self.call(
+            f"hub/agents/{rid}?user_id={user.uid}",
+            dict(template_id=key, grant=True),
+            "PATCH",
+        )
+        self.call(
+            f"hub/admin/users/{user.uid}/grants",
+            dict(template_ids=[key], primary_template_id=key, confirm_count=0),
+            "PUT",
+        )
+
     def runtime(self):
         (record,) = self.call("hub/runtimes")["items"]
         assert record["owner_user_id"] == self.uid
@@ -594,27 +611,20 @@ def test_template_onboarding(tmp_path):
                 {"content": "changed"},
             ),
             (
-                url + "/assign",
+                "hub/admin/grants",
                 "PUT",
-                {"template_id": base["id"], "user_ids": [b.uid]},
+                {"template_ids": [base["id"]], "user_ids": [b.uid]},
             ),
         ]:
             a.call(path, data, method, denied=True)
         assert protected_state() == before
         data_before = [personal_data(user) for user in (a, b)]
         pid_b = b.runtime()["pid"]
-        admin.call(
-            url + "/assign",
-            {"template_id": key, "user_ids": [a.uid]},
-            "PUT",
-        )
+        admin.reassign(a, key)
         assert snapshot(a) == (["default"], "en", "current")
         assert b.runtime()["pid"] == pid_b
-        admin.call(
-            url + "/assign",
-            {"template_id": base["id"], "user_ids": [a.uid, b.uid]},
-            "PUT",
-        )
+        admin.reassign(a, base["id"])
+        admin.reassign(b, base["id"])
         a.call("hub/me/runtime/restart", {})
         for user in (a, b):
             assert snapshot(user) == (
@@ -886,11 +896,7 @@ def test_capability_catalog(tmp_path, monkeypatch):
         admin.call(url + "/" + key, finance, "PUT")
         b.chat(calls, "Flash")
         select("Pro")
-        admin.call(
-            url + "/assign",
-            dict(template_id=key, user_ids=[a.uid]),
-            "PUT",
-        )
+        admin.reassign(a, key)
         zagent_hub.await_peer(
             lambda: a.client.get("/api/mcp/tools/lab", headers=a.headers),
         )
@@ -901,11 +907,7 @@ def test_capability_catalog(tmp_path, monkeypatch):
             if m["role"] == "tool"
         )
         verify_mcp_credential(b, calls)
-        admin.call(
-            url + "/assign",
-            dict(template_id=office_id, user_ids=[b.uid]),
-            "PUT",
-        )
+        admin.reassign(b, office_id)
         revoked = b.chat(calls, "Flash", "CALL_PEER")
         assert "ToolNotFoundError" in str(revoked[-1]["messages"])
         assert not loaded(b)
@@ -913,11 +915,7 @@ def test_capability_catalog(tmp_path, monkeypatch):
         assert (
             b.call("tools/assignments")["skill/handbook"]["mode"] == "allowed"
         )
-        admin.call(
-            url + "/assign",
-            dict(template_id=office_id, user_ids=[a.uid]),
-            "PUT",
-        )
+        admin.reassign(a, office_id)
         restored = a.chat(calls, "Flash")[0]
         assert "handbook-two" not in str(restored["messages"])
         assert "get_current_time" not in tools(restored)
@@ -936,7 +934,7 @@ def test_capability_catalog(tmp_path, monkeypatch):
         admin.call(alice, delta, "PUT")
         view = admin.call(alice)
         assert (
-            view["sync"] == "verified"
+            a.agent()["sync"] == "verified"
             and view["usage"]["actual"] == before["actual"]
         )
         assert a.usage()["token_limit"] == 2000000
@@ -956,50 +954,43 @@ def test_capability_catalog(tmp_path, monkeypatch):
         admin.call(url + "/" + office_id, office, "PUT")
         assert "Office revised" in str(a.chat(calls, "Pro")[0]["messages"])
         assert admin.call(alice)["exceptions"]["models"] == delta["models"]
-        admin.call(
-            url + "/assign",
-            dict(template_id=key, user_ids=[a.uid]),
-            "PUT",
-        )
-        admin.call(
-            url + "/assign",
-            dict(template_id=office_id, user_ids=[a.uid]),
-            "PUT",
-        )
-        assert admin.call(alice)["exceptions"] == {}
+        admin.reassign(a, key)
+        admin.reassign(a, office_id)
+        assert admin.call(alice)["exceptions"] == {"token_limit": 2000000}
         assert "handbook-two" not in str(a.chat(calls, "Flash")[0]["messages"])
         assert [m["id"] for m in a.call("hub/me/models")["models"]] == [
             models["Flash"],
         ]
         service = hub.state.runtime_service
-        original = service.list
+        rid = a.agent()["runtime_id"]
+        original = service.status
 
-        def disconnected(uid=None):
-            if uid == a.uid:
+        def disconnected(uid):
+            if uid == rid:
                 raise httpx.ConnectError("private credential")
             return original(uid)
 
         office["policy"]["capabilities"]["tool/read_file"] = "forbidden"
         with monkeypatch.context() as patch:
-            patch.setattr(service, "list", disconnected)
+            patch.setattr(service, "status", disconnected)
             response = client.put(
                 "/api/" + url + "/" + office_id,
                 headers=admin.headers,
                 json=office,
             )
             assert response.status_code == 503
-            assert list(response.json()["detail"]["restart_failed"]) == [a.uid]
-            failed = admin.call(alice)
+            assert list(response.json()["detail"]["restart_failed"]) == [rid]
+            failed = a.agent()
             assert failed["runtime"] == "unavailable"
         assert (
             failed["sync"] == "failed" and "ConnectError" in failed["reason"]
         )
-        assert admin.call(bob)["sync"] == "verified"
+        assert b.agent()["sync"] == "verified"
         assert "read_file" not in tools(b.chat(calls, "Flash")[0])
         assert "read_file" in tools(a.chat(calls, "Flash")[0])
         stable = b.runtime()["pid"]
-        admin.call(alice + "/retry", {})
-        assert admin.call(alice)["sync"] == "verified"
+        admin.call(url + "/agents/" + rid + "/retry", {})
+        assert a.agent()["sync"] == "verified"
         assert "read_file" not in tools(a.chat(calls, "Flash")[0])
         assert b.runtime()["pid"] == stable
         events = admin.call("hub/admin/audit?page_size=100")["items"]
@@ -1007,11 +998,11 @@ def test_capability_catalog(tmp_path, monkeypatch):
             "prompt"
         ] not in str(events)
         assert any(
-            e["action"] == "member.retry" and e["resource_id"] == a.uid
+            e["action"] == "agent.retry" and e["resource_id"] == rid
             for e in events
         )
         assert any(
-            e["action"] == "member.sync" and e["outcome"] == "failure"
+            e["action"] == "agent.sync" and e["outcome"] == "failure"
             for e in events
         )
         route = "hub/runtimes/" + b.runtime()["runtime_id"]
@@ -1025,12 +1016,12 @@ def test_capability_catalog(tmp_path, monkeypatch):
             "PUT",
         )
         assert (
-            admin.call(bob)["sync"] == "pending"
+            b.agent()["sync"] == "pending"
             and b.runtime()["state"] == "stopped"
         )
         admin.call(route + "/start", {})
         assert "handbook-two" in str(b.chat(calls, "Flash")[0]["messages"])
-        assert admin.call(bob)["sync"] == "verified"
+        assert b.agent()["sync"] == "verified"
 
 
 def test_member_exceptions(tmp_path):
@@ -1070,7 +1061,7 @@ def test_member_exceptions(tmp_path):
         user.call(path, delta, "PUT", denied=True)
         admin.call(path, delta, "PUT")
         view = admin.call(path)
-        assert view["sync"] == "pending"
+        assert user.agent()["sync"] == "pending"
         assert view["effective"]["model_ids"] == [models["Pro"]]
         assert user.usage()["token_limit"] == 0
         assert [m["id"] for m in user.call("hub/me/models")["models"]] == [
@@ -1104,3 +1095,197 @@ def test_member_exceptions(tmp_path):
         admin.call(path, dict(deny, token_limit=123), "PUT")
         assert user.usage()["token_limit"] == 123
         assert admin.call(path)["exceptions"]["models"] == {pro_id: False}
+
+
+@pytest.mark.skipif(
+    os.getenv("QWENPAW_LOCAL_RUNTIME_E2E") != "1",
+    reason="requires native Local sandbox",
+)
+def test_agent_grants_and_runtime_isolation(tmp_path):
+    from qwenpaw.hub.control_app import create_hub_app
+
+    calls = []
+    hub = create_hub_app(
+        root_dir=tmp_path,
+        model_transport=httpx.MockTransport(lambda r: upstream(r, calls)),
+    )
+    with TestClient(hub, client=("127.0.0.1", 1234)) as client:
+        admin = Member(
+            client,
+            client.post(
+                "/api/auth/register",
+                json={"username": "owner", "password": uuid4().hex},
+            )
+            .raise_for_status()
+            .json(),
+        )
+
+        def member(name):
+            login = {"username": name, "password": uuid4().hex}
+            admin.call("hub/admin/users", login)
+            return Member(
+                client,
+                client.post("/api/auth/login", json=login)
+                .raise_for_status()
+                .json(),
+            )
+
+        a, b = member("alice"), member("bob")
+        models = configure_models(admin)
+        a.call(
+            "hub/credentials",
+            dict(name="NO_PROXY", value="127.0.0.1,localhost"),
+            "PUT",
+        )
+        url = "hub/agents"
+        (first,) = a.call(url)["agents"]
+        base = first["template_id"]
+        office, finance = [
+            admin.call(
+                "hub/admin/templates",
+                dict(
+                    name=name,
+                    language="en",
+                    prompt=name,
+                    policy=dict(
+                        model_ids=[models["Pro"]],
+                        default_model_id=models["Pro"],
+                        token_limit=0,
+                    ),
+                ),
+            )["id"]
+            for name in ("Office", "Finance")
+        ]
+        target = "?user_id=" + a.uid
+        body = dict(name="Analyst", template_id=finance)
+        a.call(url, body, denied=True)
+        a.call(url, dict(body, grant=True), denied=True)
+        b.call(url + target, denied=True)
+        admin.call(
+            "hub/admin/grants",
+            dict(user_ids=[a.uid, b.uid], template_ids=[office, office]),
+            "PUT",
+        )
+        assert len(a.call(url)["agents"]) == 1
+        admin.call(url + target, dict(body, grant=True))
+        second = a.call(url)["agents"][-1]["runtime_id"]
+        b.call(url + "/" + second, dict(enabled=False), "PATCH", denied=True)
+        a.headers["X-Hub-Agent-Id"] = second
+        assert a.call("workspace/files/SOUL.md")["content"] == "Finance"
+        a.call("workspace/files/notes.md", {"content": "private"}, "PUT")
+        a.chat(calls, "Pro")
+        job = a.call(
+            "cron/jobs",
+            dict(
+                name="Finance",
+                task_type="text",
+                text="test",
+                schedule=dict(cron="1 2 3 4 *"),
+                dispatch=dict(
+                    target=dict(user_id=a.uid, session_id="private"),
+                ),
+            ),
+        )
+        a.call(url, dict(body, name="Copy", copy_from=second, enabled=False))
+        copy = a.call(url)["agents"][-1]["runtime_id"]
+        a.headers["X-Hub-Agent-Id"] = first["runtime_id"]
+        assert a.call("workspace/files/SOUL.md")["content"] != "Finance"
+        assert not any(j["id"] == job["id"] for j in a.call("cron/jobs"))
+        a.chat(calls, "Flash")
+        used = a.usage()["actual"]
+        grants = "hub/admin/users/" + a.uid + "/grants"
+        admin.call(
+            grants,
+            dict(template_ids=[base, office], confirm_count=2),
+            "PUT",
+        )
+        a.headers["X-Hub-Agent-Id"] = second
+        a.call("workspace/files/notes.md", denied=True)
+        admin.call(grants, dict(template_ids=[base, office, finance]), "PUT")
+        assert a.call("workspace/files/notes.md")["content"] == "private"
+        assert any(j["id"] == job["id"] for j in a.call("cron/jobs"))
+        assert a.usage()["actual"] == used
+        assert not a.call(url)["agents"][-1]["enabled"]
+        a.call(url + "/" + copy, method="DELETE")
+        admin.call(grants, dict(template_ids=[], confirm_count=2), "PUT")
+        assert a.call(url)["primary_template_id"] is None
+        a.call(url, body, denied=True)
+
+
+@pytest.mark.skipif(
+    os.getenv("QWENPAW_LOCAL_RUNTIME_E2E") != "1",
+    reason="requires native Local sandbox",
+)
+def test_legacy_personal_runtime_upgrade(tmp_path):
+    from qwenpaw.hub.control_app import create_hub_app
+
+    from qwenpaw.hub.config import HubConfig
+
+    config = HubConfig()
+    config.control_plane.registration.mode = "invite"
+    calls = []
+    transport = httpx.MockTransport(lambda r: upstream(r, calls))
+    hub = create_hub_app(
+        root_dir=tmp_path,
+        model_transport=transport,
+        hub_config=config,
+    )
+    with TestClient(hub, client=("127.0.0.1", 1234)) as client:
+        login = (
+            client.post(
+                "/api/auth/register",
+                json=dict(username="owner", password=uuid4().hex),
+            )
+            .raise_for_status()
+            .json()
+        )
+        user = Member(client, login)
+        configure_models(user)
+        user.call(
+            "hub/credentials",
+            dict(name="NO_PROXY", value="127.0.0.1,localhost"),
+            "PUT",
+        )
+        user.call("workspace/files/notes.md", dict(content="retained"), "PUT")
+        user.chat(calls, "Flash")
+        used = user.usage()["actual"]
+        rid = user.agent()["runtime_id"]
+        invite = user.call(
+            "hub/admin/invite-batches",
+            dict(request_id=uuid4().hex),
+        )["codes"][0]["code"]
+
+    # Reproduce the legacy control plane around the real personal workspace.
+    with hub.state.model_catalog.store.connect() as db:
+        db.executescript(
+            """
+            CREATE TABLE hub_member_sync AS
+                SELECT user_id,receipt,status,reason FROM hub_agent_sync JOIN hub_agents USING(runtime_id);
+            DROP VIEW hub_agent_policies;
+            DROP TABLE hub_agent_sync;
+            DROP TABLE hub_agents;
+            DROP TABLE hub_grants;
+        """,
+        )
+    for attempt in range(2):
+        hub = create_hub_app(
+            root_dir=tmp_path,
+            model_transport=transport,
+            hub_config=config,
+        )
+        with TestClient(hub, client=("127.0.0.1", 1234)) as client:
+            user = Member(client, login)
+            assert user.agent()["runtime_id"] == rid
+            assert (
+                user.call("workspace/files/notes.md")["content"] == "retained"
+            )
+            assert user.usage()["actual"] == used
+            if attempt == 1:
+                client.post(
+                    "/api/auth/register",
+                    json=dict(
+                        username="guest",
+                        password=uuid4().hex,
+                        invite_code=invite,
+                    ),
+                ).raise_for_status()

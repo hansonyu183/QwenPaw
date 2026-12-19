@@ -20,6 +20,7 @@ from ..remote_access.store import RelayNodeStore
 from ..utils.http import is_loopback_host
 from .auth import HubUser
 from .models import RuntimeRecord, RuntimeState
+from .personal_access import selected_agent
 
 logger = logging.getLogger(__name__)
 _WATCH_INTERVAL = 5
@@ -88,6 +89,10 @@ class HubPlatformConnections:
             raise _RuntimeUnavailable("Personal Runtime no longer exists")
         if record.owner_user_id != user_id:
             raise _RuntimeUnavailable("Runtime ownership changed")
+        try:
+            self.runtimes.require_access(record)
+        except HTTPException as exc:
+            raise _RuntimeUnavailable("Agent is unavailable") from exc
         if record.state is not RuntimeState.RUNNING:
             raise _RuntimeUnavailable("Personal Runtime is not running")
         if not is_loopback_host(record.host):
@@ -212,7 +217,10 @@ def mount_platform_routes(
         request.state.platform_connection = connections.get(user.user_id)
 
         async def prepare() -> None:
-            await connections.prepare(user, ensure_runtime)
+            await connections.prepare(
+                user,
+                lambda owner: ensure_runtime(owner, selected_agent(request)),
+            )
 
         request.state.prepare_platform_login = prepare
 

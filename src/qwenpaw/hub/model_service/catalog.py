@@ -12,6 +12,7 @@ from typing import NamedTuple
 from ...providers.openai_provider import token_limit_kwargs
 from ..database import utc_now
 from ..invitations import secret_digest
+from ..personal_access import resolve_agent
 from .provider_setup import (
     model_provider,
     model_token_defaults,
@@ -272,23 +273,21 @@ class ModelCatalog:
             return True
         model_ids = member.get("model_ids")
         assigned = (
-            model["all_members"]
+            model["all_members"] or user_id in model["user_ids"]
             if model_ids is None
             else model["id"] in model_ids
         )
         return model["enabled"] and member.get("models", {}).get(
             model["id"],
-            assigned or user_id in model["user_ids"],
+            assigned,
         )
 
-    def resolve(self, user_id, model_id, db=None, *, test=False):
-        """Resolve the current policy, alias, and upstream snapshot."""
-        if db is None:
-            with self.store.connect() as connection:
-                connection.execute("BEGIN")
-                return self.resolve(user_id, model_id, connection, test=test)
+    def resolve(self, user_id, runtime_id, model_id, db, *, test=False):
+        """Resolve the current agent policy inside the admission transaction."""
         policy = self.store.settings(db)
-        member = self.store.member_policy(db, user_id)
+        member = (
+            {} if test else self.store.agent_policy(db, user_id, runtime_id)
+        )
         connections = {
             c["id"]: c for c in self.rows("hub_model_connections", db)
         }
@@ -333,12 +332,18 @@ class ModelCatalog:
             default = next(iter(models), None)
         return models, default
 
-    def member_catalog(self, user_id: str) -> dict:
+    def member_catalog(
+        self,
+        user_id: str,
+        runtime_id: str | None = None,
+    ) -> dict:
         """Build an explicit allowlisted directory, without upstream fields."""
         with self.store.connect() as db:
             db.execute("BEGIN")
+            if runtime_id is None:
+                runtime_id = resolve_agent(db, user_id, None)
+            member = self.store.agent_policy(db, user_id, runtime_id)
             directory = self.directory(db)
-            member = self.store.member_policy(db, user_id)
         models, default = self.member_models(directory, user_id, member)
         connections = directory.connections
         items = []
@@ -380,7 +385,8 @@ class ModelCatalog:
                 "INSERT INTO hub_model_runtime_tokens "
                 "(runtime_id, user_id, digest) VALUES (?, ?, ?) "
                 "ON CONFLICT(runtime_id) DO UPDATE SET "
-                "digest = excluded.digest, user_id = excluded.user_id",
+                "digest = excluded.digest, user_id = excluded.user_id, "
+                "observed_revision = 0, observed_at = NULL",
                 (
                     record.runtime_id,
                     record.owner_user_id,
@@ -396,6 +402,8 @@ class ModelCatalog:
                 "SELECT t.* FROM hub_model_runtime_tokens t "
                 "JOIN hub_users u ON u.user_id = t.user_id "
                 "JOIN runtimes r ON r.runtime_id = t.runtime_id "
+                "JOIN hub_agent_policies a ON a.runtime_id=t.runtime_id "
+                "AND a.user_id=t.user_id AND a.enabled "
                 "WHERE t.digest = ? AND u.disabled = 0 "
                 "AND u.deleted_at IS NULL AND r.deleted_at IS NULL "
                 "AND r.owner_user_id = t.user_id "
@@ -406,13 +414,14 @@ class ModelCatalog:
             raise PermissionError("Invalid model runtime credential")
         return dict(row)
 
-    def observe(self, runtime_id: str, revision: int):
+    def observe(self, identity: dict, revision: int):
         """Record directory acknowledgement separately from successful use."""
         with self.store.connect() as db:
             db.execute(
                 "UPDATE hub_model_runtime_tokens SET "
-                "observed_revision = ?, observed_at = ? WHERE runtime_id = ?",
-                (revision, utc_now(), runtime_id),
+                "observed_revision = ?, observed_at = ? "
+                "WHERE digest = ? AND observed_revision <= ?",
+                (revision, utc_now(), identity["digest"], revision),
             )
 
     def key(self, connection: dict) -> str:
