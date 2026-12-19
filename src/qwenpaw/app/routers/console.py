@@ -56,6 +56,17 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/console", tags=["console"])
 
 
+@router.get("/skills")
+async def console_skills(request: Request):
+    from .skills import list_skills
+
+    return [
+        skill
+        for skill in await list_skills(request)
+        if skill.enabled and {"all", "console"}.intersection(skill.channels)
+    ]
+
+
 # ── Background task store ──
 
 

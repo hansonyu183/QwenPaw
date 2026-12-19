@@ -11,6 +11,9 @@ from ..agents.skill_system.registry import (
 )
 from ..agents.skill_system.store import (
     copy_skill_dir,
+    default_workspace_manifest,
+    get_workspace_skill_manifest_path,
+    mutate_json,
     get_workspace_skills_dir,
     install_staged_skill_dir,
     read_skill_manifest,
@@ -21,19 +24,22 @@ from ..agents.skill_system.store import (
 from ..agents.skill_system.workspace_service import SkillService
 from ..config.config import ModelSlotConfig
 from ..config.utils import get_plugins_dir
-from ..drivers.adapters.mcp_card_builder import build_mcp_driver_card
 from ..drivers.storage import card_path, dump_card, list_card_paths, load_card
-from ..hub.capabilities import skill_source, unpack_plugin
+from ..hub.capabilities import (
+    skill_source,
+    unpack_plugin,
+    resource_digest,
+    package,
+)
+from ..hub.template_channels import CHANNEL_FIELDS
 from ..plugins.architecture import PluginType
 from ..plugins.discovery import discover_plugins
 from ..plugins.settings import clear_plugin_intent, is_plugin_enabled
 from ..providers.hub_managed import PROVIDER_ID, directory
-from ..utils.io_utils import read_json, write_json_atomic
 
 
-def require_optional(request, key):
-    items = getattr(request.app.state, "managed_capabilities", None)
-    if items is not None and items.get(key, {}).get("mode") != "allowed":
+def require_unmanaged(request):
+    if hasattr(request.app.state, "managed_capabilities"):
         raise HTTPException(403, "Managed by ZAgent")
 
 
@@ -44,14 +50,14 @@ def definitions(items, kind):
             yield key.removeprefix(prefix), item
 
 
-def apply_plugins(config, items, enabled):
+def apply_plugins(config, items):
     root = get_plugins_dir()
     root.mkdir(exist_ok=True, parents=True)
     for name, item in definitions(items, "plugin"):
         target = root / name
         with tempfile.TemporaryDirectory(dir=root) as staging:
             source = unpack_plugin(
-                item.pop("archive"),
+                item["archive"],
                 Path(staging) / "source",
             )
             old = Path(staging) / "previous"
@@ -65,11 +71,7 @@ def apply_plugins(config, items, enabled):
                 raise
         clear_plugin_intent(name, plugins_dir=root)
         settings = config.plugins.setdefault(name, {})
-        settings["enabled"] = enabled(
-            "plugin/" + name,
-            is_plugin_enabled(settings),
-        )
-
+        settings["enabled"] = item["enabled"]
     blocked = {
         manifest.id
         for manifest, _ in discover_plugins(
@@ -80,64 +82,83 @@ def apply_plugins(config, items, enabled):
         and "plugin/" + manifest.id not in items
     }
     for name in blocked:
-        settings = config.plugins.setdefault(name, {})
-        settings["enabled"] = enabled(
-            "plugin/" + name,
-            is_plugin_enabled(settings),
-        )
+        config.plugins.setdefault(name, {})["enabled"] = False
     return blocked
 
 
-def credential_field(service):
-    return "env" if service["transport"] == "stdio" else "headers"
+def apply_services(workspace, items):
+    from ..drivers.contracts import DriverCard
 
-
-def apply_services(workspace, items, enabled):
     directory = workspace / "drivers"
     existing = {}
     for path in list_card_paths(directory, protocols=["mcp"]):
         old = load_card(path)
         if "mcp/" + old.name in items:
-            existing[old.name] = old
-        elif old.enabled != enabled("mcp/" + old.name, old.enabled):
+            existing[path] = old
+        elif old.enabled:
             old.enabled = False
             dump_card(old, path)
     for name, item in definitions(items, "mcp"):
-        service = item["service"]
         path = card_path(directory, name, "mcp")
-        card = build_mcp_driver_card(name, service, "")
-        old = existing.get(name)
-        card.enabled = enabled("mcp/" + name, old.enabled if old else True)
-        if old:
-            section = credential_field(service)
+        card = DriverCard(**item["card"])
+        card.enabled = item["enabled"]
+        if old := existing.get(path):
+            private = (
+                "env"
+                if card.endpoint.get("transport") == "stdio"
+                else "headers"
+            )
             if all(
                 old.endpoint.get(k) == v
                 for k, v in card.endpoint.items()
-                if k != section
+                if k != private
             ):
-                card.endpoint[section] = {
-                    k: v
-                    for k, v in old.endpoint.get(section, {}).items()
-                    if k in service["credentials"]
-                }
+                if private in old.endpoint:
+                    card.endpoint[private] = old.endpoint[private]
                 card.credentials = old.credentials
         dump_card(card, path)
 
 
 def apply_capabilities(app, config, profile, workspace, items):
-    # Keep preferences separate while policy overrides the native toggles.
-    path = workspace / ".hub-preferences.json"
-    preferences = read_json(path) if path.exists() else {}
-    suspended = preferences.setdefault("suspended", {})
+    draft = getattr(app.state, "template_draft", False)
+    blocked = apply_plugins(config, items)
+    if not draft:
+        select_model(profile, directory())
+        app.state.managed_capabilities = set(items)
+        app.state.blocked_plugins = blocked
+        apply_channels(profile, items)
+    apply_services(workspace, items)
+    for name, tool in profile.tools.builtin_tools.items():
+        item = items.get("tool/" + name, {})
+        tool.enabled = item.get("enabled", False)
+        tool.async_execution = item.get("async_execution", False)
+        tool.config = item.get("config", {})
+        if name == "browser" and "experimental" in tool.config:
+            config.browser.experimental = tool.config["experimental"]
+    apply_skills(workspace, items)
 
-    def enabled(key, current):
-        mode = items.get(key, {}).get("mode")
-        if mode == "allowed":
-            return suspended.pop(key, current)
-        suspended.setdefault(key, current)
-        return mode == "required"
 
-    models = directory()
+def apply_channels(profile, items):
+    from ..config.config import ChannelConfig
+
+    channels = (profile.channels or ChannelConfig()).model_dump()
+    shared = dict(definitions(items, "channel"))
+    for name in profile.hub_channel_intent.keys() | shared.keys():
+        channel = channels.setdefault(name, {})
+        fields = shared.get(name, {})
+        # The template gates an account. It cannot opt a user into a connection.
+        intent = profile.hub_channel_intent.setdefault(
+            name,
+            name == "console" or channel.get("enabled", False),
+        )
+        channel.update(fields)
+        channel["enabled"] = name == "console" or (
+            intent and fields.get("enabled", False)
+        )
+    profile.channels = ChannelConfig.model_validate(channels)
+
+
+def select_model(profile, models):
     default = models["default_model_id"]
     selected = profile.active_model
     if (
@@ -152,29 +173,9 @@ def apply_capabilities(app, config, profile, workspace, items):
             else None
         )
         profile.hub_model_selected = False
-    modes = {}
-    for key, item in items.items():
-        fields = {"mode": item["mode"]}
-        if service := item.get("service"):
-            fields["credentials"] = service["credentials"]
-            fields["field"] = credential_field(service)
-        modes[key] = fields
-    app.state.managed_capabilities = modes
-    app.state.blocked_plugins = apply_plugins(config, items, enabled)
-    apply_services(workspace, items, enabled)
-    for name, tool in profile.tools.builtin_tools.items():
-        item = items.get("tool/" + name)
-        if item and item.get("parameters"):
-            tool.config["managed_parameters"] = item["parameters"]
-        else:
-            tool.config.pop("managed_parameters", None)
-        tool.enabled = enabled("tool/" + name, tool.enabled)
-    apply_skills(workspace, items, enabled)
-    write_json_atomic(path, preferences)
 
 
-def apply_skills(workspace, items, enabled):
-    previous = read_skill_manifest(workspace)["skills"]
+def apply_skills(workspace, items):
     root = get_workspace_skills_dir(workspace)
     for name, item in definitions(items, "skill"):
         target = safe_skill_dir(root, name)
@@ -187,11 +188,166 @@ def apply_skills(workspace, items, enabled):
     entries = reconcile_workspace_manifest(workspace)["skills"]
     service = SkillService(workspace)
     for name, entry in entries.items():
-        desired = enabled(
-            "skill/" + name,
-            entry["enabled"] if name in previous else True,
-        )
+        item = items.get("skill/" + name, {})
+        desired = item.get("enabled", False)
         if desired != entry["enabled"]:
             change = service.enable_skill if desired else service.disable_skill
             if not change(name)["success"]:
                 raise ValueError("Cannot apply Skill " + name)
+
+    def metadata(manifest):
+        for key, settings in definitions(items, "skill"):
+            entry = manifest["skills"][key]
+            for field in ("preload", "channels", "tags", "config"):
+                if field in settings:
+                    entry[field] = settings[field]
+
+    mutate_json(
+        get_workspace_skill_manifest_path(workspace),
+        default_workspace_manifest(),
+        metadata,
+    )
+
+
+def workspace_state():
+    from ..config.config import load_agent_config
+    from ..config.utils import load_config
+
+    config = load_config()
+    return (
+        config,
+        load_agent_config("default"),
+        Path(config.agents.profiles["default"].workspace_dir),
+    )
+
+
+def read_assignments(state):
+    """Read back native workspace state, without returning private values."""
+    from dataclasses import asdict
+
+    config, profile, workspace = workspace_state()
+    skills = read_skill_manifest(workspace)["skills"]
+    channels = profile.channels.model_dump() if profile.channels else {}
+    result = {}
+    for key in state.managed_capabilities:
+        kind, name = key.split("/", 1)
+        if kind == "tool":
+            item = profile.tools.builtin_tools[name].model_dump()
+        elif kind == "skill":
+            path = safe_skill_dir(get_workspace_skills_dir(workspace), name)
+            item = dict(skills[name], archive=package(path))
+        elif kind == "mcp":
+            card = load_card(card_path(workspace / "drivers", name, "mcp"))
+            item = dict(card=asdict(card), enabled=card.enabled)
+        elif kind == "plugin":
+            item = dict(enabled=is_plugin_enabled(config.plugins.get(name)))
+        elif kind == "channel":
+            result[key] = {
+                k: v for k, v in channels[name].items() if k in CHANNEL_FIELDS
+            }
+            result[key]["account_enabled"] = profile.hub_channel_intent[name]
+            continue
+        else:
+            raise ValueError("Unknown template resource")
+        result[key] = resource_digest(kind, item)
+    return result
+
+
+def export_resources():
+    from dataclasses import asdict
+    from .routers.tools import _build_tool_info
+    from .mcp_plugin_migration import configured_mcp_card
+
+    config, profile, workspace = workspace_state()
+    items = {}
+    for name, tool in profile.tools.builtin_tools.items():
+        info = _build_tool_info(tool, name)
+        if any(
+            f.type == "password" and tool.config.get(f.name)
+            for f in info.config_fields or []
+        ):
+            raise HTTPException(422, "Private tool configuration")
+        if tool.enabled or tool.config or tool.async_execution:
+            items["tool/" + name] = tool.model_dump(
+                include={"enabled", "async_execution", "config"},
+            )
+    root = get_workspace_skills_dir(workspace)
+    for name, entry in read_skill_manifest(workspace)["skills"].items():
+        path = safe_skill_dir(root, name)
+        if path.is_dir():
+            items["skill/" + name] = dict(
+                archive=package(path),
+                enabled=entry["enabled"],
+                channels=entry.get("channels", ["all"]),
+                preload=entry.get("preload", False),
+                tags=entry.get("tags", []),
+                config=entry.get("config", {}),
+            )
+    for path in list_card_paths(workspace / "drivers", protocols=["mcp"]):
+        card = load_card(path)
+        if not configured_mcp_card(card):
+            continue
+        from urllib.parse import urlsplit
+
+        url = urlsplit(card.endpoint.get("url", ""))
+        if (
+            url.username is not None
+            or url.query
+            or url.fragment
+            or card.credentials
+            or card.endpoint.get("env")
+            or card.endpoint.get("headers")
+        ):
+            raise HTTPException(422, "Private MCP configuration")
+        items["mcp/" + card.name] = dict(
+            card=asdict(card),
+            enabled=card.enabled,
+        )
+    for manifest, path in discover_plugins([get_plugins_dir()]).plugins:
+        if (
+            manifest.plugin_type in {PluginType.CHANNEL, PluginType.TOOL}
+            or manifest.id == "qwenpaw-mcp"
+        ):
+            items["plugin/" + manifest.id] = dict(
+                archive=package(path),
+                enabled=is_plugin_enabled(config.plugins.get(manifest.id, {})),
+            )
+    return items
+
+
+async def refresh_template_settings(state, previous, receipt):
+    import asyncio
+    from ..config.config import update_agent_config_async
+    from ..providers.hub_managed import runtime_directory
+    from ..utils.io_utils import run_sync_io
+
+    if not hasattr(state, "managed_capabilities"):
+        raise HTTPException(404)
+    if not hasattr(state, "template_lock"):
+        state.template_lock = asyncio.Lock()
+    async with state.template_lock:
+        if state.template_receipt != previous:
+            raise HTTPException(409, "Superseded delivery")
+        items = await run_sync_io(runtime_directory, "capabilities")
+        models = await run_sync_io(directory)
+
+        def update(profile):
+            select_model(profile, models)
+            apply_channels(profile, items)
+
+        saved = await update_agent_config_async("default", update)
+        targets = sorted(
+            key.split("/", 1)[1]
+            for key in state.managed_capabilities | items.keys()
+            if key.startswith("channel/")
+        )
+        if targets:
+            result = await state.multi_agent_manager.apply_agent_config_change(
+                "default",
+                target_channels=targets,
+                agent_config=saved,
+            )
+            if result == "failed":
+                raise HTTPException(503, "Channel reload failed")
+        state.managed_capabilities = set(items)
+        state.template_receipt = receipt

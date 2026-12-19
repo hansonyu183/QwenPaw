@@ -6,6 +6,12 @@ declare const TOKEN: string;
 import { isPlatformWebApp } from "../features/platform-web/client";
 import { consoleHost } from "../features/platform-web/context";
 
+const draft = new URLSearchParams(window.location.search).get("templateDraft");
+export const templateDraft =
+  window.parent !== window && draft && /^[a-f0-9]{32}$/.test(draft)
+    ? draft
+    : null;
+
 const AUTH_TOKEN_KEY = "qwenpaw_auth_token";
 let runtimeApiBaseUrl: string | null = null;
 
@@ -51,6 +57,8 @@ export function getApiUrl(path: string): string {
   const base = getApiBaseUrl();
   const apiPrefix = "/api";
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  if (templateDraft)
+    return `${base}/api/hub/admin/templates/drafts/${templateDraft}/api${normalizedPath}`;
   const url = `${base}${apiPrefix}${normalizedPath}`;
   if (!hubAgentId) return url;
   return `${url}${

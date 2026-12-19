@@ -2056,6 +2056,9 @@ def test_oauth_callback_route_is_stable_and_runtime_scoped(
                 ),
             },
         )
+        if "/mcp/" in start_path:
+            assert started.status_code == 403
+            return
         assert started.status_code == 200
 
         relay_url = urlsplit(callback_urls[0])
@@ -2463,7 +2466,15 @@ def test_template_onboarding_and_additive_grants(admin_client):
     a = create("alice", template_id=template["id"])
     b = create("bob")
     assert client.delete(target).status_code == 409
-    client.put(target, json={**office, "is_default": True}).raise_for_status()
+    client.put(
+        target,
+        json={
+            **next(
+                t for t in client.get(url).json() if t["id"] == template["id"]
+            ),
+            "is_default": True,
+        },
+    ).raise_for_status()
     c = create("carol")
 
     def members():
@@ -2547,19 +2558,7 @@ def test_template_rejects_invalid_grants_and_personal_secrets(admin_client):
     client, token = admin_client
     client.headers["Authorization"] = "Bearer " + token
     catalog = "/api/hub/admin/capabilities"
-    for service in [
-        {"command": "example", "env": {"TOKEN": "personal"}},
-        {"transport": "sse", "url": "https://user:secret@example.invalid"},
-        {"command": "example", "tools": ["search"]},
-    ]:
-        assert (
-            client.put(
-                catalog + "/mcp/lab",
-                json={"service": service},
-            ).status_code
-            == 422
-        )
-    assert not client.get(catalog).raise_for_status().json()["items"]
+    assert client.get(catalog).status_code == 404
     url = "/api/hub/admin/templates"
     before = client.get(url).json()
     for policy in [
@@ -2580,59 +2579,42 @@ def test_template_rejects_invalid_grants_and_personal_secrets(admin_client):
     assert client.get(url).json() == before
 
 
-def test_template_batch_reuses_catalog_and_syncs_changed_members(admin_client):
+def test_template_sync_targets_changed_agents(admin_client):
     client, token = admin_client
     client.headers.update(_headers(token))
     url = "/api/hub/admin/templates"
-    (default,) = client.get(url).json()
-    target = url + "/" + default["id"]
-    member, _ = _create_user(client, "member")
-    store = client.app.state.model_catalog.store
-    with store.connect() as db:
-        db.execute("INSERT INTO hub_capabilities VALUES ('skill/test','{}')")
-
-    def receipts():
-        with store.connect() as db:
-            return dict(
-                db.execute("SELECT runtime_id,receipt FROM hub_agent_sync"),
-            )
-
-    connect = store.connect
-    queries = []
-
-    def traced():
-        db = connect()
-        db.set_trace_callback(queries.append)
-        return db
-
-    body = {
-        k: default[k] for k in ("name", "language", "prompt", "is_default")
-    }
-    body["policy"] = {"capabilities": {"skill/test": "allowed"}}
-    with patch.object(store, "connect", traced):
-        client.put(target, json=body).raise_for_status()
-    assert queries.count("SELECT key FROM hub_capabilities") == 1
-    first = receipts()
-    assert len(first) == 2
+    _create_user(client, "member")
+    (current,) = client.get(url).json()
+    assert current["agent_count"] == len(current["user_ids"]) == 2
+    draft = (
+        client.post(url + "/drafts", json={"source": current["id"]})
+        .raise_for_status()
+        .json()["id"]
+    )
+    target = url + "/" + current["id"]
     client.put(
         target,
-        json={**body, "description": "Edited"},
+        json={**current, "description": "Edited"},
     ).raise_for_status()
-    assert receipts() == first
-
-    client.put(
-        url + "/members/" + member.user_id,
-        json={"template_id": default["id"], **body["policy"]},
-    ).raise_for_status()
-    body["policy"]["capabilities"]["skill/test"] = "required"
-    client.put(target, json=body).raise_for_status()
-    second = receipts()
-    agent_id = f"personal-{member.user_id[:24]}"
-    assert second[agent_id] == first[agent_id]
-    assert second != first
-    client.put(target, json={**body, "prompt": "Revised"}).raise_for_status()
-    final = receipts()
-    assert all(final[uid] != receipt for uid, receipt in second.items())
+    (edited,) = client.get(url).json()
+    assert edited["sync"] == current["sync"]
+    assert (
+        client.post(
+            url,
+            json={
+                **current,
+                "name": "Copy",
+                "is_default": False,
+                "draft_id": draft,
+            },
+        ).status_code
+        == 409
+    )
+    client.delete(url + "/drafts/" + draft).raise_for_status()
+    assert client.put(target, json=current).status_code == 409
+    client.put(target, json={**edited, "prompt": "Revised"}).raise_for_status()
+    (final,) = client.get(url).json()
+    assert list(final["sync"].values()) == ["pending", "pending"]
 
 
 def test_retry_changes_only_the_selected_agent_of_the_same_user(admin_client):
@@ -2672,7 +2654,9 @@ def test_stale_sync_failure_cannot_replace_a_newer_delivery(admin_client):
     templates = "/api/hub/admin/templates"
     (default,) = client.get(templates).json()
     target = templates + "/" + default["id"]
-    body = {k: default[k] for k in ("name", "language", "is_default")}
+    body = {
+        k: default[k] for k in ("name", "language", "is_default", "baseline")
+    }
     service = client.app.state.runtime_service
     status = service.status
     blocked = threading.Event()
@@ -2695,7 +2679,7 @@ def test_stale_sync_failure_cannot_replace_a_newer_delivery(admin_client):
             assert blocked.wait(10)
             client.put(
                 target,
-                json={**body, "prompt": "Last"},
+                json={**client.get(templates).json()[0], "prompt": "Last"},
             ).raise_for_status()
         finally:
             release.set()
@@ -2932,3 +2916,37 @@ def test_rebind_and_pause_keeps_agent_stopped(admin_client, revoked):
     assert agent["template_id"] == other and agent["authorized"]
     assert agent["sync"] == "pending"
     assert not agent["enabled"] and agent["runtime"] == "stopped"
+
+
+def test_channel_template_gates_existing_accounts_without_replacing_them():
+    from types import SimpleNamespace
+    from qwenpaw.app.managed_capabilities import apply_channels
+    from qwenpaw.config.config import ChannelConfig
+
+    channels = ChannelConfig()
+    channels.discord.enabled = True
+    channels.discord.bot_token = "existing"
+    profile = SimpleNamespace(channels=channels, hub_channel_intent={})
+    shared = {
+        "channel/discord": {"enabled": True, "show_thinking": False},
+        "channel/telegram": {"enabled": True},
+    }
+    apply_channels(profile, shared)
+    assert not profile.channels.discord.show_thinking
+    assert not profile.channels.telegram.enabled
+    apply_channels(profile, {})
+    assert not profile.channels.discord.enabled
+    apply_channels(profile, shared)
+    assert profile.channels.discord.enabled
+    assert profile.channels.discord.bot_token == "existing"
+
+
+def test_personal_agent_cannot_override_template_channels(admin_client):
+    client, token = admin_client
+    for prefix in ("/api/", "/api/agents/default/"):
+        response = client.put(
+            prefix + "config/channels/console",
+            headers=_headers(token),
+            json={"show_thinking": False},
+        )
+        assert response.status_code == 403

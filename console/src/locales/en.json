@@ -4958,33 +4958,16 @@
   },
   "hub": {
     "capabilities": {
-      "title": "Capabilities",
-      "new": "Add capability",
-      "kind": "Type",
-      "skill": "Skill",
-      "tool": "Built-in tool",
-      "mcp": "MCP service",
-      "plugin": "Plugins",
-      "skillSource": "Select a built-in skill or upload SKILL.md",
-      "toolSource": "Required argument values (JSON object)",
-      "mcpSource": "Service JSON with personal field names only in credentials",
       "models": "Available models (inherits organization grants if unset)",
       "defaultModel": "Template default model",
-      "limit": "Monthly token limit",
-      "required": "Required",
-      "allowed": "Optional",
-      "forbidden": "Forbidden"
+      "limit": "Monthly token limit"
     },
     "templates": {
-      "inherit": "Inherit template",
-      "exceptions": "Member overrides",
-      "effective": "Effective policy",
       "restart": "Running instances affected by changes will restart. Active tasks may be interrupted.",
       "verified": "Verified",
       "pending": "Awaiting startup or verification",
       "failed": "Sync failed",
       "unverified": "Unverified",
-      "credentialValue": "Personal credential",
       "template": "Templates",
       "create": "New template",
       "name": "Name",
@@ -5009,7 +4992,13 @@
       "revoked": "Access revoked",
       "avatar": "Avatar",
       "saved": "Saved",
-      "uses": "Uses per invitation code"
+      "uses": "Uses per invitation code",
+      "title": "Templates",
+      "basic": "Basic information",
+      "models": "Model settings",
+      "makeDefault": "Set as default",
+      "agents": "Agents",
+      "changed": "Template changed. Reopen to edit."
     },
     "brand": {
       "title": "Hub administration",

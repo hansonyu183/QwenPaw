@@ -41,6 +41,14 @@ class SourceBusyError(PluginBusyError, RuntimeSourceBusyError):
 def _location(source):
     source = canonical(source)
     key = hashlib.sha256(os.path.normcase(str(source)).encode()).hexdigest()
+    # A Hub runtime exclusively owns its private installation directory.
+    # Keep those locks inside its sandbox, without granting write access to
+    # other source leases or changing shared dependency coordination.
+    if os.environ.get("QWENPAW_RUNTIME_MODE") == "hub":
+        from ..constant import WORKING_DIR
+
+        if source.is_relative_to(WORKING_DIR / "plugins"):
+            return WORKING_DIR / ".source-locks" / key
     return state_root() / "sources" / key
 
 

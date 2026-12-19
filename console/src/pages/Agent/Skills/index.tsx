@@ -4,8 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { Plus as PlusOutlined } from "lucide-react";
 import { Button } from "@agentscope-ai/design";
-import { useAssignments } from "../useAssignments";
-import { List, Switch, Alert } from "antd";
+import { Alert } from "antd";
 import {
   SkillCard,
   SkillDrawer,
@@ -25,7 +24,6 @@ import { useMemo, useCallback, useState } from "react";
 import { LockKeyhole, Sparkles } from "lucide-react";
 
 function SkillsPage() {
-  const hub = useAssignments();
   const { t } = useTranslation();
   const {
     channelOptions,
@@ -170,33 +168,6 @@ function SkillsPage() {
       </div>
     );
   }
-
-  if (hub)
-    return (
-      <div className={styles.skillsPage}>
-        <PageHeader items={[{ title: t("skills.title") }]} />
-        <List
-          dataSource={skills.filter((skill) => hub["skill/" + skill.name])}
-          renderItem={(skill) => (
-            <List.Item
-              extra={
-                <Switch
-                  aria-label={skill.name}
-                  disabled={hub["skill/" + skill.name].mode !== "allowed"}
-                  checked={skill.enabled}
-                  onChange={() => void toggleEnabled(skill)}
-                />
-              }
-            >
-              <List.Item.Meta
-                title={skill.name}
-                description={skill.description}
-              />
-            </List.Item>
-          )}
-        />
-      </div>
-    );
 
   return (
     <div className={styles.skillsPage}>
