@@ -315,17 +315,19 @@ def build_plugin_catalog(*, managed=False) -> dict[str, Any]:
         for entry in result["plugins"]
     }
     installed = _installed_plugin_ids()
-    bundled_dir = Path(__file__).resolve().parent / "bundled"
-    manifests = list(
-        bundled_dir.glob("*/*/plugin.json")
-        if bundled_dir.is_dir()
-        else get_builtin_hub_plugins_dir().glob("*/plugin.json"),
-    )
-    from .local_model_legacy import bundled_local_source
+    manifests = []
+    if not managed:
+        bundled_dir = Path(__file__).resolve().parent / "bundled"
+        manifests = list(
+            bundled_dir.glob("*/*/plugin.json")
+            if bundled_dir.is_dir()
+            else get_builtin_hub_plugins_dir().glob("*/plugin.json"),
+        )
+        from .local_model_legacy import bundled_local_source
 
-    local_manifest = bundled_local_source() / "plugin.json"
-    if local_manifest.is_file():
-        manifests.append(local_manifest)
+        local_manifest = bundled_local_source() / "plugin.json"
+        if local_manifest.is_file():
+            manifests.append(local_manifest)
     mcp_manifest = get_optional_mcp_plugin_dir() / "plugin.json"
     if mcp_manifest.is_file():
         manifests.append(mcp_manifest)
@@ -335,7 +337,6 @@ def build_plugin_catalog(*, managed=False) -> dict[str, Any]:
             bundled_channel_versions,
         )
 
-        manifests = [mcp_manifest] if mcp_manifest.is_file() else []
         for pid, version in bundled_channel_versions().items():
             info = bundled_channel_description(pid)
             plugins[(pid, version)] = dict(

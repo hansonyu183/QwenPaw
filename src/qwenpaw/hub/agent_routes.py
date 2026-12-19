@@ -169,7 +169,6 @@ def agent_router(
                     project(
                         db,
                         row["agent_id"],
-                        versions=True,
                         missing=missing[row["agent_id"]],
                     )
         try:

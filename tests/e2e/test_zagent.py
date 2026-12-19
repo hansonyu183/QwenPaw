@@ -1175,6 +1175,23 @@ def test_agent_channels(tmp_path, wechat_peer):
             admin.call("agents/default?hub_agent_id=" + rid),
         )
 
+        service = hub.state.runtime_service
+        runtime_id = admin.runtime()["runtime_id"]
+        before = service.get(runtime_id).pid
+        channel = resources["channel/wechat"]
+        for enabled in (False, True):
+            channel = admin.call(
+                "hub/admin/resources/" + channel["id"],
+                dict(
+                    enabled=enabled,
+                    revision=channel["revision"],
+                    definition=channel["definition"],
+                ),
+                "PUT",
+            )
+            assert ("wechat" in admin.call(url)) == enabled
+            assert service.get(runtime_id).pid == before
+
         def toggle(enabled):
             current = next(
                 t for t in admin.call(templates) if t["id"] == base["id"]

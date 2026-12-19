@@ -93,7 +93,7 @@ def current(rows, rid, revision=None):
     return row
 
 
-def definition_for(db, key, raw, old=None):
+def definition_for(rows, key, raw, old=None):
     try:
         spec = Definition.model_validate(raw).model_dump(exclude_unset=True)
     except ValueError:
@@ -111,33 +111,27 @@ def definition_for(db, key, raw, old=None):
         raise HTTPException(422, "Browser engine belongs to the user instance")
     if key.startswith("mcp/"):
         spec["service"] = service_config(spec.get("service"))
-        plugin = db.execute(
-            "SELECT id FROM hub_resources WHERE key=?",
-            (MCP_PLUGIN,),
-        ).fetchone()
+        plugin = next(
+            (rid for rid, row in rows.items() if row["key"] == MCP_PLUGIN),
+            None,
+        )
         if not plugin:
             raise HTTPException(409, "Install MCP in plugin management first")
-        spec["dependencies"] = [plugin[0]]
+        spec["dependencies"] = [plugin]
     elif spec.get("service") or spec.get("tools"):
         raise HTTPException(
             422,
             "Only MCP services declare an endpoint and tools",
         )
-    if (
-        key.startswith(("plugin/", "channel/"))
-        and spec.get("auth", "none") != "none"
-    ):
+    if key.startswith("channel/") and spec.get("auth", "none") != "none":
         raise HTTPException(422, "Channel accounts belong to Agents")
     check_parameters(key, spec, {})
-    if old is not None and (
-        old.get("plugin_type") != spec.get("plugin_type")
-        or (
-            not key.startswith("skill/")
-            and old.get("dependencies", []) != spec.get("dependencies", [])
-        )
+    if (
+        old is not None
+        and not key.startswith("skill/")
+        and old.get("dependencies", []) != spec.get("dependencies", [])
     ):
-        raise HTTPException(422, "Plugin identity and dependencies are fixed")
-    rows = catalog(db)
+        raise HTTPException(422, "Plugin dependencies are fixed")
     if any(
         not rows.get(dep, {}).get("enabled") or rows[dep]["key"] == key
         for dep in spec.get("dependencies", [])
@@ -166,7 +160,11 @@ def update_resource(db, row, spec, enabled, archive=None):
     def binding(d):
         return (
             d.get("auth", "none"),
-            d.get("service"),
+            {
+                k: v
+                for k, v in (d.get("service") or {}).items()
+                if k != "http_timeout"
+            },
             d.get("config", {}).get("provider")
             if row["key"] == "tool/web_search"
             else None,
@@ -180,6 +178,7 @@ def update_resource(db, row, spec, enabled, archive=None):
         or any(
             previous.get(k, default) != spec.get(k, default)
             for k, default in (
+                ("service", None),
                 ("config", {}),
                 ("dependencies", []),
                 ("tools", []),
@@ -289,12 +288,14 @@ def publish_plugin(db, key, item, agents):
                     409,
                     "Remove retired public parameters: " + name,
                 )
-            update_resource(
-                db,
-                tool,
-                dict(spec, parameters=fields),
-                tool["enabled"],
-            )
+            retained = [k for k in spec.get("parameters", []) if k in fields]
+            if retained != spec.get("parameters", []):
+                update_resource(
+                    db,
+                    tool,
+                    dict(spec, parameters=retained),
+                    tool["enabled"],
+                )
     update_resource(
         db,
         plugin,
@@ -346,12 +347,10 @@ def resource_router(sync, drafts, require_admin):
                 raise HTTPException(422, "Invalid or unsafe skill") from None
         with store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            if db.execute(
-                "SELECT 1 FROM hub_resources WHERE key=?",
-                (key,),
-            ).fetchone():
+            rows = catalog(db)
+            if any(row["key"] == key for row in rows.values()):
                 raise HTTPException(409, "Resource name already in use")
-            spec = definition_for(db, key, body.definition)
+            spec = definition_for(rows, key, body.definition)
             rid = insert(db, key, spec, archive)
             sync.audit(db, actor, "resource.create", rid, {})
             return inventory(db)[rid]
@@ -428,11 +427,12 @@ def resource_router(sync, drafts, require_admin):
     def update(rid: str, body: Update, actor=Depends(require_admin)):
         with store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            row = current(catalog(db), rid, body.revision)
+            rows = catalog(db)
+            row = current(rows, rid, body.revision)
             if row["key"].startswith("plugin/"):
                 raise HTTPException(409, "Use platform plugin management")
             spec = definition_for(
-                db,
+                rows,
                 row["key"],
                 body.definition,
                 row["definition"],
@@ -441,6 +441,22 @@ def resource_router(sync, drafts, require_admin):
                 raise HTTPException(422, "Console must remain available")
             agents = targets(db, rid)
             changed = update_resource(db, row, spec, body.enabled)
+            refresh = {}
+            if (
+                changed
+                and row["key"].startswith("channel/")
+                and not any(
+                    rid in r["definition"].get("dependencies", [])
+                    for r in rows.values()
+                )
+            ):
+                refresh = dict(
+                    db.execute(
+                        "SELECT agent_id,receipt FROM hub_agent_sync WHERE status!='failed' "
+                        "AND agent_id IN (SELECT value FROM json_each(?))",
+                        (json.dumps(agents),),
+                    ),
+                )
             receipts = sync.stage(db, agents) if changed else {}
             sync.audit(
                 db,
@@ -450,7 +466,7 @@ def resource_router(sync, drafts, require_admin):
                 dict(agents=list(receipts)),
             )
             result = inventory(db)[rid]
-        sync.deliver(actor, receipts)
+        sync.deliver(actor, receipts, refresh=refresh)
         return result
 
     @router.delete("/{rid}", status_code=204)

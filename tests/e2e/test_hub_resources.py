@@ -131,6 +131,13 @@ def test_credential_binding_and_scope(admin):
     )
     admin.call(tpl, dict(base, grants={rid: grant}), "PUT")
     assert not admin.agent()["missing_resources"]
+    spec["service"]["http_timeout"] = 45
+    service = admin.call(
+        path,
+        dict(revision=service["revision"], enabled=True, definition=spec),
+        "PUT",
+    )
+    assert admin.call(url)["configured"]
     spec["service"]["url"] = "https://two.example/api"
     spec["tools"].append("new")
     admin.call(
@@ -257,3 +264,52 @@ def test_platform_plugin_lifecycle(admin):
     assert "plugin/qwenpaw-mcp" not in {
         r["key"] for r in admin.call(RESOURCES)
     }
+
+
+def test_plugin_upgrade_preserves_restricted_parameters(admin, tmp_path):
+    import json
+
+    from qwenpaw.hub.capabilities import package
+    from qwenpaw.hub.database import connect_hub_database
+    from qwenpaw.hub.resource_routes import publish_plugin
+
+    root = tmp_path / "reporting"
+    root.mkdir()
+
+    def publish(version, names, enabled):
+        fields = [dict(name=n, type="text") for n in names]
+        manifest = dict(
+            id="reporting",
+            version=version,
+            type="tool",
+            meta=dict(tools=[dict(name="reports", config_fields=fields)]),
+        )
+        (root / "plugin.json").write_text(json.dumps(manifest))
+        with connect_hub_database(tmp_path / "control.db") as db:
+            publish_plugin(
+                db,
+                "plugin/reporting",
+                dict(archive=package(root), enabled=enabled),
+                set(),
+            )
+        return next(
+            r for r in admin.call(RESOURCES) if r["key"] == "tool/reports"
+        )
+
+    tool = publish("1.0.0", ["format", "region", "limit"], True)
+    admin.call(
+        RESOURCES + "/" + tool["id"],
+        dict(
+            revision=tool["revision"],
+            enabled=True,
+            definition=dict(
+                tool["definition"],
+                parameters=["format", "limit"],
+            ),
+        ),
+        "PUT",
+    )
+    disabled = publish("1.0.0", ["format", "region", "limit"], False)
+    assert disabled["definition"]["parameters"] == ["format", "limit"]
+    upgraded = publish("2.0.0", ["format", "region", "order"], True)
+    assert upgraded["definition"]["parameters"] == ["format"]

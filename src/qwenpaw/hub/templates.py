@@ -272,7 +272,7 @@ def template_router(catalog, drafts, sync, require_admin):
                 refresh = {
                     r["agent_id"]: r["receipt"]
                     for r in agents
-                    if r["status"] == "verified"
+                    if r["status"] != "failed"
                 }
             return sync.stage(db, (r[0] for r in agents)), refresh
 
