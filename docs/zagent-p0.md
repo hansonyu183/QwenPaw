@@ -6,9 +6,9 @@
 
 2026-12-18，[#5](https://github.com/hansonyu183/QwenPaw/issues/5) 的 P0-01 至 P0-08 在候选提交 `11c969cc1` 上一次连续运行全部通过。[PR #9](https://github.com/hansonyu183/QwenPaw/pull/9) 记录了运行环境和逐项结果，合并提交为 `7bc8e026e`。
 
-[端到端测试](../tests/e2e/test_zagent.py) 在 macOS 上启动两个隔离的 Local 运行时，复用 Hub 认证、模型网关、用量账本和运行时管理。模型上游使用测试端点，MCP 通过官方插件启动真实 stdio 进程。Runtime 增加了跳过自动创建 QA Agent 的配置，macOS 沙箱调整了进程清理和依赖读取。工作台未改动。
+[端到端测试](https://github.com/hansonyu183/QwenPaw/blob/11c969cc1/tests/e2e/test_zagent.py) 在 macOS 上启动两个隔离的 Local 运行时，复用 Hub 认证、模型网关、用量账本和运行时管理。模型上游使用测试端点，MCP 通过官方插件启动真实 stdio 进程。Runtime 增加了跳过自动创建 QA Agent 的配置，macOS 沙箱调整了进程清理和依赖读取。工作台未改动。
 
-模板、用户例外、同步和写入限制仅在 [测试用 Hub 扩展](../tests/e2e/zagent_hub.py) 中验证。正式 Hub 未注册这些接口，部署实例和第三方模型连通性仍需单独验证。
+模板、用户例外、同步和写入限制仅在 [测试用 Hub 扩展](https://github.com/hansonyu183/QwenPaw/blob/11c969cc1/tests/e2e/zagent_hub.py) 中验证。正式 Hub 未注册这些接口，部署实例和第三方模型连通性仍需单独验证。
 
 ## 源码基线与验证重点
 

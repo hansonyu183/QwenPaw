@@ -3,7 +3,8 @@
 
 import json
 import sqlite3
-from functools import cached_property
+from contextlib import nullcontext
+from hashlib import sha256
 from typing import Annotated
 from uuid import uuid4
 
@@ -11,63 +12,38 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from ..constant import SUPPORTED_AGENT_LANGUAGES
-from .capabilities import Mode, capability_router
+
 from .database import utc_now
-from .model_service.api_models import BudgetBody, StrictBody
+from .capabilities import store_resources
+from .model_service.api_models import StrictBody
 
 
 class Policy(StrictBody):
-    capabilities: dict[str, Mode] = Field(default_factory=dict)
     model_ids: list[str] | None = None
     default_model_id: str | None = None
     token_limit: int | None = Field(default=None, ge=0, le=2**63 - 1)
 
 
-class _PolicyValidator:
-    """Reuse the capability directory within one write transaction."""
-
-    def __init__(self, db):
-        self.db = db
-
-    @cached_property
-    def capability_keys(self):
-        return {
-            row[0]
-            for row in self.db.execute("SELECT key FROM hub_capabilities")
-        }
-
-    def validate(self, policy: Policy):
-        capabilities = policy.capabilities
-        if capabilities and not capabilities.keys() <= self.capability_keys:
-            raise HTTPException(422, "Unknown capability")
-        if (
-            any(
-                key.startswith("mcp/") and mode != "forbidden"
-                for key, mode in capabilities.items()
-            )
-            and capabilities.get("plugin/qwenpaw-mcp") != "required"
-        ):
-            raise HTTPException(
-                422,
-                "MCP services require the qwenpaw-mcp plugin",
-            )
-        ids = set(policy.model_ids or [])
-        if (
-            policy.default_model_id is not None
-            and policy.default_model_id not in ids
-        ):
-            raise HTTPException(422, "Default model must be assigned")
-        if ids and ids.difference(
-            row[0]
-            for row in self.db.execute(
-                "SELECT m.id FROM hub_managed_models m JOIN hub_model_connections c ON c.id=m.connection_id "
-                "WHERE json_extract(m.value_json,'$.enabled') AND json_extract(c.value_json,'$.enabled')",
-            )
-        ):
-            raise HTTPException(422, "Unknown or disabled model")
+def validate(db, policy):
+    ids = set(policy.model_ids or [])
+    if (
+        policy.default_model_id is not None
+        and policy.default_model_id not in ids
+    ):
+        raise HTTPException(422, "Default model must be assigned")
+    if ids and ids.difference(
+        row[0]
+        for row in db.execute(
+            "SELECT m.id FROM hub_managed_models m JOIN hub_model_connections c ON c.id=m.connection_id "
+            "WHERE json_extract(m.value_json,'$.enabled') AND json_extract(c.value_json,'$.enabled')",
+        )
+    ):
+        raise HTTPException(422, "Unknown or disabled model")
 
 
 class Template(BaseModel):
+    baseline: str | None = None
+    draft_id: str | None = None
     name: Annotated[
         str,
         StringConstraints(strip_whitespace=True, min_length=1, max_length=128),
@@ -86,163 +62,78 @@ class Template(BaseModel):
         return value
 
 
-class Exceptions(StrictBody):
-    template_id: str
-    models: dict[str, bool] = Field(default_factory=dict)
-    capabilities: dict[str, Mode] = Field(default_factory=dict)
-    token_limit: int | None = Field(default=None, ge=0, le=2**63 - 1)
+def baseline(row):
+    return sha256(
+        json.dumps(
+            [
+                row[k]
+                for k in (
+                    "name",
+                    "description",
+                    "language",
+                    "prompt",
+                    "is_default",
+                    "policy",
+                    "digest",
+                )
+            ],
+        ).encode(),
+    ).hexdigest()
 
 
-def template_router(catalog, budgets, sync, require_admin):
+SOURCE = (
+    "FROM hub_templates t LEFT JOIN hub_template_policies p ON p.template_id=t.id "
+    "LEFT JOIN hub_template_resources r ON r.template_id=t.id "
+)
+
+
+def read_template(db, key, *, with_resources=False):
+    fields = "t.*,policy,digest" + (",resources" if with_resources else "")
+    row = db.execute(
+        "SELECT " + fields + " " + SOURCE + "WHERE t.id=?",
+        (key,),
+    ).fetchone()
+    if not row:
+        raise HTTPException(404, "Unknown template")
+    return row
+
+
+def template_router(catalog, drafts, sync, require_admin):
     store = catalog.store
     router = APIRouter(
         prefix="/api/hub/admin/templates",
         dependencies=[Depends(require_admin)],
     )
 
-    def effective(directory, uid, policy):
-        models, default = catalog.member_models(directory, uid, policy)
-        return dict(
-            model_ids=list(models),
-            default_model_id=default,
-            capabilities=policy.get("capabilities", {}),
-        )
-
-    def binding(db, uid):
-        row = db.execute(
-            "SELECT template_id,delta FROM hub_users LEFT JOIN hub_bindings USING(user_id) "
-            "LEFT JOIN hub_member_exceptions USING(user_id) "
-            "WHERE user_id=? AND deleted_at IS NULL",
-            (uid,),
-        ).fetchone()
-        if not row:
-            raise HTTPException(404, "Unknown user")
-        return row
-
-    @router.get("/members/{uid}")
-    def member(uid: str):
+    def load(key):
         with store.connect() as db:
-            db.execute("BEGIN")
-            row = binding(db, uid)
-            delta = json.loads(row["delta"] or "{}")
-            directory = catalog.directory(db)
-            policy = store.member_policy(db, uid)
-            current = effective(directory, uid, policy)
-            limit, overridden = budgets.resolve_limit(
-                db,
-                uid,
-                policy,
-                directory.settings,
-            )
-            current["token_limit"] = limit
-            if overridden:
-                delta["token_limit"] = limit
-            if not row["template_id"]:
-                current.update(model_ids=[], default_model_id=None)
-            return dict(
-                template_id=row["template_id"],
-                exceptions=delta,
-                effective=current,
-                usage=budgets.usage_at_limit(
-                    db,
-                    uid,
-                    budgets.period(db, directory.settings),
-                    limit,
-                ),
-            )
+            row = read_template(db, key, with_resources=True)
+            return baseline(row), json.loads(row["resources"] or "{}")
 
-    @router.put("/members/{uid}", status_code=204)
-    def exceptions(uid: str, body: Exceptions, actor=Depends(require_admin)):
-        with store.connect() as db:
-            db.execute("BEGIN IMMEDIATE")
-            row = binding(db, uid)
-            if row["template_id"] != body.template_id:
-                raise HTTPException(409, "Template changed")
-            directory = catalog.directory(db)
-            before = effective(directory, uid, store.member_policy(db, uid))
-            delta = body.model_dump(
-                include={"models", "capabilities"},
-                exclude_defaults=True,
-            )
-            db.execute(
-                "INSERT OR REPLACE INTO hub_member_exceptions VALUES (?,?)",
-                (uid, json.dumps(delta)),
-            )
-            budgets.write_limit(
-                db,
-                uid,
-                BudgetBody(
-                    token_limit=body.token_limit,
-                    inherit="token_limit" not in body.model_fields_set,
-                ),
-            )
-            after = effective(directory, uid, store.member_policy(db, uid))
-            _PolicyValidator(db).validate(
-                Policy(capabilities=after["capabilities"]),
-            )
-            previous = json.loads(row["delta"] or "{}").get("models", {})
-            if body.models.keys() - directory.models.keys():
-                raise HTTPException(422, "Unknown model")
-            if any(
-                grant
-                and not previous.get(mid)
-                and mid not in after["model_ids"]
-                for mid, grant in body.models.items()
-            ):
-                raise HTTPException(422, "Disabled model")
-            sync.audit(
-                db,
-                actor,
-                "member.exceptions",
-                uid,
-                body.model_dump(exclude_unset=True),
-            )
-            receipts = {}
-            if before != after:
-                store.bump(db)
-                receipts = sync.stage(
-                    db,
-                    (
-                        row[0]
-                        for row in db.execute(
-                            "SELECT runtime_id FROM hub_agents WHERE user_id=? AND template_id=?",
-                            (uid, body.template_id),
-                        )
-                    ),
-                )
-        sync.deliver(actor, receipts)
+    drafts.register(router, require_admin, load)
 
     @router.get("")
     def templates():
         with store.connect() as db:
             return [
                 {
-                    **row,
+                    **{k: v for k, v in dict(row).items() if k != "digest"},
+                    "baseline": baseline(row),
                     "policy": json.loads(row["policy"] or "{}"),
                     "is_default": bool(row["is_default"]),
                     "user_ids": json.loads(row["user_ids"]),
                     "sync": json.loads(row["sync"]),
                 }
                 for row in db.execute(
-                    "SELECT t.*,p.policy, "
+                    "SELECT t.*,p.policy,r.digest,"
+                    "(SELECT count(*) FROM hub_agents WHERE template_id=t.id) AS agent_count, "
                     "(SELECT json_group_array(user_id) FROM hub_grants WHERE template_id=t.id) AS user_ids, "
                     "(SELECT json_group_object(runtime_id,status) FROM hub_agents "
                     "JOIN hub_agent_sync USING(runtime_id) WHERE template_id=t.id) AS sync "
-                    "FROM hub_templates t LEFT JOIN hub_template_policies p ON p.template_id=t.id "
-                    "ORDER BY name",
+                    + SOURCE
+                    + "ORDER BY name",
                 )
             ]
-
-    def agent_settings(db, key, directory):
-        for row in db.execute(
-            "SELECT runtime_id,user_id,policy FROM hub_agent_policies WHERE template_id=?",
-            (key,),
-        ):
-            yield row["runtime_id"], effective(
-                directory,
-                row["user_id"],
-                json.loads(row["policy"]),
-            )
 
     @router.post("", status_code=201)
     def create(body: Template, actor=Depends(require_admin)):
@@ -253,83 +144,126 @@ def template_router(catalog, budgets, sync, require_admin):
         return save(actor, body, template_id, create_new=False)
 
     def save(actor, body, key, *, create_new):
+        draft = drafts.get(body.draft_id, actor) if body.draft_id else None
+        with draft.lock if draft else nullcontext():
+            if draft and draft.closed:
+                raise HTTPException(409, "Draft already closed")
+            if create_new and draft and draft.source and body.is_default:
+                raise HTTPException(422, "A copy cannot be the default")
+            if (
+                draft
+                and not create_new
+                and (draft.source != key or draft.baseline != body.baseline)
+            ):
+                raise HTTPException(409, "Draft baseline changed")
+            resources = draft.export() if draft else None
+            receipts, refresh = publish(
+                actor,
+                body,
+                key,
+                create_new,
+                resources,
+                draft,
+            )
+            if draft:
+                drafts.discard(draft)
+        sync.deliver(actor, receipts, refresh=refresh)
+        return {"id": key}
+
+    def publish(actor, body, key, create_new, resources, draft):
         with store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             old = None
+            if create_new and draft and draft.source:
+                if draft.baseline != baseline(read_template(db, draft.source)):
+                    raise HTTPException(409, "Source template changed")
             if not create_new:
-                old = db.execute(
-                    "SELECT name,description,language,prompt,is_default,policy FROM hub_templates "
-                    "LEFT JOIN hub_template_policies ON template_id=id WHERE id=?",
-                    (key,),
-                ).fetchone()
-                if not old:
-                    raise HTTPException(404, "Unknown template")
-            validator = _PolicyValidator(db)
-            validator.validate(body.policy)
-            policy = body.policy.model_dump_json(exclude_defaults=True)
-            fields = [
-                field
-                for field, value in body.model_dump(exclude={"policy"}).items()
-                if not old or old[field] != value
-            ]
-            if not old or json.loads(old["policy"] or "{}") != json.loads(
-                policy,
-            ):
+                old = read_template(
+                    db,
+                    key,
+                    with_resources=resources is not None,
+                )
+                if body.baseline != baseline(old):
+                    raise HTTPException(
+                        409,
+                        "Template changed. Reopen to edit.",
+                    )
+            validate(db, body.policy)
+            policy = body.policy.model_dump(exclude_defaults=True)
+            values = body.model_dump(
+                exclude={"policy", "baseline", "draft_id"},
+            )
+            fields = [k for k, v in values.items() if not old or old[k] != v]
+            previous = json.loads(old["policy"] or "{}") if old else {}
+            if previous != policy:
                 fields.append("policy")
-            refresh_all = bool({"language", "prompt"}.intersection(fields))
-            check_policy = old and "policy" in fields
-            if check_policy:
-                directory = catalog.directory(db)
-                if not refresh_all:
-                    before = dict(agent_settings(db, key, directory))
-            if body.is_default:
+            if body.is_default and (not old or not old["is_default"]):
                 db.execute(
                     "UPDATE hub_templates SET is_default=0 WHERE is_default=1",
                 )
-            elif old and old["is_default"]:
+            elif not body.is_default and old and old["is_default"]:
                 raise HTTPException(409, "Choose another default first")
             try:
                 db.execute(
                     "INSERT INTO hub_templates VALUES (:id,:name,:description,:language,:prompt,:is_default) "
                     "ON CONFLICT(id) DO UPDATE SET name=:name,description=:description,"
                     "language=:language,prompt=:prompt,is_default=:is_default",
-                    dict(id=key, **body.model_dump()),
+                    dict(id=key, **values),
                 )
             except sqlite3.IntegrityError as exc:
                 raise HTTPException(409, "Template name in use") from exc
             db.execute(
                 "INSERT INTO hub_template_policies VALUES (?,?) "
                 "ON CONFLICT(template_id) DO UPDATE SET policy=excluded.policy",
-                (key, policy),
+                (key, json.dumps(policy)),
             )
+
+            changed = set()
+            if resources is not None:
+                prior = json.loads(old["resources"] or "{}") if old else {}
+                changed = {
+                    k
+                    for k in prior.keys() | resources.keys()
+                    if prior.get(k) != resources.get(k)
+                }
+                if changed:
+                    store_resources(db, key, resources)
+                    fields.append("resources")
             sync.audit(
                 db,
                 actor,
                 "template.create" if create_new else "template.update",
                 key,
-                dict(fields=fields, policy=json.loads(policy)),
+                dict(fields=fields, policy=policy),
             )
-            changed = []
-            if check_policy:
+
+            if "policy" in fields:
                 store.bump(db)
-                for runtime_id, settings in agent_settings(db, key, directory):
-                    if not refresh_all and before[runtime_id] == settings:
-                        continue
-                    validator.validate(
-                        Policy(capabilities=settings["capabilities"]),
-                    )
-                    changed.append(runtime_id)
-            elif old and refresh_all:
-                changed = [
-                    row[0]
-                    for row in db.execute(
-                        "SELECT runtime_id FROM hub_agent_policies WHERE template_id=?",
-                        (key,),
-                    )
-                ]
-            receipts = sync.stage(db, changed)
-        sync.deliver(actor, receipts)
-        return {"id": key, **body.model_dump()}
+            models_changed = any(
+                previous.get(k) != getattr(body.policy, k)
+                for k in ("model_ids", "default_model_id")
+            )
+            if not old or not (
+                changed
+                or models_changed
+                or {"language", "prompt"}.intersection(fields)
+            ):
+                return {}, {}
+            agents = db.execute(
+                "SELECT runtime_id,receipt,status FROM hub_agent_policies "
+                "JOIN hub_agent_sync USING(runtime_id) WHERE template_id=?",
+                (key,),
+            ).fetchall()
+            refresh = {}
+            if not {"language", "prompt"}.intersection(fields) and all(
+                k.startswith("channel/") for k in changed
+            ):
+                refresh = {
+                    r["runtime_id"]: r["receipt"]
+                    for r in agents
+                    if r["status"] == "verified"
+                }
+            return sync.stage(db, (r[0] for r in agents)), refresh
 
     @router.delete("/{template_id}", status_code=204)
     def delete(template_id: str, actor=Depends(require_admin)):
@@ -343,6 +277,16 @@ def template_router(catalog, budgets, sync, require_admin):
             ).fetchone():
                 raise HTTPException(409, "Revoke active invitations first")
             try:
+                if db.execute(
+                    "SELECT 1 FROM hub_grants WHERE template_id=?",
+                    (template_id,),
+                ).fetchone():
+                    raise HTTPException(409, "Revoke user grants first")
+                if db.execute(
+                    "SELECT 1 FROM hub_agents WHERE template_id=?",
+                    (template_id,),
+                ).fetchone():
+                    raise HTTPException(409, "Reassign linked Agents first")
                 if not db.execute(
                     "DELETE FROM hub_templates WHERE id=? AND is_default=0",
                     (template_id,),
@@ -353,7 +297,4 @@ def template_router(catalog, budgets, sync, require_admin):
 
             sync.audit(db, actor, "template.delete", template_id, {})
 
-    routes = APIRouter()
-    routes.include_router(router)
-    routes.include_router(capability_router(store, require_admin, sync))
-    return routes
+    return router

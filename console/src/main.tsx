@@ -59,9 +59,13 @@ void initializeConsoleHost().then(async () => {
       window.setTimeout(resolve, INITIAL_RENDER_TIMEOUT_MS),
     ),
   ]);
+  const { templateDraft } = await import("./api/config");
+  const Root = templateDraft
+    ? (await import("./pages/Hub/governance/NativePane")).default
+    : App;
   createRoot(document.getElementById("root")!).render(
     <ThemeProvider>
-      <App />
+      <Root />
     </ThemeProvider>,
   );
 });

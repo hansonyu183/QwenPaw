@@ -1,4 +1,3 @@
-import MemberPolicy from "./MemberPolicy";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useState, useRef } from "react";
 import {
@@ -25,8 +24,6 @@ import {
   type UsageReport,
   type ManagedModel,
 } from "../../../api/modules/hubGovernance";
-import Capabilities from "./Capabilities";
-import Templates from "./Templates";
 import { useTemplates } from "./useTemplates";
 import HubAgents from "./HubAgents";
 import Invitations from "./Invitations";
@@ -186,22 +183,6 @@ export default function UserManagement(props: Props) {
         activeKey={tab}
         onChange={setTab}
         items={[
-          {
-            key: "capabilities",
-            label: t("hub.capabilities.title"),
-            children: <Capabilities />,
-          },
-          {
-            key: "templates",
-            label: t("hub.templates.template"),
-            children: (
-              <Templates
-                members={report?.members ?? []}
-                catalog={catalog}
-                onChange={() => props.onPage(props.page)}
-              />
-            ),
-          },
           {
             key: "members",
             label: t("hub.governance.users.members"),
@@ -379,24 +360,7 @@ export default function UserManagement(props: Props) {
         footer={null}
         open={!!user}
         onCancel={() => setSelected(undefined)}
-        title={
-          user && (
-            <>
-              {user.username}{" "}
-              {user.primary_template_id && (
-                <MemberPolicy
-                  key={user.user_id}
-                  uid={user.user_id}
-                  name={user.username}
-                  label={t("hub.templates.exceptions")}
-                  onChange={async () => {
-                    await open(user, await load());
-                  }}
-                />
-              )}
-            </>
-          )
-        }
+        title={user?.username}
         closeIcon={<X size={18} />}
         className={styles.userModal}
       >

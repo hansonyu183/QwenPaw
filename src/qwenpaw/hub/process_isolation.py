@@ -128,6 +128,7 @@ def _read_roots() -> list[Path]:
         repository_root = source_root.parent
         roots.add(repository_root / "packages" / "qwenpawmail-mcp" / "src")
         roots.add(repository_root / "website" / "public" / "docs")
+        roots.add(repository_root / "plugins" / "protocol" / "mcp")
         roots.add(repository_root / "console" / "dist")
     return sorted((path for path in roots if path.exists()), key=str)
 

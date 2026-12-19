@@ -2,16 +2,7 @@ import { Cascade } from "@/components/interaction/Cascade";
 import { SharedModal as Modal } from "@/components/interaction/SharedModal";
 import { useState, useCallback, useLayoutEffect, useRef } from "react";
 import { Button, Empty, Input, Select } from "@agentscope-ai/design";
-import { useAssignments } from "../useAssignments";
-import {
-  Tabs,
-  Alert,
-  Segmented,
-  List,
-  Switch,
-  Form,
-  Input as AntInput,
-} from "antd";
+import { Tabs, Alert, Segmented } from "antd";
 import InlineHelp from "@/components/InlineHelp";
 import { LockKeyhole, Plus, Server, Search } from "lucide-react";
 import type { MCPClientInfo } from "../../../api/types";
@@ -107,7 +98,6 @@ function MCPPage({
   managementMounted?: boolean;
 }) {
   const { t } = useTranslation();
-  const hub = useAssignments();
   const plugin = useMCPPlugin(managementMounted);
   const activeButUnavailable =
     plugin.state?.status === "active" && plugin.state.available === false;
@@ -346,61 +336,6 @@ function MCPPage({
 
   const isHttpTransport =
     form.transport === "streamable_http" || form.transport === "sse";
-
-  if (hub)
-    return (
-      <div className={styles.mcpPage}>
-        <PageHeader current={t("mcp.title")} />
-        {error && <Alert type="error" message={error} />}
-        <List
-          loading={loading}
-          dataSource={clients.filter((client) => hub[`mcp/${client.key}`])}
-          renderItem={(client) => (
-            <List.Item
-              extra={
-                <Switch
-                  aria-label={client.name}
-                  disabled={hub[`mcp/${client.key}`].mode !== "allowed"}
-                  checked={client.enabled}
-                  onChange={() => void toggleEnabled(client)}
-                />
-              }
-            >
-              <List.Item.Meta
-                title={client.name}
-                description={
-                  !!hub[`mcp/${client.key}`].credentials.length && (
-                    <Form
-                      layout="inline"
-                      onFinish={async (values) => {
-                        const { field } = hub[`mcp/${client.key}`];
-                        if (await updateClient(client.key, { [field]: values }))
-                          await refreshClients();
-                      }}
-                    >
-                      {hub[`mcp/${client.key}`].credentials.map((name) => (
-                        <Form.Item
-                          key={name}
-                          name={[name]}
-                          label={name}
-                          rules={[{ required: true }]}
-                        >
-                          <AntInput.Password
-                            autoComplete="new-password"
-                            placeholder={t("hub.templates.credentialValue")}
-                          />
-                        </Form.Item>
-                      ))}
-                      <Button htmlType="submit">{t("common.save")}</Button>
-                    </Form>
-                  )
-                }
-              />
-            </List.Item>
-          )}
-        />
-      </div>
-    );
 
   return (
     <div className={styles.mcpPage}>

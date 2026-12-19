@@ -57,6 +57,20 @@ def connect_hub_database(database_path: Path) -> sqlite3.Connection:
             connection.close()
 
 
+def backup_database(database_path: Path, label: str):
+    backup = database_path.with_suffix(
+        f".pre-{label}-{uuid4().hex}.bak",
+    )
+    backup.touch(mode=0o600, exist_ok=False)
+    with connect_hub_database(
+        database_path,
+    ) as source, connect_hub_database(backup) as target:
+        source.backup(target)
+        if target.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+            raise RuntimeError("Invalid Hub backup")
+    return backup
+
+
 def initialize_hub_database(database_path: Path) -> None:
     """Create and validate the unpublished Hub schema generation."""
     database_path.parent.mkdir(parents=True, exist_ok=True)
@@ -74,19 +88,7 @@ def initialize_hub_database(database_path: Path) -> None:
         if upgrade and existing:
             # Hold the writer lock across baseline validation, snapshot and
             # DDL. A second reader includes committed WAL pages in the backup.
-            backup = database_path.with_suffix(
-                f".pre-agents-{uuid4().hex}.bak",
-            )
-            backup.touch(mode=0o600, exist_ok=False)
-            with connect_hub_database(
-                database_path,
-            ) as source, connect_hub_database(backup) as target:
-                source.backup(target)
-                if (
-                    target.execute("PRAGMA integrity_check").fetchone()[0]
-                    != "ok"
-                ):
-                    raise RuntimeError("Invalid Hub backup")
+            backup_database(database_path, "agents")
         # executescript implicitly commits a pending transaction.
         for statement in _SCHEMA_SQL.split(";"):
             if statement.strip():

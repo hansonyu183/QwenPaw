@@ -3859,33 +3859,16 @@
   },
   "hub": {
     "capabilities": {
-      "title": "機能カタログ",
-      "new": "機能を追加",
-      "kind": "種類",
-      "skill": "スキル",
-      "tool": "組み込みツール",
-      "mcp": "MCP サービス",
-      "plugin": "プラグイン",
-      "skillSource": "組み込みスキルを選択するか SKILL.md または ZIP をアップロード",
-      "toolSource": "呼び出し時に必要な引数の値（JSON）",
-      "mcpSource": "サービス定義 JSON。credentials には個人認証情報の項目名のみを指定",
       "models": "利用可能なモデル（未設定なら組織の権限を継承）",
       "defaultModel": "テンプレートの既定モデル",
-      "limit": "月間トークン上限",
-      "required": "常に有効",
-      "allowed": "任意",
-      "forbidden": "禁止"
+      "limit": "月間トークン上限"
     },
     "templates": {
-      "inherit": "テンプレートを継承",
-      "exceptions": "ユーザー別設定",
-      "effective": "有効な設定",
       "restart": "対象の実行中のインスタンスが再起動し、タスクが中断される場合があります。",
       "verified": "確認済み",
       "pending": "起動または確認待ち",
       "failed": "同期失敗",
       "unverified": "未確認",
-      "credentialValue": "個人の認証情報",
       "template": "テンプレート",
       "create": "テンプレートを作成",
       "name": "名前",
@@ -3910,7 +3893,13 @@
       "revoked": "許可取消済み",
       "avatar": "アバター",
       "saved": "保存しました",
-      "uses": "招待コードごとの利用回数"
+      "uses": "招待コードごとの利用回数",
+      "title": "テンプレート管理",
+      "basic": "基本情報",
+      "models": "モデル設定",
+      "makeDefault": "既定に設定",
+      "agents": "エージェント数",
+      "changed": "テンプレートを開き直してください"
     },
     "brand": {
       "title": "Hub 管理",

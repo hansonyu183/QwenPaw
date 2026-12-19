@@ -391,7 +391,7 @@ See [Security](https://qwenpaw.agentscope.io/docs/security) for details.
 
 ## Documentation
 
-This fork adds [ZAgent capability management](website/public/docs/hub.en.md) to QwenPaw Hub. Administrators can set member overrides, verify delivery and retry individual failures.
+This fork adds [ZAgent templates](website/public/docs/hub.en.md) with isolated editing, bulk grants and per-Agent verification and retry.
 
 | Topic                                                                 | Description                                      |
 | --------------------------------------------------------------------- | ------------------------------------------------ |

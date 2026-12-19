@@ -1,3 +1,4 @@
+import { templateDraft } from "@/api/config";
 import { NumberSlider } from "@/components/interaction/NumberSlider";
 import { useAutoSave } from "@/hooks/useAutoSave";
 import { SettingsDrawer as Drawer } from "@/components/interaction/SettingsDrawer";
@@ -2299,8 +2300,9 @@ export function ChannelDrawer({
             <Switch disabled={activeKey === "console"} />
           </Form.Item>
 
-          {renderKnownChannelFields(channelSchema?.form_kind ?? activeKey) ??
-            (isBuiltin ? null : renderCustomExtraFields(initialValues))}
+          {!templateDraft &&
+            (renderKnownChannelFields(channelSchema?.form_kind ?? activeKey) ??
+              (isBuiltin ? null : renderCustomExtraFields(initialValues)))}
 
           <Collapse
             {...disclosureProps}
@@ -2449,7 +2451,8 @@ export function ChannelDrawer({
                   children: (
                     <>
                       {" "}
-                      {CHANNELS_WITH_ACCESS_CONTROL.includes(activeKey) &&
+                      {!templateDraft &&
+                        CHANNELS_WITH_ACCESS_CONTROL.includes(activeKey) &&
                         renderAccessControlFields()}
                       {activeKey === "feishu" && (
                         <Form.Item

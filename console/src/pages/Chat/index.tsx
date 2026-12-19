@@ -96,7 +96,7 @@ import {
 } from "../../utils/clientMessageId";
 import defaultConfig, { getDefaultConfig } from "./OptionsPanel/defaultConfig";
 import { chatApi } from "../../api/modules/chat";
-import { ApiError } from "../../api/request";
+import { ApiError, request as apiRequest } from "../../api/request";
 import { agentApi } from "../../api/modules/agent";
 import { skillApi } from "../../api/modules/skill";
 import { getApiUrl } from "../../api/config";
@@ -2127,8 +2127,10 @@ export default function ChatPage() {
       return;
     }
     let cancelled = false;
-    skillApi
-      .listSkills(selectedAgent)
+    (hubMode
+      ? apiRequest<SkillSpec[]>("/console/skills")
+      : skillApi.listSkills(selectedAgent)
+    )
       .then((skills) => {
         if (cancelled) return;
         const nextSkills = Array.isArray(skills) ? skills : [];
@@ -2144,7 +2146,7 @@ export default function ChatPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedAgent, usesQwenPawBackend]);
+  }, [hubMode, selectedAgent, usesQwenPawBackend]);
 
   const isChatActiveRef = useRef(false);
   const isChatActivePage =
@@ -5025,7 +5027,9 @@ export default function ChatPage() {
             item.description,
           ),
         }));
-    const commandSuggestions = [...hostCommands, ...nativeCommands];
+    const commandSuggestions = [...hostCommands, ...nativeCommands].filter(
+      (c) => !hubMode || c.value !== "skills",
+    );
     const reservedCommands = new Set(
       commandSuggestions.map((item) => item.command.slice(1).trim()),
     );
@@ -6179,6 +6183,7 @@ export default function ChatPage() {
     toolRenderConfig,
     extScalar,
     extLists,
+    hubMode,
     consoleSkills,
     loopAvailableModes,
     advisorConversation,

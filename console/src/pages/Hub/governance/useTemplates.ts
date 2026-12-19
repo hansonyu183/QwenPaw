@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { App } from "antd";
 import { governanceRequest as request } from "@/api/modules/hubGovernance";
-import type { Policy } from "./Capabilities";
+import type { Policy } from "./ModelFields";
 
 export const endpoint = "admin/templates";
 export type Fields = {
@@ -14,6 +14,8 @@ export type Fields = {
 };
 export type Template = Fields & {
   id: string;
+  agent_count: number;
+  baseline: string;
   user_ids: string[];
 };
 

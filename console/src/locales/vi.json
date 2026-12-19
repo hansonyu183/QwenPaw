@@ -631,33 +631,16 @@
   },
   "hub": {
     "capabilities": {
-      "title": "Danh mục tính năng",
-      "new": "Thêm tính năng",
-      "kind": "Loại",
-      "skill": "Kỹ năng",
-      "tool": "Công cụ tích hợp",
-      "mcp": "Dịch vụ MCP",
-      "plugin": "Plugin",
-      "skillSource": "Chọn kỹ năng tích hợp hoặc tải lên SKILL.md hoặc ZIP",
-      "toolSource": "Giá trị đối số bắt buộc (đối tượng JSON)",
-      "mcpSource": "Định nghĩa dịch vụ JSON. Trong credentials chỉ nhập tên trường thông tin xác thực cá nhân",
       "models": "Mô hình khả dụng (mặc định kế thừa quyền của tổ chức)",
       "defaultModel": "Mô hình mặc định của mẫu",
-      "limit": "Hạn mức token hằng tháng",
-      "required": "Bắt buộc bật",
-      "allowed": "Tùy chọn",
-      "forbidden": "Bị cấm"
+      "limit": "Hạn mức token hằng tháng"
     },
     "templates": {
-      "inherit": "Kế thừa mẫu",
-      "exceptions": "Ngoại lệ người dùng",
-      "effective": "Cấu hình hiệu lực",
       "restart": "Các phiên bản đang chạy bị ảnh hưởng sẽ khởi động lại và có thể làm gián đoạn tác vụ.",
       "verified": "Đã xác minh",
       "pending": "Chờ khởi động hoặc xác minh",
       "failed": "Đồng bộ thất bại",
       "unverified": "Chưa xác minh",
-      "credentialValue": "Thông tin xác thực cá nhân",
       "template": "Mẫu cấu hình",
       "create": "Tạo mẫu",
       "name": "Tên",
@@ -682,7 +665,13 @@
       "revoked": "Đã thu hồi quyền",
       "avatar": "Ảnh đại diện",
       "saved": "Đã lưu",
-      "uses": "Số lần dùng mỗi mã mời"
+      "uses": "Số lần dùng mỗi mã mời",
+      "title": "Quản lý mẫu",
+      "basic": "Thông tin cơ bản",
+      "models": "Cấu hình mô hình",
+      "makeDefault": "Đặt mặc định",
+      "agents": "Trợ lý",
+      "changed": "Mở lại mẫu đã thay đổi"
     },
     "brand": {
       "title": "Quản trị Hub",
