@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import Field, StringConstraints
 
-from ..app.channels.conflict import get_channel_bot_identity
+from ..config.config import ChannelConfig
 from .model_service.api_models import StrictBody
 from .models import RuntimeStartPolicy, RuntimeState
 
@@ -71,6 +71,9 @@ def user_summaries(store, users):
     return [user.to_dict() | summaries[user.user_id] for user in users]
 
 
+_CHANNEL_DEFAULTS = ChannelConfig().model_dump(mode="json")
+
+
 def _channels(record):
     if not record:
         return []
@@ -86,7 +89,14 @@ def _channels(record):
         for key, channel in (config.get("channels") or {}).items()
         if key != "console"
         and isinstance(channel, dict)
-        and (channel.get("enabled") or get_channel_bot_identity(key, channel))
+        and (
+            channel.get("enabled")
+            or any(
+                field != "enabled"
+                and value != _CHANNEL_DEFAULTS.get(key, {}).get(field)
+                for field, value in channel.items()
+            )
+        )
     ]
 
 
@@ -221,7 +231,10 @@ def agent_router(
                             start_policy=record.start_policy,
                         )
                 elif not user.disabled:
-                    if record and record.desired_state == RuntimeState.STOPPED:
+                    if record and (
+                        record.desired_state == RuntimeState.STOPPED
+                        or record.state == RuntimeState.FAILED
+                    ):
                         await service.execute(
                             "restart",
                             rid,
@@ -299,8 +312,15 @@ def agent_router(
                     uid = user.user_id
                     before = _active(db, uid)
                     primary = _primary(db, uid)
-                    mutate(db, uid, primary)
+                    changed = mutate(db, uid, primary)
                     after = _active(db, uid)
+                    if (
+                        changed
+                        and changed not in before
+                        and changed not in after
+                    ):
+                        # A paused Agent receives its new policy on next start.
+                        sync.stage(db, [changed])
                     primary_changed = primary != _primary(db, uid)
                     stop.update(before.keys() - after.keys())
                     for rid, key in after.items():
@@ -418,8 +438,6 @@ def agent_router(
                     body.enabled,
                 ),
             )
-            if not body.enabled:
-                sync.stage(db, [rid])
             sync.audit(
                 db,
                 actor,
@@ -431,6 +449,7 @@ def agent_router(
                     grant=body.grant,
                 ),
             )
+            return rid
 
         await reconcile(actor, [owner(actor, user_id)], mutate)
         return dict(runtime_id=rid)
@@ -457,11 +476,6 @@ def agent_router(
                     raise HTTPException(403, "Agent disabled by administrator")
             if body.template_id or body.enabled or body.grant:
                 authorize(db, actor, uid, values["template_id"], body.grant)
-            if (
-                not values["enabled"]
-                and old["template_id"] != values["template_id"]
-            ):
-                sync.stage(db, [rid])
             db.execute(
                 "UPDATE hub_agents SET template_id=:template_id,name=:name,avatar=:avatar,"
                 "description=:description,enabled=:enabled WHERE runtime_id=:runtime_id",
@@ -474,6 +488,7 @@ def agent_router(
                 rid,
                 dict(template_id=values["template_id"], grant=body.grant),
             )
+            return rid if old["template_id"] != values["template_id"] else None
 
         await reconcile(actor, [owner(actor, user_id)], mutate)
 

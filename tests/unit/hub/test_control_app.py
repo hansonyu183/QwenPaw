@@ -2857,6 +2857,13 @@ def test_agent_lifecycle_retry_after_capacity_and_stop_failure(tmp_path):
             agents + "/" + first["runtime_id"],
             json=dict(enabled=False),
         ).raise_for_status()
+        with patch.object(
+            service.provisioners["local"],
+            "start",
+            side_effect=OSError,
+        ):
+            assert client.post(retry).status_code == 503
+        assert service.get(rid).state == RuntimeState.FAILED
         client.post(retry).raise_for_status()
         runtime = service.get(rid)
         assert runtime.state == RuntimeState.RUNNING
@@ -2865,12 +2872,18 @@ def test_agent_lifecycle_retry_after_capacity_and_stop_failure(tmp_path):
         config.write_text(
             json.dumps(
                 dict(
-                    channels=dict(feishu=dict(enabled=False, app_id="hidden")),
+                    channels=dict(
+                        feishu=dict(enabled=False, app_id="hidden"),
+                        mqtt=dict(enabled=False, host="hidden"),
+                        sip=dict(enabled=False, sip_username="hidden"),
+                        onebot=dict(enabled=False, access_token="hidden"),
+                        telegram=dict(enabled=False, bot_token=""),
+                    ),
                 ),
             ),
         )
         item = client.get(agents).json()["agents"][-1]
-        assert item["channels"] == ["feishu"]
+        assert item["channels"] == ["feishu", "mqtt", "sip", "onebot"]
         assert "hidden" not in str(item)
         with patch.object(
             service.provisioners["local"],
@@ -2892,3 +2905,30 @@ def test_agent_lifecycle_retry_after_capacity_and_stop_failure(tmp_path):
         )
         client.post(retry).raise_for_status()
         assert service.get(rid).state == RuntimeState.STOPPED
+
+
+@pytest.mark.parametrize("revoked", [True, False])
+def test_rebind_and_pause_keeps_agent_stopped(admin_client, revoked):
+    client, token = admin_client
+    client.headers.update(_headers(token))
+    first = (
+        client.post("/api/hub/me/runtime/restart").raise_for_status().json()
+    )
+    rid = first["runtime_id"]
+    other = client.post(
+        "/api/hub/admin/templates",
+        json=dict(name="Office", language="en", prompt="New"),
+    ).json()["id"]
+    if revoked:
+        client.put(
+            "/api/hub/admin/users/" + first["owner_user_id"] + "/grants",
+            json=dict(template_ids=[], confirm_count=1),
+        ).raise_for_status()
+    client.patch(
+        "/api/hub/agents/" + rid,
+        json=dict(template_id=other, grant=True, enabled=False),
+    ).raise_for_status()
+    (agent,) = client.get("/api/hub/agents").json()["agents"]
+    assert agent["template_id"] == other and agent["authorized"]
+    assert agent["sync"] == "pending"
+    assert not agent["enabled"] and agent["runtime"] == "stopped"
