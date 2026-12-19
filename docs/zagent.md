@@ -27,6 +27,17 @@
 
 运行环境中的空字符串是显式值，删除覆盖恢复继承。未定义的自定义变量保持未设置。变更前查看重启预览，失败时按 Agent 查看原因并重试。
 
+## 模板与插件接口迁移
+
+以下路径相对 `/api/hub/admin`。升级前请同步更新 Console 和自建调用方。旧版在模板草稿内维护资源，新版先将插件或技能发布到平台，再由模板引用。取消模板编辑不会撤销已经发布的平台变更。
+
+1. 将旧版 `POST /templates/drafts` 的 `source` 移至复制模板请求。安装、升级或卸载插件时用 `{"plugins":true}` 打开草稿，导入技能时用 `{}`。响应只返回 `id`，原生操作走 `/templates/drafts/{id}/api/`。取消用 `DELETE /templates/drafts/{id}`。
+2. 用 `POST /resources/import` 提交 `{"draft_id":"草稿 ID"}`。升级单个技能还需提交已有资源的 `id` 和 `revision`。保存插件时会核对打开草稿时的平台版本，冲突后请重新打开。受管插件目录同时提供兼容的官方远端版本与随包版本，断网时仍可使用随包项。
+3. 从 `GET /resources` 读取资源 ID 和版本，从 `GET /templates` 读取模板的 `baseline` 和 `grants`。更新用 `PUT /templates/{id}`，提交最新 `baseline`、模板基本字段及策略。替换资源授权时提交完整的 `grants`，例如 `{"资源 ID":{"enabled":true,"revision":"资源版本"}}`。省略 `grants` 保留原授权，传 `{}` 清空。插件依赖自动补齐，MCP 授权还需列出 `allowed_tools`。模板保存不再接受 `draft_id`，未知写入字段返回 422。
+4. 复制用 `POST /templates`，提交新名称、语言、提示词及策略，携带 `source` 源模板 ID 和该模板的 `baseline`，省略 `grants` 即复制源授权。基线冲突返回 409，重新读取并核对差异后再保存。
+
+频道管理的公共行为保存在资源的 `definition.config`。模板中的同名字段优先，删除覆盖后恢复继承。频道账号、访问名单和启停意图仍归具体 Agent。技能改绑时未指定的参数、标签、预加载和频道范围恢复默认。MCP 仅调整 HTTP 超时保留当前凭证绑定，变更连接目标须重新绑定。
+
 ## 运行和升级
 
 参见 [授权边界](adr/0001-hub-managed-personal-agent.md)、[当前配置与升级](adr/0002-current-configuration.md) 和 [Hub 扩展边界](adr/0003-extend-hub-in-place.md)。升级前停止旧实例，保留控制库、工作区及密钥。首次升级按实际开关和例外生成差异模板。

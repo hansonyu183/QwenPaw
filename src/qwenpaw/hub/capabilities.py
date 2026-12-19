@@ -82,6 +82,25 @@ def package(root):
     return base64.b64encode(data.getvalue()).decode()
 
 
+def mcp_target(endpoint):
+    """Connection identity shared by Hub and workspace credential bindings."""
+    return {
+        k: v
+        for k, v in endpoint.items()
+        if k not in {"http_timeout", "headers", "env"}
+    }
+
+
+def skill_settings(item):
+    """Effective assignment, independent of the previous workspace role."""
+    return {
+        "channels": item.get("channels", ["all"]),
+        "preload": item.get("preload", False),
+        "tags": item.get("tags", []),
+        "config": item.get("config", {}),
+    }
+
+
 def resource_digest(kind, item):
     """Compare effective public settings, excluding local MCP credentials."""
     values = [item["enabled"]]
@@ -90,15 +109,7 @@ def resource_digest(kind, item):
             [item.get("config", {}), item.get("async_execution", False)],
         )
     elif kind == "skill":
-        values.extend(
-            [
-                item["archive"],
-                item.get("channels", ["all"]),
-                item.get("preload", False),
-                item.get("tags", []),
-                item.get("config", {}),
-            ],
-        )
+        values.extend([item["archive"], *skill_settings(item).values()])
     elif kind == "mcp":
         card = item["card"]
         endpoint = {

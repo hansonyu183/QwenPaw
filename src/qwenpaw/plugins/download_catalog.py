@@ -198,7 +198,9 @@ def _is_entry_compatible(entry: dict[str, Any]) -> bool:
         return False
 
 
-def _build_remote_plugin_catalog() -> dict[str, Any]:
+def _build_remote_plugin_catalog(
+    installed: dict[str, str],
+) -> dict[str, Any]:
     """Download main + plugins index from CDN and normalize for the console.
 
     Returns:
@@ -246,7 +248,6 @@ def _build_remote_plugin_catalog() -> dict[str, Any]:
 
     result["updated_at"] = plugins_index.get("updated_at")
     files = plugins_index.get("files") or {}
-    installed = _installed_plugin_ids()
 
     plugins: list[dict[str, Any]] = []
     for _file_id, entry in files.items():
@@ -305,16 +306,12 @@ def build_plugin_catalog(*, managed=False) -> dict[str, Any]:
     from .sdk_version import validate_sdk
     from .errors import SDKCompatibilityError
 
-    result = (
-        {"plugins": [], "updated_at": None}
-        if managed
-        else _build_remote_plugin_catalog()
-    )
+    installed = _installed_plugin_ids()
+    result = _build_remote_plugin_catalog(installed)
     plugins = {
         (entry["plugin_id"], entry["version"]): entry
         for entry in result["plugins"]
     }
-    installed = _installed_plugin_ids()
     manifests = []
     if not managed:
         bundled_dir = Path(__file__).resolve().parent / "bundled"

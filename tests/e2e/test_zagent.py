@@ -1107,6 +1107,26 @@ def test_agent_channels(tmp_path, wechat_peer):
         result = admin.call(url)
         assert "private" not in str(result)
         assert result["telegram"]["bot_prefix"] == "shared"
+        channel = resources["channel/telegram"]
+        admin.call(
+            "hub/admin/resources/" + channel["id"],
+            dict(
+                revision=channel["revision"],
+                enabled=True,
+                definition=dict(
+                    channel["definition"],
+                    config=dict(bot_prefix="global", show_thinking=False),
+                ),
+            ),
+            "PUT",
+        )
+        inherited = admin.call(url)["telegram"]
+        assert inherited["bot_prefix"] == "shared"
+        assert inherited["show_thinking"] is False
+        current = admin.call(templates)[0]
+        del current["grants"][channel["id"]]["bot_prefix"]
+        admin.call(templates + "/" + base["id"], current, "PUT")
+        assert admin.call(url)["telegram"]["bot_prefix"] == "global"
         assert admin.agent()["channels"] == ["telegram"]
         copy = admin.call(
             "hub/agents",
@@ -1369,9 +1389,10 @@ def test_upgrade_channel_ownership_and_retry(tmp_path):
             assert not admin.agent()["enabled"]
             templates = admin.call("hub/admin/templates")
             assert len(templates) == 2
-            grants = next(
+            template = next(
                 t for t in templates if t["id"] == agent["template_id"]
-            )["grants"]
+            )
+            grants = template["grants"]
             assert "private-wechat" not in str(grants)
             resources = {
                 r["key"]: r for r in admin.call("hub/admin/resources")
@@ -1382,6 +1403,13 @@ def test_upgrade_channel_ownership_and_retry(tmp_path):
                     enabled=True,
                     revision=resource["revision"],
                 )
+            # Saving an upgraded template must preserve implicit providers.
+            admin.call(
+                "hub/admin/templates/" + template["id"],
+                template,
+                "PUT",
+            )
+            assert admin.call("hub/admin/templates") == templates
     (saved,) = tmp_path.glob(
         f"*.pre-channels-*.files/{rid}/workspaces/default/agent.json",
     )

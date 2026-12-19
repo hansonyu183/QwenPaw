@@ -363,7 +363,7 @@ def test_catalog_without_plugins_product_is_empty() -> None:
         "qwenpaw.plugins.download_catalog._fetch_json",
         return_value={"products": {}},
     ):
-        result = build_plugin_catalog()
+        result = build_plugin_catalog({})
 
     assert result == {"updated_at": None, "plugins": [], "error": None}
 
@@ -373,7 +373,7 @@ def test_catalog_without_products_key_is_empty() -> None:
         "qwenpaw.plugins.download_catalog._fetch_json",
         return_value={},
     ):
-        result = build_plugin_catalog()
+        result = build_plugin_catalog({})
 
     assert result["plugins"] == []
     assert result["error"] is None
@@ -385,7 +385,7 @@ def test_catalog_with_empty_plugins_product_is_empty() -> None:
         "qwenpaw.plugins.download_catalog._fetch_json",
         return_value={"products": {"plugins": {}}},
     ):
-        result = build_plugin_catalog()
+        result = build_plugin_catalog({})
 
     assert result == {"updated_at": None, "plugins": [], "error": None}
 
@@ -408,7 +408,7 @@ def test_catalog_rejects_non_root_relative_index_url(
         "qwenpaw.plugins.download_catalog._fetch_json",
         return_value=main_index,
     ) as fetch:
-        result = build_plugin_catalog()
+        result = build_plugin_catalog({})
 
     assert result["plugins"] == []
     assert result["error"] == "Invalid plugins index_url in main metadata"
@@ -448,17 +448,11 @@ def test_catalog_drops_malformed_and_foreign_entries() -> None:
             },
         },
     }
-    with (
-        patch(
-            "qwenpaw.plugins.download_catalog._fetch_json",
-            side_effect=[_MAIN_INDEX, plugins_index],
-        ),
-        patch(
-            "qwenpaw.plugins.download_catalog._installed_plugin_ids",
-            return_value={},
-        ),
+    with patch(
+        "qwenpaw.plugins.download_catalog._fetch_json",
+        side_effect=[_MAIN_INDEX, plugins_index],
     ):
-        result = build_plugin_catalog()
+        result = build_plugin_catalog({})
 
     assert result["updated_at"] == "2026-09-16T00:00:00Z"
     assert [p["plugin_id"] for p in result["plugins"]] == ["ok"]
@@ -491,17 +485,11 @@ def test_catalog_marks_installed_and_upgrade_available() -> None:
             },
         },
     }
-    with (
-        patch(
-            "qwenpaw.plugins.download_catalog._fetch_json",
-            side_effect=[_MAIN_INDEX, plugins_index],
-        ),
-        patch(
-            "qwenpaw.plugins.download_catalog._installed_plugin_ids",
-            return_value={"stale": "1.0.0", "fresh": "2.0.0"},
-        ),
+    with patch(
+        "qwenpaw.plugins.download_catalog._fetch_json",
+        side_effect=[_MAIN_INDEX, plugins_index],
     ):
-        result = build_plugin_catalog()
+        result = build_plugin_catalog({"stale": "1.0.0", "fresh": "2.0.0"})
 
     by_id = {p["plugin_id"]: p for p in result["plugins"]}
     assert by_id["stale"]["installed"] is True
@@ -513,17 +501,11 @@ def test_catalog_marks_installed_and_upgrade_available() -> None:
 
 
 def test_catalog_missing_files_key_is_empty() -> None:
-    with (
-        patch(
-            "qwenpaw.plugins.download_catalog._fetch_json",
-            side_effect=[_MAIN_INDEX, {"updated_at": "ts"}],
-        ),
-        patch(
-            "qwenpaw.plugins.download_catalog._installed_plugin_ids",
-            return_value={},
-        ),
+    with patch(
+        "qwenpaw.plugins.download_catalog._fetch_json",
+        side_effect=[_MAIN_INDEX, {"updated_at": "ts"}],
     ):
-        result = build_plugin_catalog()
+        result = build_plugin_catalog({})
 
     assert result["plugins"] == []
     assert result["updated_at"] == "ts"

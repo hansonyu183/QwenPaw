@@ -4,6 +4,8 @@
 
 Each user's Agents share one runtime. Open Plugin Management to install, upgrade or remove plugins in the native editor. Save to apply changes. Check references and restart impact under Channels, Skills, Tools and MCP. Select resources and explicit MCP tools in each role template. Manage credentials and Agent channel accounts under Users. In Runtime Environment, user overrides take precedence over global defaults. Remove an override to resume inheritance.
 
+Set a message prefix and tool display defaults under Channels. A role template can override individual fields or restore inheritance for the whole channel. Each Agent keeps its own account, access list and on/off preference. The official catalog lists compatible remote versions. Bundled plugins remain available offline.
+
 ## Deployment
 
 QwenPaw Hub lets a team use QwenPaw on a shared server. Team members sign in at one address, but each person gets their own QwenPaw with separate workspaces, settings, credentials, and conversations.

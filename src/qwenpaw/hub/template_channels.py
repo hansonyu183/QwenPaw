@@ -26,15 +26,20 @@ CHANNEL_FIELDS = set(SharedChannel.model_fields) - {
 }
 
 
-def shared_channel(data):
+def shared_channel(data, *, defaults=False):
     if not isinstance(data, dict) or set(data) - CHANNEL_FIELDS:
         raise HTTPException(422, "Account fields are not template settings")
+    if defaults and "enabled" in data:
+        raise HTTPException(422, "Channel defaults cannot enable accounts")
     try:
         fields = SharedChannel.model_validate(data)
-        return fields.model_dump(
+        result = fields.model_dump(
             include=CHANNEL_FIELDS,
             exclude_unset=True,
-        ) | {"enabled": fields.enabled}
+        )
+        if not defaults:
+            result["enabled"] = fields.enabled
+        return result
     except ValidationError as exc:
         raise HTTPException(422, "Invalid channel settings") from exc
 

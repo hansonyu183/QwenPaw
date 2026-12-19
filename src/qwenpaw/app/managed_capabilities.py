@@ -27,6 +27,8 @@ from .resource_grants import WorkspaceGrants, installed
 from ..config.utils import get_plugins_dir
 from ..drivers.storage import card_path, dump_card, list_card_paths, load_card
 from ..hub.capabilities import (
+    mcp_target,
+    skill_settings,
     skill_source,
     unpack_plugin,
     resource_digest,
@@ -117,9 +119,7 @@ def apply_services(workspace, items, grants):
                 if card.endpoint.get("transport") == "stdio"
                 else "headers"
             )
-            if {k: v for k, v in old.endpoint.items() if k != private} == {
-                k: v for k, v in card.endpoint.items() if k != private
-            }:
+            if mcp_target(old.endpoint) == mcp_target(card.endpoint):
                 if private in old.endpoint:
                     card.endpoint[private] = old.endpoint[private]
                 card.credentials = old.credentials
@@ -222,10 +222,7 @@ def apply_skills(workspace, items):
 
     def metadata(manifest):
         for key, settings in definitions(items, "skill"):
-            entry = manifest["skills"][key]
-            for field in ("preload", "channels", "tags", "config"):
-                if field in settings:
-                    entry[field] = settings[field]
+            manifest["skills"][key].update(skill_settings(settings))
 
     mutate_json(
         get_workspace_skill_manifest_path(workspace),
