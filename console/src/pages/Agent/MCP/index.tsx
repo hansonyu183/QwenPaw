@@ -423,14 +423,16 @@ function MCPPage({
           showIcon
           message={
             plugin.error ||
-            t(`mcp.plugin.${plugin.state?.status ?? "loading"}`, {
-              defaultValue:
-                plugin.state?.status === "disabled"
-                  ? "MCP plugin is disabled"
-                  : plugin.state?.installed
-                  ? "MCP management is unavailable"
-                  : "Install the MCP plugin to manage servers",
-            })
+            (!plugin.state
+              ? t("common.loading")
+              : t(`mcp.plugin.${plugin.state.status}`, {
+                  defaultValue:
+                    plugin.state?.status === "disabled"
+                      ? "MCP plugin is disabled"
+                      : plugin.state?.installed
+                      ? "MCP management is unavailable"
+                      : "Install the MCP plugin to manage servers",
+                }))
           }
           description={t("mcp.readOnly")}
           action={

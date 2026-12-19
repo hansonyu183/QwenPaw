@@ -2,8 +2,6 @@
 
 export const PYPI_URL = "https://pypi.org/pypi/qwenpaw/json";
 
-export const GITHUB_URL = "https://github.com/agentscope-ai/QwenPaw" as const;
-
 // ── Timing ────────────────────────────────────────────────────────────────
 
 export const ONE_HOUR_MS = 60 * 60 * 1000;
@@ -21,11 +19,6 @@ export const getFaqUrl = (lang: string): string =>
 
 export const getReleaseNotesUrl = (lang: string): string =>
   `https://qwenpaw.agentscope.io/release-notes?lang=${getWebsiteLang(lang)}`;
-
-export const getFeatureDemosUrl = (lang: string): string =>
-  `https://qwenpaw.agentscope.io/docs/functiondemo?lang=${getWebsiteLang(
-    lang,
-  )}`;
 
 // ── Version helpers ────────────────────────────────────────────────────────
 

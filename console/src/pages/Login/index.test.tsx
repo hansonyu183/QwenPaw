@@ -81,7 +81,9 @@ describe("LoginPage", () => {
     expect(disclaimer?.querySelector("a")).toBeNull();
     expect(
       screen.getByRole("navigation", { name: "login.hubLinks" }),
-    ).toContainElement(screen.getByRole("link", { name: /GitHub/ }));
+    ).toContainElement(
+      screen.getByRole("button", { name: "login.switchLanguage" }),
+    );
     const submit = screen.getByRole("button", { name: "login.submit" });
     expect(submit).toBeEnabled();
 
@@ -118,10 +120,12 @@ describe("LoginPage", () => {
         name: "login.hubDisclaimerAccept",
       }),
     ).toBeChecked();
-    expect(screen.getByRole("link", { name: /GitHub/ })).toHaveAttribute(
-      "href",
-      "https://github.com/agentscope-ai/QwenPaw",
-    );
+    expect(
+      screen.queryByRole("link", { name: /GitHub|login.officialWebsite/ }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "login.switchLanguage" }),
+    ).toBeVisible();
   });
 
   it("does not change the standard app login", async () => {

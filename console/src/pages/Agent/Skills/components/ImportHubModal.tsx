@@ -202,15 +202,7 @@ export function ImportHubModal({
                   }
                 }}
               >
-                <a
-                  href={market.homepage}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={styles.sourceName}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  {market.name}
-                </a>
+                <span className={styles.sourceName}>{market.name}</span>
                 <span className={styles.sourceExample}>{example}</span>
               </div>
             );

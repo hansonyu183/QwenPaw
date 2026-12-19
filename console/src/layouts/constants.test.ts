@@ -13,7 +13,6 @@
 import { describe, it, expect } from "vitest";
 import {
   PYPI_URL,
-  GITHUB_URL,
   ONE_HOUR_MS,
   getWebsiteLang,
   getDocsUrl,
@@ -27,11 +26,6 @@ import {
 describe("URL constants", () => {
   it("PYPI_URL points to qwenpaw json endpoint", () => {
     expect(PYPI_URL).toBe("https://pypi.org/pypi/qwenpaw/json");
-  });
-
-  it("GITHUB_URL points to QwenPaw repo", () => {
-    expect(GITHUB_URL).toContain("github.com");
-    expect(GITHUB_URL).toContain("QwenPaw");
   });
 });
 

@@ -67,12 +67,12 @@ describe("SidebarSettingsPanel", () => {
     expect(onClose).toHaveBeenCalledOnce();
     expect(onOpenSettings).toHaveBeenCalledOnce();
 
-    await userEvent.click(
-      screen.getByRole("button", { name: /About QwenPaw/ }),
-    );
-    expect(mocks.openExternalLink).toHaveBeenCalledWith(
-      "https://qwenpaw.agentscope.io/",
-    );
+    expect(
+      screen.queryByRole("button", {
+        name: /GitHub|About QwenPaw|Feature Demos/,
+      }),
+    ).toBeNull();
+    expect(mocks.openExternalLink).not.toHaveBeenCalled();
   });
 
   it("uses cascading appearance controls without dropdowns", async () => {

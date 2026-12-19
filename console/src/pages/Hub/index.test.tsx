@@ -451,7 +451,20 @@ describe("HubPage", () => {
       username: "owner",
       keys: ["APP_KEY", "KEEP"],
       revision: "v1",
-      catalog: [],
+      catalog: [
+        {
+          key: "QWENPAW_LLM_STREAM_IDLE_TIMEOUT",
+          default: "30",
+          editable: true,
+          readonly_reason_code: null,
+        },
+        {
+          key: "QWENPAW_LLM_MAX_RETRIES",
+          default: "3",
+          editable: false,
+          readonly_reason_code: "initial_default" as const,
+        },
+      ],
       conflicts: {},
       agents: ["Sales", "Support"].map((name) => ({
         agent_id: name,
@@ -471,6 +484,13 @@ describe("HubPage", () => {
     expect(screen.queryByText("hub.navigation.credentials")).toBeNull();
     fireEvent.click(screen.getAllByText("nav.environments")[1]);
     expect(await screen.findByText(/Support/)).toBeInTheDocument();
+    expect(
+      screen.getByLabelText("QWENPAW_LLM_STREAM_IDLE_TIMEOUT"),
+    ).toHaveValue("30");
+    expect(screen.getByText("QWENPAW_LLM_MAX_RETRIES")).toBeInTheDocument();
+    expect(
+      screen.getByText("environments.source.default 3"),
+    ).toBeInTheDocument();
     const input = screen.getByLabelText("APP_KEY");
     expect(input).toHaveAttribute("type", "password");
     fireEvent.change(input, { target: { value: "replacement" } });

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { templateDraft } from "@/api/config";
 import { request } from "../../../api/request";
 import { useAgentStore } from "../../../stores/agentStore";
 import {
@@ -35,6 +36,13 @@ export interface MCPPluginState {
   };
 }
 
+function installMCP(signal?: AbortSignal) {
+  return request<MCPPluginState>("/mcp-plugin/install", {
+    method: "POST",
+    signal,
+  });
+}
+
 export function useMCPPlugin(mounted: boolean) {
   const { t } = useTranslation();
   const { message } = useAppMessage();
@@ -64,6 +72,13 @@ export function useMCPPlugin(mounted: boolean) {
     request<MCPPluginState>("/mcp-plugin", { signal: controller.signal })
       .then(async (value) => {
         if (controller.signal.aborted) return;
+        if (
+          templateDraft &&
+          ["not_installed", "disabled", "inactive"].includes(value.status)
+        ) {
+          value = await installMCP(controller.signal);
+          if (controller.signal.aborted) return;
+        }
         setState(value);
         if (value.status === "active" && !mounted) {
           await ensureFrontendPlugin("qwenpaw-mcp");
@@ -110,7 +125,7 @@ export function useMCPPlugin(mounted: boolean) {
         state.diagnostics.length > 0 ||
         (state.workspace?.diagnostics.length ?? 0) > 0
       ) {
-        await request("/mcp-plugin/install", { method: "POST" });
+        await installMCP();
       } else {
         await request("/plugins/qwenpaw-mcp/enabled", {
           method: "POST",

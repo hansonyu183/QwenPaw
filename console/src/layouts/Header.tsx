@@ -1,11 +1,9 @@
-import { Layout, message, Tooltip, Dropdown } from "antd";
+import { Layout, message, Dropdown } from "antd";
 import type { MenuProps } from "antd";
 import { Button } from "@agentscope-ai/design";
 import {
   FileText as FileTextOutlined,
-  Github as GithubOutlined,
   Info as InfoCircleOutlined,
-  CirclePlay as PlayCircleOutlined,
   BookOpen as ReadOutlined,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -20,13 +18,7 @@ import { openExternalLink } from "../utils/openExternalLink";
 import AppBrand from "./AppBrand";
 import { PlatformMobileButton } from "../features/platform-access/PlatformAccess";
 import { useLocation } from "react-router-dom";
-import {
-  GITHUB_URL,
-  getDocsUrl,
-  getFaqUrl,
-  getFeatureDemosUrl,
-  getReleaseNotesUrl,
-} from "./constants";
+import { getDocsUrl, getFaqUrl, getReleaseNotesUrl } from "./constants";
 import styles from "./index.module.less";
 
 const { Header: AntHeader } = Layout;
@@ -48,12 +40,6 @@ export default function Header({ showBrand = false }: { showBrand?: boolean }) {
       onClick: () => handleNavClick(getDocsUrl(i18n.language)),
     },
     {
-      key: "featureDemos",
-      icon: <PlayCircleOutlined size="1em" />,
-      label: t("header.featureDemos"),
-      onClick: () => handleNavClick(getFeatureDemosUrl(i18n.language)),
-    },
-    {
       key: "changelog",
       icon: <FileTextOutlined size="1em" />,
       label: t("header.changelog"),
@@ -64,15 +50,6 @@ export default function Header({ showBrand = false }: { showBrand?: boolean }) {
       icon: <InfoCircleOutlined size="1em" />,
       label: t("header.faq"),
       onClick: () => handleNavClick(getFaqUrl(i18n.language)),
-    },
-  ];
-
-  const githubMenuItem: MenuProps["items"] = [
-    {
-      key: "github",
-      icon: <GithubOutlined size="1em" />,
-      label: t("header.github"),
-      onClick: () => handleNavClick(GITHUB_URL),
     },
   ];
 
@@ -114,7 +91,6 @@ export default function Header({ showBrand = false }: { showBrand?: boolean }) {
     },
     { type: "divider" },
     ...resourcesMenuItems,
-    ...githubMenuItem,
   ];
 
   return (
@@ -143,15 +119,6 @@ export default function Header({ showBrand = false }: { showBrand?: boolean }) {
                   />
                 </Dropdown>
               )}
-              <Tooltip title={t("header.github")}>
-                <Button
-                  type="text"
-                  icon={<GithubOutlined size="1em" />}
-                  onClick={() => handleNavClick(GITHUB_URL)}
-                  className={styles.hideOnMobile}
-                  aria-label={t("header.github")}
-                />
-              </Tooltip>
               <div className={styles.headerDivider} />
               <span className={styles.hideOnMobile}>
                 <LanguageSwitcher />

@@ -2,7 +2,7 @@ import { SharedModal as Modal } from "@/components/interaction/SharedModal";
 import { useAutoSave } from "@/hooks/useAutoSave";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { X, ChevronDown, CircleAlert } from "lucide-react";
-import { Alert, Button, Spin, Typography } from "antd";
+import { Alert, Button, Spin } from "antd";
 import { Form, Input, Select } from "@agentscope-ai/design";
 import api from "../../../api";
 import { useTranslation } from "react-i18next";
@@ -150,8 +150,6 @@ export function WebSearchConfigModal({
     if (canSubmit && form.isFieldTouched("provider")) schedule();
   }, [canSubmit, form, schedule]);
 
-  const isAnysearch = providerValue === "anysearch" || !providerValue;
-  const isTavily = providerValue === "tavily";
   const isLoading = loadState.status === "loading";
   const isError = loadState.status === "error";
 
@@ -225,38 +223,6 @@ export function WebSearchConfigModal({
                 </Button>
               }
             />
-          )}
-          {isAnysearch && !isError && (
-            <Typography.Text
-              type="secondary"
-              style={{ fontSize: 12, lineHeight: "20px", display: "block" }}
-            >
-              {t("tools.webSearchQuotaHintBefore")}
-              <Typography.Link
-                href="https://anysearch.com"
-                target="_blank"
-                rel="noreferrer"
-              >
-                anysearch.com
-              </Typography.Link>
-              {t("tools.webSearchQuotaHintAfter")}
-            </Typography.Text>
-          )}
-          {isTavily && !isError && (
-            <Typography.Text
-              type="secondary"
-              style={{ fontSize: 12, lineHeight: "20px", display: "block" }}
-            >
-              {t("tools.webSearchTavilyKeyHintBefore")}
-              <Typography.Link
-                href="https://tavily.com"
-                target="_blank"
-                rel="noreferrer"
-              >
-                tavily.com
-              </Typography.Link>
-              {t("tools.webSearchTavilyKeyHintAfter")}
-            </Typography.Text>
           )}
         </Form>
       </Spin>

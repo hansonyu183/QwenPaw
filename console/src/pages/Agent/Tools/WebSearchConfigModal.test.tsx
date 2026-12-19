@@ -136,54 +136,18 @@ describe("WebSearchConfigModal", () => {
     },
   );
 
-  it("shows the optional api_key field and tavily hint while provider is tavily", async () => {
-    hoisted.getToolConfig.mockResolvedValueOnce({ provider: "tavily" });
-    renderModal();
-
-    await waitFor(() => {
-      expect(selectedProvider()).toBe("tavily");
-    });
-    expect(passwordInput()).not.toBeNull();
-    expect(
-      screen.getAllByText(
-        (_, el) =>
-          el?.textContent?.includes("tools.webSearchTavilyKeyHintBefore") ??
-          false,
-      ).length,
-    ).toBeGreaterThan(0);
-    const link = screen.getByRole("link", { name: "tavily.com" });
-    expect(link).toHaveAttribute("href", "https://tavily.com");
-    expect(link).toHaveAttribute("target", "_blank");
-    expect(
-      screen.queryByRole("link", { name: "anysearch.com" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("defaults to anysearch with the api_key field, quota hint and register link", async () => {
-    hoisted.getToolConfig.mockResolvedValueOnce({});
-    renderModal();
-
-    await waitFor(() => {
-      expect(selectedProvider()).toBe("anysearch");
-    });
-
-    expect(passwordInput()).not.toBeNull();
-    // Typography.Text splits the hint into before/link/after children, so
-    // match on the combined textContent instead of a single text node. The
-    // matcher also hits ancestor elements, hence getAllByText.
-    expect(
-      screen.getAllByText(
-        (_, el) =>
-          el?.textContent?.includes("tools.webSearchQuotaHintBefore") ?? false,
-      ).length,
-    ).toBeGreaterThan(0);
-    const link = screen.getByRole("link", { name: "anysearch.com" });
-    expect(link).toHaveAttribute("href", "https://anysearch.com");
-    expect(link).toHaveAttribute("target", "_blank");
-    expect(
-      screen.queryByRole("link", { name: "tavily.com" }),
-    ).not.toBeInTheDocument();
-  });
+  it.each(["tavily", "anysearch"])(
+    "keeps %s credentials without promotions",
+    async (provider) => {
+      hoisted.getToolConfig.mockResolvedValueOnce(
+        provider === "anysearch" ? {} : { provider },
+      );
+      renderModal();
+      await waitFor(() => expect(selectedProvider()).toBe(provider));
+      expect(passwordInput()).not.toBeNull();
+      expect(screen.queryByRole("link")).toBeNull();
+    },
+  );
 
   it("lists firecrawl and loads its credential slot when selected", async () => {
     hoisted.getToolConfig.mockResolvedValueOnce({ provider: "tavily" });

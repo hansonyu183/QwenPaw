@@ -258,13 +258,7 @@ export function ReMeLightMemoryCard() {
               </strong>
               <div className={styles.memoryReferences}>
                 <span>{t("agentConfig.memoryPoweredBy")}</span>
-                <a
-                  href="https://github.com/agentscope-ai/ReMe"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  ReMe
-                </a>
+                <span>ReMe</span>
                 <i />
                 <a
                   href="https://qwenpaw.agentscope.io/docs/memory"
