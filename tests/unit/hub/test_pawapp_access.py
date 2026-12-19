@@ -29,6 +29,7 @@ def test_session_uses_registered_prefix_and_safe_cookie(tmp_path):
         app_id,
         response,
         secure=False,
+        agent_id="work",
         prefixes=["app-api"],
     )
     cookie = response.headers["set-cookie"].split(";", 1)[0]

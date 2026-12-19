@@ -22,7 +22,7 @@ const office = { id: "office", name: "Office" };
 const support = { id: "support", name: "Support" };
 const sales = { id: "sales", name: "Sales" };
 const agent = {
-  runtime_id: "bot1",
+  agent_id: "bot1",
   name: "Alice helper",
   template_id: "office",
   template_name: "Office",
@@ -41,7 +41,7 @@ const directory = {
     {
       ...agent,
       name: "Second",
-      runtime_id: "bot2",
+      agent_id: "bot2",
       sync: "verified",
       reason: null,
     },

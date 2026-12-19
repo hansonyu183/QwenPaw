@@ -25,6 +25,12 @@ def hub_mode() -> bool:
     return bool(os.environ.get("QWENPAW_HUB_MODEL_TOKEN"))
 
 
+def _agent_token() -> str:
+    from ..app.agent_context import get_current_agent_id
+
+    return os.environ["QWENPAW_HUB_MODEL_TOKEN"] + ":" + get_current_agent_id()
+
+
 def directory() -> dict:
     """Refresh organization grants without exposing upstream credentials."""
     return runtime_directory("catalog")
@@ -32,7 +38,7 @@ def directory() -> dict:
 
 def runtime_directory(resource: str) -> dict:
     endpoint = os.environ.get("QWENPAW_HUB_MODEL_URL", "")
-    token = os.environ.get("QWENPAW_HUB_MODEL_TOKEN", "")
+    token = _agent_token()
     try:
         with httpx.Client(timeout=10, trust_env=False) as client:
             response = client.get(
@@ -136,7 +142,7 @@ def managed_provider(catalog=None) -> ManagedProvider:
         id=PROVIDER_ID,
         name="Hub",
         base_url=f"{endpoint}/api/hub/model-runtime/v1",
-        api_key=os.environ["QWENPAW_HUB_MODEL_TOKEN"],
+        api_key=_agent_token(),
         models=[
             ModelInfo(
                 id=m["id"],

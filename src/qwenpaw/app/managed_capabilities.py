@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """Apply Hub assignments before the native workspace and plugins load."""
 
-import asyncio
 import tempfile
 from pathlib import Path
 
@@ -126,12 +125,11 @@ def apply_services(workspace, items):
 
 def apply_capabilities(app, config, profile, workspace, items):
     draft = getattr(app.state, "template_draft", False)
-    blocked = apply_plugins(config, items)
+    if draft:
+        apply_plugins(config, items)
     if not draft:
         select_model(profile, directory())
-        app.state.template_lock = asyncio.Lock()
-        app.state.managed_capabilities = set(items)
-        app.state.blocked_plugins = blocked
+        app.state.managed_capabilities[profile.id] = set(items)
         apply_channels(profile, items, workspace)
     apply_services(workspace, items)
     for name, tool in profile.tools.builtin_tools.items():
@@ -220,27 +218,27 @@ def apply_skills(workspace, items):
     )
 
 
-def workspace_state():
+def workspace_state(agent_id="default"):
     from ..config.config import load_agent_config
     from ..config.utils import load_config
 
     config = load_config()
     return (
         config,
-        load_agent_config("default"),
-        Path(config.agents.profiles["default"].workspace_dir),
+        load_agent_config(agent_id),
+        Path(config.agents.profiles[agent_id].workspace_dir),
     )
 
 
-def read_assignments(state):
+def read_assignments(state, agent_id):
     """Read back native workspace state, without returning private values."""
     from dataclasses import asdict
 
-    config, profile, workspace = workspace_state()
+    config, profile, workspace = workspace_state(agent_id)
     skills = read_skill_manifest(workspace)["skills"]
     channels = profile.channels.model_dump() if profile.channels else {}
     result = {}
-    for key in state.managed_capabilities:
+    for key in state.managed_capabilities[agent_id]:
         kind, name = key.split("/", 1)
         if kind == "tool":
             item = profile.tools.builtin_tools[name].model_dump()
@@ -326,7 +324,7 @@ def export_resources():
     return items
 
 
-async def refresh_template_settings(state, previous, receipt):
+async def refresh_template_settings(state, agent_id, previous, receipt):
     from ..config.config import update_agent_config_async
     from ..providers.hub_managed import runtime_directory
     from ..utils.io_utils import run_sync_io
@@ -334,7 +332,7 @@ async def refresh_template_settings(state, previous, receipt):
     if not hasattr(state, "managed_capabilities"):
         raise HTTPException(404)
     async with state.template_lock:
-        if state.template_receipt != previous:
+        if state.template_receipts.get(agent_id) != previous:
             raise HTTPException(409, "Superseded delivery")
         items = await run_sync_io(runtime_directory, "capabilities")
         models = await run_sync_io(directory)
@@ -343,19 +341,19 @@ async def refresh_template_settings(state, previous, receipt):
             select_model(profile, models)
             apply_channels(profile, items)
 
-        saved = await update_agent_config_async("default", update)
+        saved = await update_agent_config_async(agent_id, update)
         targets = sorted(
             key.split("/", 1)[1]
-            for key in state.managed_capabilities | items.keys()
+            for key in state.managed_capabilities[agent_id] | items.keys()
             if key.startswith("channel/")
         )
         if targets:
             result = await state.multi_agent_manager.apply_agent_config_change(
-                "default",
+                agent_id,
                 target_channels=targets,
                 agent_config=saved,
             )
             if result == "failed":
                 raise HTTPException(503, "Channel reload failed")
-        state.managed_capabilities = set(items)
-        state.template_receipt = receipt
+        state.managed_capabilities[agent_id] = set(items)
+        state.template_receipts[agent_id] = receipt

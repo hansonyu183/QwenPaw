@@ -702,10 +702,16 @@ async def _application_lifespan(  # pylint: disable=too-many-statements,too-many
 
             startup_results = (
                 await workspace_registry.start_all_configured_agents(
-                    on_core_ready=_mark_core_agents_ready,
+                    on_core_ready=None
+                    if hasattr(app.state, "template_receipts")
+                    else _mark_core_agents_ready,
                     startup_display=startup_display,
                 )
             )
+            if hasattr(app.state, "template_receipts") and any(
+                startup_results.values(),
+            ):
+                _mark_core_agents_ready(startup_results)
             if startup_results.get("default") is False:
                 startup_display.mark_failed(
                     "Default agent failed to start",

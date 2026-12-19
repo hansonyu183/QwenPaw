@@ -58,6 +58,7 @@ def issue_session(
     *,
     secure: bool,
     prefixes: list[str],
+    agent_id: str,
 ) -> None:
     """Bind the browser grant to an installed app and runtime generation."""
     validate_app_id(app_id)
@@ -67,6 +68,7 @@ def issue_session(
             "sub": user.user_id,
             "ver": user.token_version,
             "runtime": record.runtime_id,
+            "agent": agent_id,
             "created": record.created_at,
             "app": app_id,
             "prefixes": prefixes,

@@ -30,8 +30,12 @@ async def get_healthz(request: Request):
     return {
         "status": "ok",
         **(
-            {"receipt": state.template_receipt}
-            if getattr(state, "template_receipt", None)
+            {
+                "receipt": state.template_receipts.get(
+                    request.headers.get("X-Agent-Id", "default"),
+                ),
+            }
+            if getattr(state, "template_receipts", None)
             else {}
         ),
         "agents_loaded": agents,

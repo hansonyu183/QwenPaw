@@ -210,7 +210,7 @@ def test_agent_upgrade_is_atomic_and_does_not_regrant(tmp_path):
     with store.connect() as db:
         assert (
             db.execute(
-                "SELECT runtime_id FROM hub_agent_sync WHERE receipt='old'",
+                "SELECT agent_id FROM hub_agent_sync WHERE receipt='old'",
             ).fetchone()[0]
             == "personal-" + owner.user_id[:24]
         )

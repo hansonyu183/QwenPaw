@@ -128,8 +128,8 @@ def template_router(catalog, drafts, sync, require_admin):
                     "SELECT t.*,p.policy,r.digest,"
                     "(SELECT count(*) FROM hub_agents WHERE template_id=t.id) AS agent_count, "
                     "(SELECT json_group_array(user_id) FROM hub_grants WHERE template_id=t.id) AS user_ids, "
-                    "(SELECT json_group_object(runtime_id,status) FROM hub_agents "
-                    "JOIN hub_agent_sync USING(runtime_id) WHERE template_id=t.id) AS sync "
+                    "(SELECT json_group_object(agent_id,status) FROM hub_agents "
+                    "JOIN hub_agent_sync USING(agent_id) WHERE template_id=t.id) AS sync "
                     + SOURCE
                     + "ORDER BY name",
                 )
@@ -250,8 +250,8 @@ def template_router(catalog, drafts, sync, require_admin):
             ):
                 return {}, {}
             agents = db.execute(
-                "SELECT runtime_id,receipt,status FROM hub_agent_policies "
-                "JOIN hub_agent_sync USING(runtime_id) WHERE template_id=?",
+                "SELECT agent_id,receipt,status FROM hub_agent_policies "
+                "JOIN hub_agent_sync USING(agent_id) WHERE template_id=?",
                 (key,),
             ).fetchall()
             refresh = {}
@@ -259,7 +259,7 @@ def template_router(catalog, drafts, sync, require_admin):
                 k.startswith("channel/") for k in changed
             ):
                 refresh = {
-                    r["runtime_id"]: r["receipt"]
+                    r["agent_id"]: r["receipt"]
                     for r in agents
                     if r["status"] == "verified"
                 }

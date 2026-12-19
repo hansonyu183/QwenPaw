@@ -29,7 +29,7 @@ CREATE VIEW IF NOT EXISTS hub_member_policies AS
 SELECT user_id,coalesce(policy,'{}') AS policy FROM hub_bindings LEFT JOIN hub_template_policies USING(template_id);
 
 CREATE VIEW IF NOT EXISTS hub_agent_policies AS
-SELECT a.runtime_id,a.user_id,a.template_id,a.enabled,coalesce(p.policy,'{}') AS policy
+SELECT a.agent_id,a.user_id,a.template_id,a.enabled,coalesce(p.policy,'{}') AS policy
 FROM hub_agents a JOIN hub_grants USING(user_id,template_id)
 LEFT JOIN hub_template_policies p USING(template_id);
 
@@ -188,7 +188,7 @@ class GovernanceStore:
     def agent_policy(db, user_id, runtime_id):
         row = db.execute(
             "SELECT policy FROM hub_agent_policies "
-            "WHERE runtime_id=? AND user_id=? AND enabled",
+            "WHERE agent_id=? AND user_id=? AND enabled",
             (runtime_id, user_id),
         ).fetchone()
         if not row:

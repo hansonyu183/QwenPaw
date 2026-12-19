@@ -41,6 +41,10 @@ class RuntimeRegistry:
         with self._connect() as connection:
             ensure_tenant(connection, stored.tenant_id)
             connection.execute(
+                "UPDATE hub_user_runtimes SET needs_restart=0 WHERE runtime_id=?",
+                (stored.runtime_id,),
+            )
+            connection.execute(
                 """
                 INSERT INTO runtimes(
                     runtime_id, tenant_id, owner_user_id, runtime_type,
@@ -220,6 +224,10 @@ class RuntimeRegistry:
             )
             if cursor.rowcount != 1:
                 raise KeyError(runtime_id)
+            connection.execute(
+                "UPDATE hub_user_runtimes SET needs_restart=1 WHERE runtime_id=?",
+                (runtime_id,),
+            )
 
     @staticmethod
     def _values(record: RuntimeRecord) -> tuple[Any, ...]:

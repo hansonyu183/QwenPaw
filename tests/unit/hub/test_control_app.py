@@ -49,6 +49,7 @@ from qwenpaw.hub.provisioner import (
 )
 from qwenpaw.hub.models import RuntimeRecord, RuntimeState
 from qwenpaw.hub.registry import RuntimeRegistry
+from qwenpaw.hub.member_sync import MemberSync
 from qwenpaw.hub.service import RuntimeService
 
 
@@ -161,7 +162,7 @@ def _register(client: TestClient, username: str) -> str:
 
 def _first_agent(client: TestClient, token: str) -> str:
     response = client.get("/api/hub/agents", headers=_headers(token))
-    return response.raise_for_status().json()["agents"][0]["runtime_id"]
+    return response.raise_for_status().json()["agents"][0]["agent_id"]
 
 
 def _create_user(client: TestClient, username: str) -> tuple[HubUser, str]:
@@ -336,6 +337,7 @@ def test_explicit_agent_selection_cannot_fall_back_to_another_runtime(
         assert client.app.state.runtime_service.registry.list() == []
 
 
+@patch.object(MemberSync, "reconcile", new=lambda *_: None)
 def test_hub_restart_restores_running_agents_only(tmp_path):
     with _client(tmp_path) as client:
         token = _register(client, "owner")
@@ -347,10 +349,13 @@ def test_hub_restart_restores_running_agents_only(tmp_path):
                 json=dict(name=name, template_id="default"),
             )
             .raise_for_status()
-            .json()["runtime_id"]
+            .json()["agent_id"]
             for name in ["Work", "Paused"]
         ]
-        client.post(f"/api/hub/runtimes/{paused}/stop").raise_for_status()
+        client.patch(
+            f"/api/hub/agents/{paused}",
+            json=dict(enabled=False),
+        ).raise_for_status()
 
     with _client(tmp_path) as client:
         items = client.get(
@@ -359,8 +364,14 @@ def test_hub_restart_restores_running_agents_only(tmp_path):
         ).json()["items"]
         assert {r["runtime_id"]: r["state"] for r in items} == {
             first: "running",
-            second: "running",
-            paused: "stopped",
+        }
+        agents = client.get("/api/hub/agents", headers=_headers(token)).json()[
+            "agents"
+        ]
+        assert {a["agent_id"]: a["enabled"] for a in agents} == {
+            first: True,
+            second: True,
+            paused: False,
         }
 
 
@@ -2622,7 +2633,7 @@ def test_retry_changes_only_the_selected_agent_of_the_same_user(admin_client):
             json=dict(name="Paused", template_id=primary["id"], enabled=False),
         )
         .raise_for_status()
-        .json()["runtime_id"]
+        .json()["agent_id"]
     )
     service = client.app.state.runtime_service
     with patch.object(service, "status", side_effect=OSError("unavailable")):
@@ -2631,12 +2642,12 @@ def test_retry_changes_only_the_selected_agent_of_the_same_user(admin_client):
             json={**primary, "prompt": "Revised"},
         )
     assert response.status_code == 503
-    assert set(response.json()["detail"]["restart_failed"]) == {first, second}
+    assert set(response.json()["detail"]["restart_failed"]) == {first}
     retry = templates + "/agents/" + first + "/retry"
     client.post(retry).raise_for_status()
     assert client.post(retry).status_code == 409
     (template,) = client.get(templates).json()
-    assert template["sync"] == {first: "pending", second: "failed"}
+    assert template["sync"] == {first: "pending", second: "pending"}
 
 
 def test_stale_sync_failure_cannot_replace_a_newer_delivery(admin_client):
@@ -2682,6 +2693,7 @@ def test_stale_sync_failure_cannot_replace_a_newer_delivery(admin_client):
     assert list(template["sync"].values()) == ["pending"]
 
 
+@patch.object(MemberSync, "reconcile", new=lambda *_: None)
 def test_runtime_gateway_uses_agent_models_and_shared_primary_limit(
     admin_client,
 ):
@@ -2749,14 +2761,10 @@ def test_runtime_gateway_uses_agent_models_and_shared_primary_limit(
             json=dict(name="Work", template_id=extra["id"], grant=True),
         )
         .raise_for_status()
-        .json()["runtime_id"]
+        .json()["agent_id"]
     )
-    tokens = {
-        rid: _headers(
-            state.model_catalog.issue_token(state.runtime_service.get(rid)),
-        )
-        for rid in (a, b)
-    }
+    token = state.model_catalog.issue_token(state.runtime_service.get(a))
+    tokens = {a: _headers(token + ":default"), b: _headers(token + ":" + b)}
     state.model_gateway.transport = httpx.MockTransport(
         lambda _: httpx.Response(
             200,
@@ -2809,6 +2817,7 @@ def test_runtime_gateway_uses_agent_models_and_shared_primary_limit(
         assert client.get("/api/hub/me/usage").json()["member"]["actual"] == 8
 
 
+@patch.object(MemberSync, "reconcile", new=lambda *_: None)
 def test_agent_lifecycle_retry_after_capacity_and_stop_failure(tmp_path):
     with _client(tmp_path) as client:
         token = _register(client, "owner")
@@ -2821,30 +2830,25 @@ def test_agent_lifecycle_retry_after_capacity_and_stop_failure(tmp_path):
             .json()
         )
         agents = "/api/hub/agents"
-        response = client.post(
-            agents,
-            json=dict(name="Overflow", template_id="default"),
-        )
+        with patch.object(MemberSync, "reconcile", side_effect=OSError):
+            response = client.post(
+                agents,
+                json=dict(name="Extra", template_id="default"),
+            )
         assert response.status_code == 503
         detail = response.json()["detail"]
         assert detail["saved"]
         (rid,) = detail["restart_failed"]
         retry = f"/api/hub/admin/templates/agents/{rid}/retry"
+        client.post(retry).raise_for_status()
+        (runtime,) = service.registry.list()
+        assert runtime.runtime_id == first["runtime_id"]
+        assert runtime.state == RuntimeState.RUNNING
         client.patch(
             agents + "/" + first["runtime_id"],
             json=dict(enabled=False),
         ).raise_for_status()
-        with patch.object(
-            service.provisioners["local"],
-            "start",
-            side_effect=OSError,
-        ):
-            assert client.post(retry).status_code == 503
-        assert service.get(rid).state == RuntimeState.FAILED
-        client.post(retry).raise_for_status()
-        runtime = service.get(rid)
-        assert runtime.state == RuntimeState.RUNNING
-        config = runtime.working_dir / "workspaces/default/agent.json"
+        config = runtime.working_dir / "workspaces" / rid / "agent.json"
         config.parent.mkdir(parents=True, exist_ok=True)
         config.write_text(
             json.dumps(
@@ -2872,7 +2876,10 @@ def test_agent_lifecycle_retry_after_capacity_and_stop_failure(tmp_path):
                 json=dict(template_ids=[], confirm_count=2),
             )
             assert response.status_code == 503
-        assert service.get(rid).desired_state == RuntimeState.STOPPED
+        assert (
+            service.get(runtime.runtime_id).desired_state
+            == RuntimeState.STOPPED
+        )
         assert (
             client.get(
                 "/api/agents",
@@ -2881,7 +2888,7 @@ def test_agent_lifecycle_retry_after_capacity_and_stop_failure(tmp_path):
             == 403
         )
         client.post(retry).raise_for_status()
-        assert service.get(rid).state == RuntimeState.STOPPED
+        assert service.get(runtime.runtime_id).state == RuntimeState.STOPPED
 
 
 @pytest.mark.parametrize("revoked", [True, False])
@@ -3112,3 +3119,89 @@ def test_unassigned_channel_stays_off_until_allowed():
     apply_channels(profile, {"channel/discord": {"enabled": True}})
     assert profile.channels.discord.enabled
     assert not profile.channels.discord.bot_prefix
+
+
+def test_merge_per_agent_runtimes_preserves_native_workspace(tmp_path):
+    from qwenpaw.hub.models import RuntimeSpec
+    from qwenpaw.hub.agent_channels import account
+    from qwenpaw.security.secret_store import secret_cipher
+
+    with _client(tmp_path) as client:
+        token = _register(client, "owner")
+        client.headers.update(_headers(token))
+        record = (
+            client.post("/api/hub/me/runtime/restart")
+            .raise_for_status()
+            .json()
+        )
+        rid = record["runtime_id"]
+        uid = record["owner_user_id"]
+        other = (
+            client.post(
+                "/api/hub/agents",
+                json=dict(name="Work", template_id="default", enabled=False),
+            )
+            .raise_for_status()
+            .json()["agent_id"]
+        )
+        service = client.app.state.runtime_service
+        secondary = service.create(
+            RuntimeSpec(
+                runtime_id=other,
+                owner_user_id=uid,
+                tenant_id=record["tenant_id"],
+            ),
+        )
+        home = service.get(rid)
+        old = secondary.working_dir / "workspaces/default"
+        old.mkdir(parents=True)
+        (old / "notes.md").write_text("keep my notes")
+        (secondary.secret_dir / ".master_key").write_text("ab" * 32)
+        (home.secret_dir / ".master_key").write_text("cd" * 32)
+        cipher = secret_cipher(bytes.fromhex("ab" * 32))
+        secret = "ENC:" + cipher.encrypt(b"channel-token").decode()
+        (old / "agent.json").write_text(
+            json.dumps(
+                dict(
+                    id="default",
+                    name="Work",
+                    workspace_dir=str(old),
+                    channels=dict(telegram=dict(bot_token=secret)),
+                ),
+            ),
+        )
+    with sqlite3.connect(tmp_path / "control.db") as db:
+        db.execute("DROP TABLE hub_user_runtimes")
+        for table in ("hub_agents", "hub_agent_sync"):
+            db.execute(
+                f"ALTER TABLE {table} RENAME COLUMN agent_id TO runtime_id",
+            )
+    target = home.working_dir / "workspaces" / other
+    target.mkdir(parents=True)
+    with pytest.raises(ValueError, match="already exists"):
+        with _client(tmp_path):
+            pass
+    target.rmdir()
+    for _ in range(2):
+        with _client(tmp_path) as client:
+            (shared,) = client.app.state.runtime_service.registry.list()
+            assert shared.runtime_id == rid
+            assert (target / "notes.md").read_text() == "keep my notes"
+            assert (
+                json.loads((target / "agent.json").read_text())["id"] == other
+            )
+            assert (
+                account(shared, other, "telegram")["bot_token"]
+                == "channel-token"
+            )
+            assert secret in (old / "agent.json").read_text()
+            assert (
+                len(
+                    client.get(
+                        "/api/hub/agents",
+                        headers=_headers(token),
+                    ).json()["agents"],
+                )
+                == 2
+            )
+    assert list(tmp_path.glob("*.pre-shared-runtime-*.bak"))

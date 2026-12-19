@@ -439,11 +439,7 @@ export default function HubPage() {
     try {
       if (action === "restart" && uid) {
         const result = await hubApi.restartRuntime(uid, runtimeId);
-        if (
-          result.agents.some(
-            (a) => a.runtime_id === runtimeId && a.sync === "failed",
-          )
-        )
+        if (result.agents.some((a) => a.sync === "failed"))
           message.error(t("hub.errors.actionFailed"));
       }
       if (action === "start") await hubApi.startRuntime(runtimeId);

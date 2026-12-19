@@ -18,7 +18,7 @@ from ..security.secret_store import (
 from cryptography.fernet import InvalidToken
 from .capabilities import assignments
 from .models import RuntimeState
-from .personal_access import resolve_agent
+from .personal_access import resolve_agent, native_agent_id, user_runtime_id
 from .template_channels import CHANNEL_FIELDS, import_wechat_token, read_token
 
 DEFAULTS = ChannelConfig().model_dump(mode="json")
@@ -26,9 +26,9 @@ SHARED = CHANNEL_FIELDS - {"enabled"}
 MASK = "••••••••"
 
 
-def accounts(record):
+def accounts(record, agent_id):
     root = record.working_dir.resolve()
-    path = (root / "workspaces/default/agent.json").resolve()
+    path = (root / "workspaces" / agent_id / "agent.json").resolve()
     if not path.is_relative_to(root):
         raise ValueError("Invalid Agent configuration")
     if not path.exists():
@@ -38,11 +38,11 @@ def accounts(record):
     return channels
 
 
-def configured_channels(record):
+def configured_channels(record, agent_id):
     if not record:
         return []
     try:
-        channels = accounts(record)
+        channels = accounts(record, agent_id)
     except (OSError, ValueError):
         return []
     return configured_names(channels)
@@ -65,8 +65,8 @@ def configured_names(channels):
     ]
 
 
-def account(record, name):
-    fields = accounts(record).get(name, {})
+def account(record, agent_id, name):
+    fields = accounts(record, agent_id).get(name, {})
     cipher = None
     for key in channel_secret_fields(fields):
         value = fields[key]
@@ -85,13 +85,26 @@ def masked(fields):
     return {k: MASK if v and k in secrets else v for k, v in fields.items()}
 
 
-def conflict(service, rid, name, fields):
+def conflict(sync, record, agent_id, name, fields):
     identity = get_channel_bot_identity(name, fields)
-    return identity and any(
-        other.runtime_id != rid
-        and get_channel_bot_identity(name, account(other, name)) == identity
-        for other in service.registry.list()
-    )
+    if not identity:
+        return False
+    with sync.store.connect() as db:
+        agents = db.execute(
+            "SELECT runtime_id,agent_id FROM hub_agents JOIN hub_user_runtimes USING(user_id)",
+        ).fetchall()
+    for rid, aid in agents:
+        native = native_agent_id(rid, aid)
+        if (rid, native) == (record.runtime_id, agent_id):
+            continue
+        other = sync.service.registry.get(rid)
+        if (
+            other
+            and get_channel_bot_identity(name, account(other, native, name))
+            == identity
+        ):
+            return True
+    return False
 
 
 def check_acl(method, path, parts, body, allowed):
@@ -164,7 +177,7 @@ def public_result(result, path, operation, name, allowed):
     return data
 
 
-def operate(client, service, record, allowed, path, request, body):
+def operate(client, sync, record, agent_id, allowed, path, request, body):
     method = request.method
     parts = path.split("/")
     name = parts[2] if len(parts) > 2 else ""
@@ -188,7 +201,7 @@ def operate(client, service, record, allowed, path, request, body):
     elif parts[:2] != ["config", "channels"] or name not in allowed:
         raise HTTPException(403, "Channel not granted")
     elif (method, operation) in {("PUT", ""), ("DELETE", "")}:
-        current = account(record, name)
+        current = account(record, agent_id, name)
         payload = {
             k: v
             for k, v in current.items()
@@ -223,7 +236,7 @@ def operate(client, service, record, allowed, path, request, body):
                 and not payload.get("bot_token")
             ):
                 raise HTTPException(422, "Authorize WeChat first")
-            if conflict(service, record.runtime_id, name, payload):
+            if conflict(sync, record, agent_id, name, payload):
                 raise HTTPException(
                     409,
                     "ACCOUNT_IN_USE",
@@ -286,10 +299,12 @@ def channel_router(sync, changes, require_admin):
                     and v.get("enabled")
                 }
                 receipt = db.execute(
-                    "SELECT receipt FROM hub_agent_sync WHERE runtime_id=?",
+                    "SELECT receipt FROM hub_agent_sync WHERE agent_id=?",
                     (rid,),
                 ).fetchone()[0]
-            record = sync.service.registry.get(rid)
+                runtime_id = user_runtime_id(db, uid)
+            native = native_agent_id(runtime_id, rid)
+            record = sync.service.registry.get(runtime_id)
             if (
                 not record
                 or record.owner_user_id != uid
@@ -298,12 +313,13 @@ def channel_router(sync, changes, require_admin):
                 raise HTTPException(423, "Agent is not running")
             with sync.runtime_client(record) as client:
                 client.headers.update(
-                    {"X-Agent-Id": "default", "X-Template-Receipt": receipt},
+                    {"X-Agent-Id": native, "X-Template-Receipt": receipt},
                 )
                 return operate(
                     client,
-                    sync.service,
+                    sync,
                     record,
+                    native,
                     allowed,
                     path,
                     request,

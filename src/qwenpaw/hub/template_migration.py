@@ -188,11 +188,11 @@ def migrate_templates(db, backup, *, catalog):
               UNION SELECT user_id,template_id FROM hub_agents
           )
           SELECT m.user_id,g.user_id AS granted,b.user_id AS primary_user,
-                 a.runtime_id,r.owner_user_id,json_extract(r.storage_json,'$.working_dir') AS root
+                 a.agent_id AS runtime_id,r.owner_user_id,json_extract(r.storage_json,'$.working_dir') AS root
           FROM members m LEFT JOIN hub_bindings b USING(user_id,template_id)
           LEFT JOIN hub_grants g USING(user_id,template_id)
           LEFT JOIN hub_agents a USING(user_id,template_id)
-          LEFT JOIN runtimes r ON r.runtime_id=a.runtime_id WHERE m.template_id=?
+          LEFT JOIN runtimes r ON r.runtime_id=a.agent_id WHERE m.template_id=?
         """,
             (tid,),
         ).fetchall()
@@ -284,7 +284,7 @@ def migrate_templates(db, backup, *, catalog):
                         )
                 if row["runtime_id"]:
                     db.execute(
-                        "UPDATE hub_agents SET template_id=? WHERE runtime_id=?",
+                        "UPDATE hub_agents SET template_id=? WHERE agent_id=?",
                         (variants[signature], row["runtime_id"]),
                     )
             if row["runtime_id"]:

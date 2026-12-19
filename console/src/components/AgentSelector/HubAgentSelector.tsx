@@ -20,7 +20,7 @@ export default function HubAgentSelector({
   const [directory, setDirectory] = useState(useContext(HubDirectoryContext));
   const current = hubAgentId;
   const agents = directory?.agents ?? [];
-  const selected = agents.find((a) => a.runtime_id === current);
+  const selected = agents.find((a) => a.agent_id === current);
   return (
     <Dropdown
       trigger={["click"]}
@@ -36,10 +36,10 @@ export default function HubAgentSelector({
         selectedKeys: current ? [current] : [],
         items: [
           ...agents.map((a) => ({
-            key: a.runtime_id,
+            key: a.agent_id,
             label: a.name + " · " + a.template_name,
             disabled: !a.enabled || !a.authorized,
-            onClick: () => switchHubAgent(a.runtime_id),
+            onClick: () => switchHubAgent(a.agent_id),
           })),
           { type: "divider" },
           {
