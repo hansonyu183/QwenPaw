@@ -100,7 +100,7 @@ def current(rows, rid, revision=None):
     return row
 
 
-def definition_for(rows, key, raw, old=None):
+def definition_for(rows, key, raw, old=None, *, enabled=True):
     try:
         spec = Definition.model_validate(raw).model_dump(exclude_unset=True)
     except ValueError:
@@ -142,8 +142,11 @@ def definition_for(rows, key, raw, old=None):
         and old.get("dependencies", []) != spec.get("dependencies", [])
     ):
         raise HTTPException(422, "Plugin dependencies are fixed")
+    retained = () if enabled else old.get("dependencies", [])
     if any(
-        not rows.get(dep, {}).get("enabled") or rows[dep]["key"] == key
+        dep not in rows
+        or rows[dep]["key"] == key
+        or (not rows[dep]["enabled"] and dep not in retained)
         for dep in spec.get("dependencies", [])
     ):
         raise HTTPException(422, "Unavailable dependency")
@@ -514,6 +517,7 @@ def resource_router(sync, drafts, require_admin):
                 row["key"],
                 body.definition,
                 row["definition"],
+                enabled=body.enabled,
             )
             if row["global_enabled"]:
                 check_global_scope(row["key"], spec)

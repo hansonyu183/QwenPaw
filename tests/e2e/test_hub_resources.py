@@ -507,3 +507,50 @@ def test_upgrade_keeps_resources_template_only(admin, tmp_path):
     assert len(list(tmp_path.glob("*.pre-global-resources-*.bak"))) == 1
     assert admin.call(TEMPLATES) == before
     assert not any(row["global_enabled"] for row in admin.call(RESOURCES))
+
+
+def test_global_service_can_be_paused_while_plugin_is_disabled(
+    admin,
+    tmp_path,
+):
+    from qwenpaw.hub.database import connect_hub_database
+    from qwenpaw.hub.resource_routes import update_resource
+
+    service = admin.call(
+        RESOURCES,
+        dict(
+            key="mcp/reports",
+            definition=dict(
+                service=dict(transport="stdio", command="lab"),
+                tools=["read"],
+            ),
+        ),
+    )
+    path = RESOURCES + "/" + service["id"]
+    shared = admin.call(
+        path + "/global",
+        dict(revision=service["revision"], global_enabled=True),
+        "PUT",
+    )
+    plugin = next(
+        row
+        for row in admin.call(RESOURCES)
+        if row["key"] == "plugin/qwenpaw-mcp"
+    )
+    with connect_hub_database(tmp_path / "control.db") as db:
+        update_resource(db, plugin, plugin["definition"], False)
+    body = dict(
+        revision=shared["revision"],
+        definition=shared["definition"],
+        enabled=False,
+    )
+    paused = admin.call(path, body, "PUT")
+    assert paused["global_enabled"] and not paused["enabled"]
+    assert (
+        admin.client.put(
+            "/api/" + path,
+            headers=admin.headers,
+            json=dict(body, revision=paused["revision"], enabled=True),
+        ).status_code
+        == 422
+    )
