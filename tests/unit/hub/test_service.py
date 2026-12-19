@@ -212,14 +212,20 @@ def test_unavailable_provisioner_rejects_runtime_registration(
     assert service.registry.list() == []
 
 
-def test_one_runtime_is_allowed_per_tenant(tmp_path: Path) -> None:
+def test_tenant_runtimes_use_independent_directories_and_states(
+    tmp_path: Path,
+) -> None:
     service = _service(tmp_path, HubConfig())
     first = service.create(_spec("first"))
 
     assert first.provisioner == "local"
-    with pytest.raises(ValueError, match="already has a runtime"):
-        service.create(_spec("second"))
-    assert service.create(_spec("other", "tenant-b")).tenant_id == "tenant-b"
+    second = service.create(_spec("second"))
+    assert second.working_dir != first.working_dir
+    assert second.secret_dir != first.secret_dir
+    service.start("first")
+    service.start("second")
+    service.stop("first")
+    assert service.status("second").state is RuntimeState.RUNNING
 
 
 def test_runtime_cannot_override_administrator_backend(tmp_path: Path) -> None:
@@ -261,7 +267,8 @@ def test_managed_runtime_rejects_non_loopback_host(tmp_path: Path) -> None:
     assert service.get(created.runtime_id).state is RuntimeState.CREATED
 
 
-def test_running_runtime_limit_is_global(tmp_path: Path) -> None:
+@pytest.mark.parametrize("tenant", ["tenant-a", "tenant-b"])
+def test_running_runtime_limit_is_global(tmp_path: Path, tenant: str) -> None:
     service = _service(
         tmp_path,
         HubConfig(
@@ -271,7 +278,7 @@ def test_running_runtime_limit_is_global(tmp_path: Path) -> None:
         ),
     )
     service.create(_spec("first"))
-    service.create(_spec("second", "tenant-b"))
+    service.create(_spec("second", tenant))
 
     assert service.start("first").state is RuntimeState.RUNNING
     with pytest.raises(ValueError, match="running runtime limit reached: 1"):

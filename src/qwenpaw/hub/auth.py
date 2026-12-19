@@ -300,9 +300,20 @@ class HubAuthService:  # pylint: disable=too-many-public-methods
                 prepared.created_at,
             ),
         )
+        binding = (prepared.user_id, resolve_template(connection, template_id))
         connection.execute(
             "INSERT INTO hub_bindings(user_id,template_id) VALUES (?,?)",
-            (prepared.user_id, resolve_template(connection, template_id)),
+            binding,
+        )
+        connection.execute("INSERT INTO hub_grants VALUES (?,?)", binding)
+        runtime_id = f"personal-{prepared.user_id[:24]}"
+        connection.execute(
+            "INSERT INTO hub_agents(user_id,template_id,runtime_id) VALUES (?,?,?)",
+            (*binding, runtime_id),
+        )
+        connection.execute(
+            "INSERT INTO hub_agent_sync VALUES (?,?,'pending',NULL)",
+            (runtime_id, uuid.uuid4().hex),
         )
         row = connection.execute(
             "SELECT * FROM hub_users WHERE user_id = ?",

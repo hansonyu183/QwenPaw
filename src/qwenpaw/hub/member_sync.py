@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""One current delivery receipt per member, independent of the usage ledger."""
+"""One current delivery receipt per agent, independent of the usage ledger."""
 
 import time
 from uuid import uuid4
@@ -13,6 +13,7 @@ from .models import RuntimeState
 class MemberSync:
     def __init__(self, catalog, service, operations, runtime_url):
         self.runtime_url = runtime_url
+        self.catalog = catalog
         self.store = catalog.store
         self.vault = catalog.vault
         self.service = service
@@ -31,10 +32,10 @@ class MemberSync:
         )
 
     @staticmethod
-    def stage(db, users):
-        receipts = {uid: uuid4().hex for uid in users}
+    def stage(db, agents):
+        receipts = {runtime_id: uuid4().hex for runtime_id in agents}
         db.executemany(
-            "INSERT OR REPLACE INTO hub_member_sync VALUES (?,?,'pending',NULL)",
+            "INSERT OR REPLACE INTO hub_agent_sync VALUES (?,?,'pending',NULL)",
             receipts.items(),
         )
         return receipts
@@ -74,8 +75,24 @@ class MemberSync:
             ):
                 raise ValueError
             actual = client.get("tools/assignments").raise_for_status().json()
+            models = client.get("models/hub-status").raise_for_status().json()
             with self.store.connect() as db:
-                policy = self.store.member_policy(db, record.owner_user_id)
+                db.execute("BEGIN")
+                policy = self.store.agent_policy(
+                    db,
+                    record.owner_user_id,
+                    record.runtime_id,
+                )
+                expected, default = self.catalog.member_models(
+                    self.catalog.directory(db),
+                    record.owner_user_id,
+                    policy,
+                )
+            if (
+                set(models["model_ids"]) != expected.keys()
+                or models["default_model_id"] != default
+            ):
+                raise ValueError("Runtime model catalog mismatch")
             if {k: v["mode"] for k, v in actual.items()} != {
                 k: v
                 for k, v in policy.get("capabilities", {}).items()
@@ -84,34 +101,28 @@ class MemberSync:
                 raise ValueError
             return True
 
-    def finish(self, actor, action, uid, receipt, status, reason):
+    def finish(self, actor, action, runtime_id, receipt, status, reason):
         with self.store.connect() as db:
             if not db.execute(
-                "UPDATE hub_member_sync SET status=?,reason=? "
-                "WHERE user_id=? AND receipt=? AND (status='pending' OR ?)",
-                (status, reason, uid, receipt, action != "member.readback"),
+                "UPDATE hub_agent_sync SET status=?,reason=? "
+                "WHERE runtime_id=? AND receipt=? "
+                "AND (status='pending' OR (status='failed' AND ?))",
+                (status, reason, runtime_id, receipt, status == "verified"),
             ).rowcount:
-                return
+                return False
             self.audit(
                 db,
                 actor,
                 action,
-                uid,
+                runtime_id,
                 dict(status=status, reason=reason),
                 "failure" if reason else "success",
             )
+            return True
 
-    def inspect(self, actor, uid, receipt, result):
-        try:
-            records = self.service.list(uid)
-        except Exception:  # pylint: disable=broad-except
-            # A provisioner outage must not hide the saved failure or retry.
-            result["runtime"] = "unavailable"
+    def inspect(self, actor, record, receipt, result):
+        if result["sync"] != "pending":
             return
-        result["runtime"] = records[0].state if records else "created"
-        if result["sync"] != "pending" or not records:
-            return
-        record = records[0]
         if record.state == RuntimeState.FAILED:
             result.update(sync="failed", reason="startup failed")
         elif record.state == RuntimeState.RUNNING:
@@ -128,8 +139,8 @@ class MemberSync:
             return
         self.finish(
             actor,
-            "member.readback",
-            uid,
+            "agent.readback",
+            record.runtime_id,
             receipt,
             result["sync"],
             result["reason"],
@@ -137,38 +148,43 @@ class MemberSync:
 
     def deliver(self, actor, receipts, *, retry=False):
         failures = {}
-        for uid, receipt in receipts.items():
+        for runtime_id, receipt in receipts.items():
             status, reason = "pending", None
             phase = "runtime"
             try:
-                for record in self.service.list(uid):
-                    if record.state == RuntimeState.RUNNING or (
+                try:
+                    record = self.service.status(runtime_id)
+                except KeyError:
+                    # An unprovisioned agent applies the receipt at first start.
+                    record = None
+                if record and (
+                    record.state == RuntimeState.RUNNING
+                    or (
                         retry
                         and record.state
                         in {RuntimeState.FAILED, RuntimeState.STOPPED}
                         and record.desired_state == RuntimeState.RUNNING
-                    ):
-                        phase = "restart"
-                        running = self.service.submit(
-                            "sync",
-                            record.runtime_id,
-                        ).result()
-                        if running.state == RuntimeState.RUNNING:
-                            phase = "readback"
-                            self.verify(running, receipt, wait=True)
-                            status = "verified"
+                    )
+                ):
+                    phase = "restart"
+                    running = self.service.submit("sync", runtime_id).result()
+                    if running.state == RuntimeState.RUNNING:
+                        phase = "readback"
+                        self.verify(running, receipt, wait=True)
+                        status = "verified"
             except Exception as exc:  # pylint: disable=broad-except
                 status = "failed"
                 reason = f"{phase}: {type(exc).__name__}"
-                failures[uid] = reason
-            self.finish(
+            saved = self.finish(
                 actor,
-                "member.retry" if retry else "member.sync",
-                uid,
+                "agent.retry" if retry else "agent.sync",
+                runtime_id,
                 receipt,
                 status,
                 reason,
             )
+            if saved and reason:
+                failures[runtime_id] = reason
         if failures:
             raise HTTPException(
                 503,
@@ -177,7 +193,8 @@ class MemberSync:
                     "restart_failed": failures,
                     "message": "Saved. Sync failed",
                     "errors": [
-                        f"{uid} {reason}" for uid, reason in failures.items()
+                        f"{runtime_id} {reason}"
+                        for runtime_id, reason in failures.items()
                     ],
                 },
             )

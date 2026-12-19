@@ -168,14 +168,14 @@ class Definition(StrictBody):
             raise ValueError("Unknown parameter")
 
 
-def assignments(db, uid):
+def assignments(db, runtime_id):
     return {
         row["key"]: {"mode": row["mode"], **json.loads(row["definition"])}
         for row in db.execute(
-            "SELECT c.key,c.definition,a.value AS mode FROM hub_member_policies "
+            "SELECT c.key,c.definition,a.value AS mode FROM hub_agent_policies "
             "JOIN json_each(policy,'$.capabilities') a JOIN hub_capabilities c ON c.key=a.key "
-            "WHERE user_id=? AND a.value!='forbidden'",
-            (uid,),
+            "WHERE runtime_id=? AND enabled AND a.value!='forbidden'",
+            (runtime_id,),
         )
     }
 
@@ -225,16 +225,16 @@ def capability_router(store, require_admin, sync):
                 (key, body.model_dump_json(exclude_none=True)),
             ).rowcount:
                 return
-            users = [
+            agents = [
                 row[0]
                 for row in db.execute(
-                    "SELECT user_id FROM hub_member_policies, json_each(policy,'$.capabilities') c "
+                    "SELECT runtime_id FROM hub_agent_policies, json_each(policy,'$.capabilities') c "
                     "WHERE c.key=? AND c.value!='forbidden'",
                     (key,),
                 )
             ]
             sync.audit(db, actor, "capability.publish", key, {})
-            receipts = sync.stage(db, users)
+            receipts = sync.stage(db, agents)
         sync.deliver(actor, receipts)
 
     return router

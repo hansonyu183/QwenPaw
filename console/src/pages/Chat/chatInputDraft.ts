@@ -1,3 +1,4 @@
+import { hubStorageKey } from "@/api/hubAgent";
 /**
  * Chat input draft persistence.
  *
@@ -52,15 +53,19 @@ export interface DraftState {
 
 /** Pre-#8351 key. Callers must not restore this into a composer. */
 export function getLegacyDraftStorageKey(agentId?: string): string {
-  return agentId
-    ? `${DRAFT_STORAGE_KEY_PREFIX}_${agentId}`
-    : DRAFT_STORAGE_KEY_PREFIX;
+  return hubStorageKey(
+    agentId
+      ? `${DRAFT_STORAGE_KEY_PREFIX}_${agentId}`
+      : DRAFT_STORAGE_KEY_PREFIX,
+  );
 }
 
 function pendingComposerStorageKey(agentId?: string): string {
-  return agentId
-    ? `${PENDING_COMPOSER_ID_PREFIX}_${agentId}`
-    : PENDING_COMPOSER_ID_PREFIX;
+  return hubStorageKey(
+    agentId
+      ? `${PENDING_COMPOSER_ID_PREFIX}_${agentId}`
+      : PENDING_COMPOSER_ID_PREFIX,
+  );
 }
 
 function pendingComposerArmedKey(agentId?: string): string {

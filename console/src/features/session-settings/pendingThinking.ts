@@ -1,7 +1,8 @@
+import { hubStorageKey } from "@/api/hubAgent";
 import type { ThinkingPreference } from "../thinking/types";
 
 const key = (agentId: string, sessionId: string) =>
-  `qwenpaw-thinking:${agentId}:${sessionId}`;
+  hubStorageKey(`qwenpaw-thinking:${agentId}:${sessionId}`);
 export function readPendingThinking(
   agentId: string,
   sessionId: string,

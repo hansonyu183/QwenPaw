@@ -1,3 +1,4 @@
+import { bindHubAgent, hubAgentId } from "./hubAgent";
 import { getRuntimeBasePath } from "../utils/runtimeBasePath";
 
 declare const VITE_API_BASE_URL: string;
@@ -50,7 +51,11 @@ export function getApiUrl(path: string): string {
   const base = getApiBaseUrl();
   const apiPrefix = "/api";
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  return `${base}${apiPrefix}${normalizedPath}`;
+  const url = `${base}${apiPrefix}${normalizedPath}`;
+  if (!hubAgentId) return url;
+  return `${url}${
+    url.includes("?") ? "&" : "?"
+  }hub_agent_id=${encodeURIComponent(hubAgentId)}`;
 }
 
 /**
@@ -78,6 +83,7 @@ export function setAuthToken(token: string): void {
  * Remove the auth token from localStorage (logout / 401).
  */
 export function clearAuthToken(): void {
+  bindHubAgent();
   localStorage.removeItem(AUTH_TOKEN_KEY);
   clearBrowserSessions();
   window.dispatchEvent(new Event("qwenpaw:auth-changed"));

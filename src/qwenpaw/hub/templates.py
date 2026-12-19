@@ -86,11 +86,6 @@ class Template(BaseModel):
         return value
 
 
-class Assignment(BaseModel):
-    template_id: str
-    user_ids: set[str] = Field(min_length=1, max_length=500)
-
-
 class Exceptions(StrictBody):
     template_id: str
     models: dict[str, bool] = Field(default_factory=dict)
@@ -105,29 +100,19 @@ def template_router(catalog, budgets, sync, require_admin):
         dependencies=[Depends(require_admin)],
     )
 
-    def effective(db, uid, directory, delta=None):
-        policy = store.member_policy(db, uid)
+    def effective(directory, uid, policy):
         models, default = catalog.member_models(directory, uid, policy)
-        limit, overridden = budgets.resolve_limit(
-            db,
-            uid,
-            policy,
-            directory.settings,
-        )
-        if delta is not None and overridden:
-            delta["token_limit"] = limit
         return dict(
             model_ids=list(models),
             default_model_id=default,
             capabilities=policy.get("capabilities", {}),
-            token_limit=limit,
         )
 
     def binding(db, uid):
         row = db.execute(
-            "SELECT template_id,delta,status,reason,receipt FROM hub_bindings "
+            "SELECT template_id,delta FROM hub_users LEFT JOIN hub_bindings USING(user_id) "
             "LEFT JOIN hub_member_exceptions USING(user_id) "
-            "LEFT JOIN hub_member_sync USING(user_id) WHERE user_id=?",
+            "WHERE user_id=? AND deleted_at IS NULL",
             (uid,),
         ).fetchone()
         if not row:
@@ -135,14 +120,26 @@ def template_router(catalog, budgets, sync, require_admin):
         return row
 
     @router.get("/members/{uid}")
-    def member(uid: str, actor=Depends(require_admin)):
+    def member(uid: str):
         with store.connect() as db:
             db.execute("BEGIN")
             row = binding(db, uid)
             delta = json.loads(row["delta"] or "{}")
             directory = catalog.directory(db)
-            current = effective(db, uid, directory, delta)
-            result = dict(
+            policy = store.member_policy(db, uid)
+            current = effective(directory, uid, policy)
+            limit, overridden = budgets.resolve_limit(
+                db,
+                uid,
+                policy,
+                directory.settings,
+            )
+            current["token_limit"] = limit
+            if overridden:
+                delta["token_limit"] = limit
+            if not row["template_id"]:
+                current.update(model_ids=[], default_model_id=None)
+            return dict(
                 template_id=row["template_id"],
                 exceptions=delta,
                 effective=current,
@@ -150,13 +147,9 @@ def template_router(catalog, budgets, sync, require_admin):
                     db,
                     uid,
                     budgets.period(db, directory.settings),
-                    current["token_limit"],
+                    limit,
                 ),
-                sync=row["status"] or "unverified",
-                reason=row["reason"],
             )
-        sync.inspect(actor, uid, row["receipt"], result)
-        return result
 
     @router.put("/members/{uid}", status_code=204)
     def exceptions(uid: str, body: Exceptions, actor=Depends(require_admin)):
@@ -166,7 +159,7 @@ def template_router(catalog, budgets, sync, require_admin):
             if row["template_id"] != body.template_id:
                 raise HTTPException(409, "Template changed")
             directory = catalog.directory(db)
-            before = effective(db, uid, directory)
+            before = effective(directory, uid, store.member_policy(db, uid))
             delta = body.model_dump(
                 include={"models", "capabilities"},
                 exclude_defaults=True,
@@ -183,7 +176,7 @@ def template_router(catalog, budgets, sync, require_admin):
                     inherit="token_limit" not in body.model_fields_set,
                 ),
             )
-            after = effective(db, uid, directory)
+            after = effective(directory, uid, store.member_policy(db, uid))
             _PolicyValidator(db).validate(
                 Policy(capabilities=after["capabilities"]),
             )
@@ -207,16 +200,29 @@ def template_router(catalog, budgets, sync, require_admin):
             receipts = {}
             if before != after:
                 store.bump(db)
-                receipts = sync.stage(db, [uid])
+                receipts = sync.stage(
+                    db,
+                    (
+                        row[0]
+                        for row in db.execute(
+                            "SELECT runtime_id FROM hub_agents WHERE user_id=? AND template_id=?",
+                            (uid, body.template_id),
+                        )
+                    ),
+                )
         sync.deliver(actor, receipts)
 
-    @router.post("/members/{uid}/retry", status_code=204)
-    def retry(uid: str, actor=Depends(require_admin)):
+    @router.post("/agents/{runtime_id}/retry", status_code=204)
+    def retry(runtime_id: str, actor=Depends(require_admin)):
         with store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            if binding(db, uid)["status"] != "failed":
-                raise HTTPException(409, "No failed sync")
-            receipts = sync.stage(db, [uid])
+            if not db.execute(
+                "SELECT 1 FROM hub_agent_sync JOIN hub_agent_policies USING(runtime_id) "
+                "WHERE runtime_id=? AND status='failed'",
+                (runtime_id,),
+            ).fetchone():
+                raise HTTPException(409, "No failed sync for authorized agent")
+            receipts = sync.stage(db, [runtime_id])
         sync.deliver(actor, receipts, retry=True)
 
     @router.get("")
@@ -231,50 +237,25 @@ def template_router(catalog, budgets, sync, require_admin):
                     "sync": json.loads(row["sync"]),
                 }
                 for row in db.execute(
-                    "SELECT t.*,p.policy, json_group_array(b.user_id) "
-                    "FILTER (WHERE b.user_id IS NOT NULL) AS user_ids, "
-                    "json_group_object(b.user_id,s.status) FILTER (WHERE s.status IS NOT NULL) AS sync "
+                    "SELECT t.*,p.policy, "
+                    "(SELECT json_group_array(user_id) FROM hub_grants WHERE template_id=t.id) AS user_ids, "
+                    "(SELECT json_group_object(runtime_id,status) FROM hub_agents "
+                    "JOIN hub_agent_sync USING(runtime_id) WHERE template_id=t.id) AS sync "
                     "FROM hub_templates t LEFT JOIN hub_template_policies p ON p.template_id=t.id "
-                    "LEFT JOIN hub_bindings b ON t.id=b.template_id LEFT JOIN hub_member_sync s ON s.user_id=b.user_id "
-                    "GROUP BY t.id ORDER BY name",
+                    "ORDER BY name",
                 )
             ]
 
-    @router.put("/assign", status_code=204)
-    def assign(body: Assignment, actor=Depends(require_admin)):
-        changed = set()
-        with store.connect() as db:
-            db.execute("BEGIN IMMEDIATE")
-            if not db.execute(
-                "SELECT 1 FROM hub_templates WHERE id=?",
-                (body.template_id,),
-            ).fetchone():
-                raise HTTPException(404, "Unknown template")
-            for uid in body.user_ids:
-                row = db.execute(
-                    "SELECT template_id FROM hub_bindings WHERE user_id=?",
-                    (uid,),
-                ).fetchone()
-                if not row:
-                    raise HTTPException(404, "Unknown user")
-                if row[0] != body.template_id:
-                    db.execute(
-                        "UPDATE hub_bindings SET template_id=? WHERE user_id=?",
-                        (body.template_id, uid),
-                    )
-                    changed.add(uid)
-                    sync.audit(
-                        db,
-                        actor,
-                        "member.assign",
-                        uid,
-                        dict(previous=row[0], template_id=body.template_id),
-                    )
-            if changed:
-                store.clear_member_overrides(db, changed)
-                store.bump(db)
-            receipts = sync.stage(db, changed)
-        sync.deliver(actor, receipts)
+    def agent_settings(db, key, directory):
+        for row in db.execute(
+            "SELECT runtime_id,user_id,policy FROM hub_agent_policies WHERE template_id=?",
+            (key,),
+        ):
+            yield row["runtime_id"], effective(
+                directory,
+                row["user_id"],
+                json.loads(row["policy"]),
+            )
 
     @router.post("", status_code=201)
     def create(body: Template, actor=Depends(require_admin)):
@@ -308,18 +289,12 @@ def template_router(catalog, budgets, sync, require_admin):
                 policy,
             ):
                 fields.append("policy")
-            before = {}
-            all_members = bool({"language", "prompt"}.intersection(fields))
-            if old and (all_members or "policy" in fields):
-                if not all_members:
-                    directory = catalog.directory(db)
-                for (uid,) in db.execute(
-                    "SELECT user_id FROM hub_bindings WHERE template_id=?",
-                    (key,),
-                ):
-                    before[uid] = (
-                        None if all_members else effective(db, uid, directory)
-                    )
+            refresh_all = bool({"language", "prompt"}.intersection(fields))
+            check_policy = old and "policy" in fields
+            if check_policy:
+                directory = catalog.directory(db)
+                if not refresh_all:
+                    before = dict(agent_settings(db, key, directory))
             if body.is_default:
                 db.execute(
                     "UPDATE hub_templates SET is_default=0 WHERE is_default=1",
@@ -348,20 +323,23 @@ def template_router(catalog, budgets, sync, require_admin):
                 dict(fields=fields, policy=json.loads(policy)),
             )
             changed = []
-            for uid, previous in before.items():
-                if "policy" in fields:
-                    if all_members:
-                        current = store.member_policy(db, uid)
-                    else:
-                        current = effective(db, uid, directory)
-                        if previous == current:
-                            continue
-                    validator.validate(
-                        Policy(capabilities=current.get("capabilities", {})),
-                    )
-                changed.append(uid)
-            if changed:
+            if check_policy:
                 store.bump(db)
+                for runtime_id, settings in agent_settings(db, key, directory):
+                    if not refresh_all and before[runtime_id] == settings:
+                        continue
+                    validator.validate(
+                        Policy(capabilities=settings["capabilities"]),
+                    )
+                    changed.append(runtime_id)
+            elif old and refresh_all:
+                changed = [
+                    row[0]
+                    for row in db.execute(
+                        "SELECT runtime_id FROM hub_agent_policies WHERE template_id=?",
+                        (key,),
+                    )
+                ]
             receipts = sync.stage(db, changed)
         sync.deliver(actor, receipts)
         return {"id": key, **body.model_dump()}

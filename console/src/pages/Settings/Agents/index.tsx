@@ -1,5 +1,7 @@
 import { AgentGallery } from "./components/AgentGallery";
-import { useState, useRef } from "react";
+import { HubModeContext } from "@/contexts/HubModeContext";
+import HubAgents from "@/pages/Hub/governance/HubAgents";
+import { useContext, useState, useRef } from "react";
 import { Button, Form } from "antd";
 import { useAppMessage } from "../../../hooks/useAppMessage";
 import { Plus as PlusOutlined } from "lucide-react";
@@ -16,6 +18,10 @@ import { reorderAgents } from "./reorder";
 import styles from "./index.module.less";
 
 export default function AgentsPage() {
+  return useContext(HubModeContext) ? <HubAgents /> : <NativeAgents />;
+}
+
+function NativeAgents() {
   const { t, i18n } = useTranslation();
   const {
     agents,

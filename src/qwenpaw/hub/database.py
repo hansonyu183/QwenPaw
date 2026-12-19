@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Literal
+from uuid import uuid4
 
 from .config_migration import migrate_hub_settings
 
@@ -61,6 +62,7 @@ def initialize_hub_database(database_path: Path) -> None:
     database_path.parent.mkdir(parents=True, exist_ok=True)
     with connect_hub_database(database_path) as connection:
         connection.execute("PRAGMA journal_mode = WAL")
+        connection.execute("BEGIN IMMEDIATE")
         existing = _existing_hub_tables(connection)
         if existing and not _is_current_generation(connection):
             raise RuntimeError(
@@ -68,18 +70,34 @@ def initialize_hub_database(database_path: Path) -> None:
                 "recreate control.db for this PR build.",
             )
         _validate_existing_columns(connection)
-        connection.executescript(_SCHEMA_SQL)
-        connection.execute("BEGIN IMMEDIATE")
+        upgrade = "hub_agents" not in existing
+        if upgrade and existing:
+            # Hold the writer lock across baseline validation, snapshot and
+            # DDL. A second reader includes committed WAL pages in the backup.
+            backup = database_path.with_suffix(
+                f".pre-agents-{uuid4().hex}.bak",
+            )
+            backup.touch(mode=0o600, exist_ok=False)
+            with connect_hub_database(
+                database_path,
+            ) as source, connect_hub_database(backup) as target:
+                source.backup(target)
+                if (
+                    target.execute("PRAGMA integrity_check").fetchone()[0]
+                    != "ok"
+                ):
+                    raise RuntimeError("Invalid Hub backup")
+        # executescript implicitly commits a pending transaction.
+        for statement in _SCHEMA_SQL.split(";"):
+            if statement.strip():
+                connection.execute(statement)
         connection.execute(
             "INSERT INTO hub_templates "
             "SELECT 'default', 'ZAgent', '', 'zh', '你是 ZAgent，用户的专属助手。', 1 "
             "WHERE NOT EXISTS (SELECT 1 FROM hub_templates)",
         )
-        connection.execute(
-            "INSERT OR IGNORE INTO hub_bindings(user_id, template_id) "
-            "SELECT user_id, id FROM hub_users CROSS JOIN hub_templates "
-            "WHERE is_default=1 AND deleted_at IS NULL",
-        )
+        if upgrade:
+            _migrate_agents(connection, existing)
         migrated = migrate_hub_settings(connection, utc_now())
         connection.execute(
             "INSERT OR IGNORE INTO hub_schema(key, value) VALUES (?, ?)",
@@ -102,6 +120,47 @@ def initialize_hub_database(database_path: Path) -> None:
         logging.getLogger(__name__).info(
             "Upgraded legacy Hub registration and model settings",
         )
+
+
+def _migrate_agents(db: sqlite3.Connection, existing: set[str]) -> None:
+    db.execute(
+        "INSERT OR IGNORE INTO hub_bindings(user_id, template_id) "
+        "SELECT user_id, id FROM hub_users CROSS JOIN hub_templates "
+        "WHERE is_default=1 AND deleted_at IS NULL",
+    )
+    db.execute(
+        "INSERT INTO hub_grants SELECT user_id,template_id FROM hub_bindings",
+    )
+    # Only adopt the formerly selected personal runtime. Extra workspaces
+    # have no template provenance and must never become launchable by inference.
+    db.execute(
+        """
+        WITH personal AS (
+            SELECT b.user_id, b.template_id, coalesce((
+                SELECT r.runtime_id FROM runtimes r WHERE r.owner_user_id=b.user_id
+                AND r.deleted_at IS NULL
+                AND (json_extract(r.metadata_json,'$.values.hub_default') IS 1
+                     OR r.runtime_id='personal-' || substr(b.user_id,1,24))
+                ORDER BY json_extract(r.metadata_json,'$.values.hub_default') IS 1 DESC,
+                    r.created_at, r.runtime_id LIMIT 1
+            ), 'personal-' || substr(b.user_id,1,24)) AS runtime_id
+            FROM hub_bindings b
+        )
+        INSERT INTO hub_agents(runtime_id,user_id,template_id,enabled)
+        SELECT runtime_id,user_id,template_id,desired_state IS NOT 'stopped'
+        FROM personal LEFT JOIN runtimes USING(runtime_id)
+    """,
+    )
+    if "hub_member_sync" in existing:
+        db.execute(
+            "INSERT INTO hub_agent_sync SELECT runtime_id,receipt,status,reason "
+            "FROM hub_member_sync JOIN hub_agents USING(user_id)",
+        )
+        db.execute("DROP TABLE hub_member_sync")
+    db.execute(
+        "INSERT OR IGNORE INTO hub_agent_sync SELECT runtime_id,hex(randomblob(16)),"
+        "'pending',NULL FROM hub_agents",
+    )
 
 
 def resolve_template(db: sqlite3.Connection, template_id: str | None) -> str:
@@ -334,6 +393,28 @@ CREATE TABLE IF NOT EXISTS hub_bindings (
 );
 CREATE INDEX IF NOT EXISTS hub_template_members ON hub_bindings(template_id);
 
+CREATE TABLE IF NOT EXISTS hub_grants (
+    user_id TEXT NOT NULL REFERENCES hub_users(user_id),
+    template_id TEXT NOT NULL REFERENCES hub_templates(id),
+    PRIMARY KEY(user_id,template_id)
+);
+CREATE TABLE IF NOT EXISTS hub_agents (
+    runtime_id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES hub_users(user_id),
+    template_id TEXT NOT NULL REFERENCES hub_templates(id),
+    name TEXT NOT NULL DEFAULT 'ZAgent',
+    avatar TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS hub_agent_owner ON hub_agents(user_id,template_id);
+CREATE TABLE IF NOT EXISTS hub_agent_sync (
+    runtime_id TEXT PRIMARY KEY REFERENCES hub_agents(runtime_id) ON DELETE CASCADE,
+    receipt TEXT NOT NULL,
+    status TEXT NOT NULL,
+    reason TEXT
+);
+
 CREATE TABLE IF NOT EXISTS runtimes (
     runtime_id TEXT PRIMARY KEY,
     tenant_id TEXT NOT NULL,
@@ -457,6 +538,17 @@ _REQUIRED_COLUMNS = {
         "prompt",
         "is_default",
     },
+    "hub_agents": {
+        "runtime_id",
+        "user_id",
+        "template_id",
+        "name",
+        "avatar",
+        "description",
+        "enabled",
+    },
+    "hub_agent_sync": {"runtime_id", "receipt", "status", "reason"},
+    "hub_grants": {"user_id", "template_id"},
     "hub_bindings": {"user_id", "template_id"},
     "hub_users": {
         "user_id",

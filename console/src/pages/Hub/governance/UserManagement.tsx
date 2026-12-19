@@ -27,6 +27,8 @@ import {
 } from "../../../api/modules/hubGovernance";
 import Capabilities from "./Capabilities";
 import Templates from "./Templates";
+import { useTemplates } from "./useTemplates";
+import HubAgents from "./HubAgents";
 import Invitations from "./Invitations";
 import PasswordReset from "./PasswordReset";
 import BudgetEditor from "./BudgetEditor";
@@ -59,6 +61,8 @@ type Props = {
 export default function UserManagement(props: Props) {
   const { t, i18n } = useTranslation();
   const { message } = App.useApp();
+  const catalog = useTemplates();
+  const { templates } = catalog;
   const [report, setReport] = useState<UsageReport>();
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<string>();
@@ -190,7 +194,13 @@ export default function UserManagement(props: Props) {
           {
             key: "templates",
             label: t("hub.templates.template"),
-            children: <Templates members={report?.members ?? []} />,
+            children: (
+              <Templates
+                members={report?.members ?? []}
+                catalog={catalog}
+                onChange={() => props.onPage(props.page)}
+              />
+            ),
           },
           {
             key: "members",
@@ -270,6 +280,16 @@ export default function UserManagement(props: Props) {
                                 {u.user_id === props.me.user_id
                                   ? ` · ${t("hub.governance.users.you")}`
                                   : ""}
+                              </small>
+                              <small>
+                                {u.agent_count} Agent ·{" "}
+                                {u.template_ids
+                                  ?.map(
+                                    (id) =>
+                                      templates.find((item) => item.id === id)
+                                        ?.name ?? id,
+                                  )
+                                  .join(" · ") || t("hub.templates.noGrants")}
                               </small>
                             </span>
                           </span>
@@ -363,15 +383,17 @@ export default function UserManagement(props: Props) {
           user && (
             <>
               {user.username}{" "}
-              <MemberPolicy
-                key={user.user_id}
-                uid={user.user_id}
-                name={user.username}
-                label={t("hub.templates.exceptions")}
-                onChange={async () => {
-                  await open(user, await load());
-                }}
-              />
+              {user.primary_template_id && (
+                <MemberPolicy
+                  key={user.user_id}
+                  uid={user.user_id}
+                  name={user.username}
+                  label={t("hub.templates.exceptions")}
+                  onChange={async () => {
+                    await open(user, await load());
+                  }}
+                />
+              )}
             </>
           )
         }
@@ -380,6 +402,7 @@ export default function UserManagement(props: Props) {
       >
         {user && (
           <Tabs
+            key={user.user_id}
             items={[
               {
                 key: "usage",
@@ -440,6 +463,23 @@ export default function UserManagement(props: Props) {
                       </Button>
                     </div>
                   </div>
+                ),
+              },
+              {
+                key: "agents",
+                label: t("agent.management"),
+                children: (
+                  <HubAgents
+                    owner={{
+                      user_id: user.user_id,
+                      username: user.username,
+                      templates,
+                    }}
+                    onChange={() => {
+                      void props.onPage(props.page);
+                      void catalog.load();
+                    }}
+                  />
                 ),
               },
               {

@@ -166,3 +166,54 @@ def test_runtime_revision_rejects_lost_updates(tmp_path: Path) -> None:
     assert updated.revision == 2
     with pytest.raises(RuntimeError, match="changed concurrently"):
         registry.save(stale)
+
+
+def test_agent_upgrade_is_atomic_and_does_not_regrant(tmp_path):
+    from qwenpaw.hub.control_app import create_hub_app
+
+    hub = create_hub_app(root_dir=tmp_path)
+    auth = hub.state.auth_service
+    owner = auth.initialize_admin("owner", "secure-password")
+    store = hub.state.model_catalog.store
+    path = store.database_path
+    with store.connect() as db:
+        for table in ("hub_agent_sync", "hub_agents", "hub_grants"):
+            db.execute("DROP TABLE IF EXISTS " + table)
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS hub_member_sync(user_id,receipt,status,reason)",
+        )
+        db.execute(
+            "INSERT INTO hub_member_sync VALUES (?, 'old', 'verified', NULL)",
+            (owner.user_id,),
+        )
+        db.execute(
+            "CREATE TRIGGER fail_upgrade BEFORE INSERT ON hub_settings BEGIN SELECT RAISE(ABORT,'interrupted'); END",
+        )
+
+    with pytest.raises(sqlite3.IntegrityError, match="interrupted"):
+        initialize_hub_database(path)
+    backup = next(path.parent.glob("*.pre-agents-*.bak"))
+    for source in (path, backup):
+        with connect_hub_database(source) as db:
+            assert (
+                db.execute("SELECT receipt FROM hub_member_sync").fetchone()[0]
+                == "old"
+            )
+            assert not _columns(source, "hub_agents")
+    with store.connect() as db:
+        db.execute("DROP TRIGGER fail_upgrade")
+    initialize_hub_database(path)
+    with store.connect() as db:
+        assert (
+            db.execute(
+                "SELECT runtime_id FROM hub_agent_sync WHERE receipt='old'",
+            ).fetchone()[0]
+            == "personal-" + owner.user_id[:24]
+        )
+        db.execute("DELETE FROM hub_grants")
+        db.execute("DELETE FROM hub_bindings")
+    initialize_hub_database(path)
+    with store.connect() as db:
+        assert not db.execute("SELECT * FROM hub_grants").fetchall()
+        assert not db.execute("SELECT * FROM hub_bindings").fetchall()
+        assert len(db.execute("SELECT * FROM hub_agents").fetchall()) == 1
