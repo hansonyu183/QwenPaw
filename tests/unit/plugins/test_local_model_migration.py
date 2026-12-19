@@ -458,7 +458,7 @@ def test_catalog_offers_local_source_without_importing_plugin(
     monkeypatch.setattr(
         catalog,
         "_build_remote_plugin_catalog",
-        lambda: {"plugins": [], "error": "offline"},
+        lambda installed: {"plugins": [], "error": "offline"},
     )
     monkeypatch.setattr(catalog, "_installed_plugin_ids", lambda: {})
     before = set(sys.modules)

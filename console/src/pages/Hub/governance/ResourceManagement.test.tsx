@@ -186,3 +186,41 @@ it("opens the shared plugin inventory as a native draft and publishes its change
     }),
   );
 });
+
+it("edits only public channel defaults and keeps channel availability separate", async () => {
+  const channel = {
+    ...erp,
+    key: "channel/feishu",
+    definition: {
+      dependencies: ["p1"],
+      config: { bot_prefix: "Shared", streaming_enabled: true },
+    },
+  };
+  request.mockReset().mockResolvedValue([channel]);
+  render(
+    <App>
+      <ResourceManagement section="channels" />
+    </App>,
+  );
+  fireEvent.click(await screen.findByText("common.edit"));
+  const edit = within(await screen.findByRole("dialog"));
+  expect(edit.queryByText("channels.fieldAppSecret")).toBeNull();
+  expect(edit.queryByText("channels.fieldAuthMethod")).toBeNull();
+  expect(edit.getByDisplayValue("Shared")).toBeInTheDocument();
+  const stream = edit.getByRole("switch", {
+    name: /channels.streamingEnabled/,
+  });
+  expect(stream).toBeChecked();
+  fireEvent.click(stream);
+  fireEvent.click(edit.getByText("common.save"));
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith("admin/resources/r1", "PUT", {
+      revision: "v1",
+      enabled: true,
+      definition: {
+        dependencies: ["p1"],
+        config: { bot_prefix: "Shared", streaming_enabled: false },
+      },
+    }),
+  );
+});

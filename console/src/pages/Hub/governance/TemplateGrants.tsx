@@ -1,14 +1,5 @@
 import { useState } from "react";
-import {
-  Checkbox,
-  Flex,
-  Form,
-  Input,
-  InputNumber,
-  Select,
-  Switch,
-  Tag,
-} from "antd";
+import { Checkbox, Flex, Input, InputNumber, Select, Switch, Tag } from "antd";
 import { useTranslation } from "react-i18next";
 import {
   kinds,
@@ -19,10 +10,7 @@ import {
   type Grants,
   type Grant,
 } from "./resources";
-import {
-  PresentationFields,
-  MessageBehavior,
-} from "../../Control/Channels/components/PresentationFields";
+import { ChannelSettings } from "./ChannelSettings";
 import styles from "./governance.module.less";
 
 function Parameters({
@@ -112,6 +100,7 @@ export default function TemplateGrants({
         )
         .map((item) => {
           const grant = value[item.id];
+          const { enabled, revision, ...behavior } = grant ?? {};
           function update(patch: Partial<Grant>) {
             onChange?.({ ...value, [item.id]: { ...grant, ...patch } });
           }
@@ -163,23 +152,17 @@ export default function TemplateGrants({
                     />
                   )}
                   {kind === "channel" && (
-                    <Form
-                      component={false}
-                      name={item.id}
-                      initialValues={{
-                        show_tool_calls: true,
-                        show_tool_results: true,
-                        show_thinking: true,
-                        tool_call_max_length: 200,
-                        tool_result_max_length: 500,
-                        no_text_debounce: true,
-                        ...grant,
-                      }}
-                      onValuesChange={update}
-                    >
-                      <PresentationFields activeKey={item.key.slice(8)} />
-                      <MessageBehavior activeKey={item.key.slice(8)} />
-                    </Form>
+                    <ChannelSettings
+                      item={item}
+                      inherited={item.definition.config ?? {}}
+                      value={behavior}
+                      onChange={(settings) =>
+                        onChange?.({
+                          ...value,
+                          [item.id]: { enabled, revision, ...settings },
+                        })
+                      }
+                    />
                   )}
                   {kind === "tool" && (
                     <Checkbox

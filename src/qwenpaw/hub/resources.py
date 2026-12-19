@@ -137,6 +137,22 @@ def check_parameters(key, spec, overrides):
             raise HTTPException(422, "Invalid provider for this credential")
 
 
+def with_plugin_grants(rows, grants):
+    """Include providers of enabled resources without changing explicit grants."""
+    result = dict(grants)
+    for rid, raw in grants.items():
+        if not raw.get("enabled"):
+            continue
+        definition = rows.get(rid, {}).get("definition", {})
+        for dep in definition.get("dependencies", []):
+            if dep in rows and rows[dep]["key"].startswith("plugin/"):
+                result.setdefault(
+                    dep,
+                    dict(enabled=True, revision=rows[dep]["revision"]),
+                )
+    return result
+
+
 def validate_grants(rows, grants, prior):
     if any(
         rows.get(rid, {}).get("key", "").startswith("plugin/")
@@ -146,17 +162,7 @@ def validate_grants(rows, grants, prior):
             422,
             "Select the channel, tool or service provided by the plugin",
         )
-    grants = dict(grants)
-    for rid, raw in list(grants.items()):
-        if raw.get("enabled"):
-            for dep in (
-                rows.get(rid, {}).get("definition", {}).get("dependencies", [])
-            ):
-                if dep in rows and rows[dep]["key"].startswith("plugin/"):
-                    grants.setdefault(
-                        dep,
-                        dict(enabled=True, revision=rows[dep]["revision"]),
-                    )
+    grants = with_plugin_grants(rows, grants)
     keys = set()
     result = {}
     for rid, raw in grants.items():
@@ -275,7 +281,9 @@ def project(db, agent_id, *, vault=None, versions=False, missing=None):
             result[key] = version
             continue
         kind, name = key.split("/", 1)
-        if kind != "channel":
+        if kind == "channel":
+            grant = spec.get("config", {}) | grant
+        else:
             grant["grant"] = version
         if vault and secret:
             grant["credential"] = json.loads(vault.unseal(secret["cipher"]))

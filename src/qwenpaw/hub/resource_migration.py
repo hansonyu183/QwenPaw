@@ -1,16 +1,13 @@
 # -*- coding: utf-8 -*-
 """Normalize legacy template bodies once under the governance write lock."""
 import json
-from pathlib import Path
-import tempfile
 
 from ..config.config import ChannelConfig, ToolsConfig
-from ..plugins.discovery import read_manifest
 from ..plugins.official_channel_catalog import official_channel_owners
 from ..plugins.official_channels import bundled_channel_source
-from ..plugins.channel_adapter import describe_channel
 from ..plugins.optional_mcp import get_optional_mcp_plugin_dir
-from .capabilities import package, skill_source, store_resources, unpack_plugin
+from .capabilities import package, skill_source, store_resources
+from .resource_plugins import add_plugin
 from .resources import (
     MCP_PLUGIN,
     catalog,
@@ -18,68 +15,8 @@ from .resources import (
     insert,
     public_config,
     service_config,
+    with_plugin_grants,
 )
-
-
-def plugin_manifest(key, archive):
-    with tempfile.TemporaryDirectory() as temp:
-        root = unpack_plugin(archive, Path(temp) / "source")
-        manifest = read_manifest(root / "plugin.json")
-        channel = (
-            describe_channel(
-                root,
-                manifest,
-                include_revision=False,
-            ).descriptor.channel_key
-            if manifest.plugin_type.value == "channel"
-            else None
-        )
-    if key != "plugin/" + manifest.id:
-        raise ValueError("Plugin identity mismatch: " + key)
-    kind = "protocol" if key == MCP_PLUGIN else manifest.plugin_type.value
-    return manifest, kind, channel
-
-
-def tool_definitions(manifest, rid):
-    return {
-        "tool/"
-        + tool["name"]: dict(
-            parameters=[
-                f["name"]
-                for f in tool.get("config_fields", [])
-                if f["type"] != "password"
-            ],
-            dependencies=[rid],
-            description=tool.get("description", ""),
-        )
-        for tool in manifest.meta.get("tools", [])
-    }
-
-
-def add_plugin(db, key, archive):
-    manifest, kind, channel = plugin_manifest(key, archive)
-    rid = insert(
-        db,
-        key,
-        dict(plugin_type=kind, description=manifest.description),
-        archive,
-    )
-    if channel:
-        if db.execute(
-            "SELECT 1 FROM hub_resources WHERE key=?",
-            ("channel/" + channel,),
-        ).fetchone():
-            raise ValueError("Conflicting channel provider: " + channel)
-        insert(db, "channel/" + channel, dict(dependencies=[rid]))
-    if kind == "tool":
-        for tool, spec in tool_definitions(manifest, rid).items():
-            if db.execute(
-                "SELECT 1 FROM hub_resources WHERE key=?",
-                (tool,),
-            ).fetchone():
-                raise ValueError("Conflicting tool provider: " + tool)
-            insert(db, tool, spec)
-    return rid
 
 
 def migrate_resources(db):
@@ -176,8 +113,6 @@ def migrate_resources(db):
                         dependencies=[ids[MCP_PLUGIN]],
                     )
                     item["allowed_tools"] = tools
-                    if item["enabled"]:
-                        grants.setdefault(ids[MCP_PLUGIN], dict(enabled=True))
                     item["preserve_local"] = True
                 fingerprint = digest([key, spec, archive, card])
                 if fingerprint not in reused:
@@ -204,20 +139,14 @@ def migrate_resources(db):
                             (json.dumps(params), rid),
                         )
             grants[rid] = item
-        for rid, item in list(grants.items()):
-            if item["enabled"]:
-                for dep in (
-                    rows.get(rid, {})
-                    .get("definition", {})
-                    .get("dependencies", [])
-                ):
-                    grants.setdefault(dep, dict(enabled=True))
-        for rid, item in grants.items():
-            item["revision"] = db.execute(
-                "SELECT revision FROM hub_resources WHERE id=?",
-                (rid,),
-            ).fetchone()[0]
-        store_resources(db, tid, grants)
+        bodies[tid] = grants
+
+    if bodies:
+        rows = catalog(db)
+        for tid, grants in bodies.items():
+            for rid, item in grants.items():
+                item["revision"] = rows[rid]["revision"]
+            store_resources(db, tid, with_plugin_grants(rows, grants))
     db.executemany(
         "INSERT INTO hub_browser_settings VALUES(?,?)",
         browser.items(),

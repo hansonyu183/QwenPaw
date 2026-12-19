@@ -13,6 +13,7 @@ import pytest
 
 from qwenpaw.plugins.download_catalog import (
     _build_remote_plugin_catalog as build_plugin_catalog,
+    _installed_plugin_ids,
     _is_entry_compatible,
 )
 
@@ -31,7 +32,7 @@ def test_main_catalog_transport_failure_returns_fallback(
         "qwenpaw.plugins.download_catalog._fetch_json",
         side_effect=failure,
     ):
-        result = build_plugin_catalog()
+        result = build_plugin_catalog({})
 
     assert not result["plugins"]
     assert result["error"] == "Failed to fetch plugin catalog index"
@@ -52,7 +53,7 @@ def test_plugins_catalog_transport_failure_returns_fallback(
         "qwenpaw.plugins.download_catalog._fetch_json",
         side_effect=[main_index, failure],
     ):
-        result = build_plugin_catalog()
+        result = build_plugin_catalog({})
 
     assert not result["plugins"]
     assert result["error"] == "Failed to fetch plugins metadata"
@@ -84,17 +85,11 @@ def test_build_plugin_catalog_returns_normalized_plugins(
             },
         },
     }
-    with (
-        patch(
-            "qwenpaw.plugins.download_catalog._fetch_json",
-            side_effect=[main_index, plugins_index],
-        ),
-        patch(
-            "qwenpaw.plugins.download_catalog._installed_plugin_ids",
-            return_value={},
-        ),
+    with patch(
+        "qwenpaw.plugins.download_catalog._fetch_json",
+        side_effect=[main_index, plugins_index],
     ):
-        result = build_plugin_catalog()
+        result = build_plugin_catalog({})
 
     assert result["error"] is None
     assert result["updated_at"] == "2026-09-14T00:00:00Z"
@@ -286,7 +281,7 @@ def test_channel_catalog_matches_local_version_and_host_compatibility(
             },
         ],
     ):
-        catalog = build_plugin_catalog()
+        catalog = build_plugin_catalog(_installed_plugin_ids())
     assert len(catalog["plugins"]) == 1
     channel = catalog["plugins"][0]
     assert channel["plugin_id"] == "matrix" and channel["installed"]
@@ -420,3 +415,73 @@ def test_entry_with_empty_dict_qwenpaw_version() -> None:
     # still pass through PluginManifest validation or fallback gracefully
     result = _is_entry_compatible(entry)
     assert isinstance(result, bool)
+
+
+def test_managed_catalog_offers_compatible_updates_and_bundled_sources():
+    from qwenpaw.plugins.download_catalog import (
+        build_plugin_catalog as catalog,
+    )
+    from qwenpaw.plugins.official_channels import bundled_channel_versions
+
+    version = bundled_channel_versions()["wechat"]
+    files = {
+        key: {
+            "plugin_id": pid,
+            "version": release,
+            "platform": kind,
+            "url": f"/plugins/{key}.zip",
+        }
+        for key, pid, release, kind in (
+            ("reports", "reports", "2.0.0", "tool"),
+            ("future", "reports", "3.0.0", "tool"),
+            ("same", "wechat", version, "channel"),
+            ("new", "wechat", "999.0.0", "channel"),
+        )
+    }
+    files["future"]["min_version"] = "999.0.0"
+    with (
+        patch(
+            "qwenpaw.plugins.download_catalog._fetch_json",
+            side_effect=[
+                {"products": {"plugins": {"index_url": "/plugins.json"}}},
+                {"files": files},
+            ],
+        ),
+        patch(
+            "qwenpaw.plugins.download_catalog._installed_plugin_ids",
+            return_value={"reports": "1.0.0", "wechat": version},
+        ),
+    ):
+        result = catalog(managed=True)
+
+    rows = {
+        (row["plugin_id"], row["version"]): row for row in result["plugins"]
+    }
+    assert len(rows) == len(result["plugins"])
+    assert ("reports", "3.0.0") not in rows
+    assert rows["wechat", version]["install_url"] == "bundled:wechat"
+    for key, archive in [
+        (("reports", "2.0.0"), "reports"),
+        (("wechat", "999.0.0"), "new"),
+    ]:
+        assert rows[key]["upgrade_available"]
+        assert rows[key]["install_url"] == (
+            f"https://download.qwenpaw.agentscope.io/plugins/{archive}.zip"
+        )
+
+
+def test_managed_catalog_keeps_bundled_sources_when_offline():
+    from qwenpaw.plugins.download_catalog import (
+        build_plugin_catalog as catalog,
+    )
+
+    with patch(
+        "qwenpaw.plugins.download_catalog._fetch_json",
+        side_effect=ConnectionResetError("offline"),
+    ):
+        result = catalog(managed=True)
+
+    assert result["error"] == "Failed to fetch plugin catalog index"
+    sources = {row["install_url"] for row in result["plugins"]}
+    assert {"bundled:wechat", "bundled:qwenpaw-mcp"} <= sources
+    assert all(source.startswith("bundled:") for source in sources)

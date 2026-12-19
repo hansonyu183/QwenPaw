@@ -208,7 +208,9 @@ def test_platform_plugin_lifecycle(admin):
     draft, api = open_plugins()
     assert "qwenpaw-mcp" in {r["id"] for r in admin.call(api)}
     official = {
-        r["plugin_id"]: r for r in admin.call(api + "/catalog")["plugins"]
+        r["plugin_id"]: r
+        for r in admin.call(api + "/catalog")["plugins"]
+        if r["install_url"].startswith("bundled:")
     }
     assert official["qwenpaw-mcp"]["installed"]
     admin.call(
@@ -313,3 +315,35 @@ def test_plugin_upgrade_preserves_restricted_parameters(admin, tmp_path):
     assert disabled["definition"]["parameters"] == ["format", "limit"]
     upgraded = publish("2.0.0", ["format", "region", "order"], True)
     assert upgraded["definition"]["parameters"] == ["format"]
+
+
+def test_channel_defaults_exclude_account_fields_and_enablement(admin):
+    channel = next(
+        r for r in admin.call(RESOURCES) if r["key"] == "channel/console"
+    )
+    for field, value in [
+        ("enabled", False),
+        ("dm_policy", "open"),
+        ("allow_from", "other"),
+    ]:
+        response = admin.client.put(
+            "/api/" + RESOURCES + "/" + channel["id"],
+            headers=admin.headers,
+            json=dict(
+                revision=channel["revision"],
+                enabled=True,
+                definition=dict(config={field: value}),
+            ),
+        )
+        assert response.status_code == 422
+
+
+def test_template_save_rejects_obsolete_draft_without_side_effects(admin):
+    (base,) = admin.call(TEMPLATES)
+    response = admin.client.put(
+        "/api/" + TEMPLATES + "/" + base["id"],
+        headers=admin.headers,
+        json=dict(base, draft_id="obsolete", description="invalid"),
+    )
+    assert response.status_code == 422
+    assert admin.call(TEMPLATES) == [base]

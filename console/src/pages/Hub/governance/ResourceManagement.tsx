@@ -28,6 +28,7 @@ import {
 import { MCPConnectionFields } from "../../Agent/MCP/components/MCPConnectionEditor";
 import { readConnection } from "../../Agent/MCP/components/connectionValue";
 import { useGovernanceSave } from "./useGovernanceSave";
+import { ChannelSettings } from "./ChannelSettings";
 import { CredentialEditor } from "./ResourceCredentials";
 import styles from "./governance.module.less";
 
@@ -83,11 +84,13 @@ function ResourceEditor({
   }: Omit<Definition, "config"> & {
     name: string;
     enabled: boolean;
-    config: string;
+    config: string | Record<string, unknown>;
   }) => {
     const definition: Definition = { ...item?.definition, ...fields };
     if (kind === "mcp") definition.service = service;
-    if (configurable) definition.config = readConnection(config)!;
+    if (configurable || kind === "channel")
+      definition.config =
+        typeof config === "string" ? readConnection(config)! : config;
     if (item)
       return save(resourcesPath + "/" + item.id, "PUT", {
         revision: item.revision,
@@ -119,7 +122,10 @@ function ResourceEditor({
           auth: "none",
           ...item?.definition,
           enabled: item?.enabled,
-          config: JSON.stringify(item?.definition.config ?? {}, null, 2),
+          config:
+            kind === "channel"
+              ? item?.definition.config ?? {}
+              : JSON.stringify(item?.definition.config ?? {}, null, 2),
         }}
       >
         {item ? (
@@ -145,6 +151,11 @@ function ResourceEditor({
         <Form.Item name="description" label={t("hub.templates.description")}>
           <Input.TextArea rows={2} />
         </Form.Item>
+        {kind === "channel" && item && (
+          <Form.Item name="config" label={t("hub.resources.publicConfig")}>
+            <ChannelSettings item={item} />
+          </Form.Item>
+        )}
         {kind === "mcp" && (
           <>
             <MCPConnectionFields

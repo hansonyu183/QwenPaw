@@ -269,3 +269,50 @@ it("keeps shared channel behavior and job parameters while switching sections", 
     ),
   );
 });
+
+it("restores channel inheritance without copying platform settings into a grant", async () => {
+  const channel = {
+    ...erp,
+    key: "channel/feishu",
+    definition: { config: { bot_prefix: "Shared", streaming_enabled: true } },
+  };
+  const grants = {
+    r1: {
+      revision: "r2",
+      enabled: true,
+      bot_prefix: "Local",
+      streaming_enabled: false,
+    },
+  };
+  request
+    .mockReset()
+    .mockImplementation(async (path) =>
+      path === "admin/resources" ? [channel] : [{ ...original, grants }],
+    );
+  render(
+    <App>
+      <TemplateList />
+    </App>,
+  );
+  fireEvent.click(await screen.findByText("hub.templates.edit"));
+  const edit = within(await screen.findByRole("dialog"));
+  fireEvent.click(edit.getByText("nav.channels"));
+  await edit.findByDisplayValue("Local");
+  const stream = () =>
+    edit.getByRole("switch", { name: /channels.streamingEnabled/ });
+  expect(stream()).not.toBeChecked();
+  fireEvent.click(edit.getByText("hub.environment.inherit"));
+  expect(edit.getByDisplayValue("Shared")).toBeInTheDocument();
+  expect(stream()).toBeChecked();
+  fireEvent.change(edit.getByDisplayValue("Shared"), { target: { value: "" } });
+  fireEvent.click(edit.getByText("OK"));
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith(
+      "admin/templates/office",
+      "PUT",
+      expect.objectContaining({
+        grants: { r1: { enabled: true, revision: "r2", bot_prefix: "" } },
+      }),
+    ),
+  );
+});

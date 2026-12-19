@@ -7,10 +7,11 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
-from .capabilities import store_resources, package, skill_source
+from .capabilities import mcp_target, store_resources, package, skill_source
+from .template_channels import shared_channel
 from .model_service.api_models import StrictBody
 from .template_drafts import platform_plugins
-from .resource_migration import add_plugin, plugin_manifest, tool_definitions
+from .resource_plugins import add_plugin, plugin_manifest, tool_definitions
 from .resources import (
     Definition,
     MCP_PLUGIN,
@@ -123,8 +124,11 @@ def definition_for(rows, key, raw, old=None):
             422,
             "Only MCP services declare an endpoint and tools",
         )
-    if key.startswith("channel/") and spec.get("auth", "none") != "none":
-        raise HTTPException(422, "Channel accounts belong to Agents")
+    if key.startswith("channel/"):
+        if spec.get("auth", "none") != "none":
+            raise HTTPException(422, "Channel accounts belong to Agents")
+        if "config" in spec:
+            spec["config"] = shared_channel(spec["config"], defaults=True)
     check_parameters(key, spec, {})
     if (
         old is not None
@@ -160,11 +164,7 @@ def update_resource(db, row, spec, enabled, archive=None):
     def binding(d):
         return (
             d.get("auth", "none"),
-            {
-                k: v
-                for k, v in (d.get("service") or {}).items()
-                if k != "http_timeout"
-            },
+            mcp_target(d.get("service") or {}),
             d.get("config", {}).get("provider")
             if row["key"] == "tool/web_search"
             else None,

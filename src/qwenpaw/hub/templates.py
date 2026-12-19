@@ -8,7 +8,7 @@ from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import Field, StringConstraints, field_validator, model_validator
 
 from ..constant import SUPPORTED_AGENT_LANGUAGES
 
@@ -41,7 +41,7 @@ def validate(db, policy):
         raise HTTPException(422, "Unknown or disabled model")
 
 
-class Template(BaseModel):
+class Template(StrictBody):
     baseline: str | None = None
     source: str | None = None
     grants: dict[str, dict] | None = None
@@ -54,6 +54,15 @@ class Template(BaseModel):
     prompt: str = Field(min_length=1, max_length=16000)
     is_default: bool = False
     policy: Policy = Field(default_factory=Policy)
+
+    @model_validator(mode="before")
+    @classmethod
+    def omit_read_only_fields(cls, data):
+        """Allow round-tripping GET rows, reject unknown write fields."""
+        if not isinstance(data, dict):
+            return data
+        readonly = {"id", "restarts", "agent_count", "user_ids", "sync"}
+        return {k: v for k, v in data.items() if k not in readonly}
 
     @field_validator("language")
     @classmethod
