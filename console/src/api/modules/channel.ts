@@ -1,3 +1,4 @@
+import { channelScope } from "../config";
 import { request } from "../request";
 import type { ChannelConfig, SingleChannelConfig } from "../types";
 import { installPlugin, repairPluginDependencies } from "./plugin";
@@ -109,6 +110,14 @@ export const channelApi = {
       requestScope(scope),
     ),
 
+  checkChannelHealth: (name: string) =>
+    request<{ status: string }>(
+      `/config/channels/${encodeURIComponent(name)}/health`,
+    ),
+  deleteChannelAccount: (name: string) =>
+    request(`/config/channels/${encodeURIComponent(name)}`, {
+      method: "DELETE",
+    }),
   updateChannels: (body: ChannelConfig) =>
     request<ChannelConfig>("/config/channels", {
       method: "PUT",
@@ -172,6 +181,15 @@ export const channelApi = {
     params?: Record<string, string>,
     scope?: ChannelRequestScope,
   ) => {
+    if (channelScope)
+      return request<{ status: string; credentials: Record<string, string> }>(
+        `/config/channels/${encodeURIComponent(channel)}/qrcode/status`,
+        {
+          signal: scope?.signal,
+          headers: { "X-Channel-Auth-Session": token },
+          timeout: 70000,
+        },
+      );
     const extra = params ? "&" + new URLSearchParams(params).toString() : "";
     return request<{
       status: string;
@@ -189,10 +207,15 @@ export const channelApi = {
     token: string,
     scope: ChannelRequestScope,
   ) =>
-    request<void>(
-      `/config/channels/${encodeURIComponent(
-        channel,
-      )}/qrcode?token=${encodeURIComponent(token)}`,
-      { method: "DELETE", ...requestScope(scope) },
-    ),
+    channelScope
+      ? request<void>(
+          `/config/channels/${encodeURIComponent(channel)}/qrcode`,
+          { method: "DELETE", headers: { "X-Channel-Auth-Session": token } },
+        )
+      : request<void>(
+          `/config/channels/${encodeURIComponent(
+            channel,
+          )}/qrcode?token=${encodeURIComponent(token)}`,
+          { method: "DELETE", ...requestScope(scope) },
+        ),
 };

@@ -3992,6 +3992,9 @@ def load_agent_config(  # pylint: disable=too-many-branches,too-many-statements
         sanitize_mcp_clients(data, agent_id)
         _sanitize_loop_config(data, agent_id)
 
+        from ..security.secret_store import protect_channels
+
+        protect_channels(data, saving=False)
         agent_config = AgentProfileConfig(**data)
         hydrate_agent_mail_credentials(workspace_dir, agent_config.mail)
         agent_config.record_source_digest(content_digest)
@@ -4084,7 +4087,10 @@ def save_agent_config(  # pylint: disable=too-many-branches,too-many-statements
                 save_agent_mail_credentials(workspace_dir, candidate.mail)
                 mail_credential_updated = True
 
+            from ..security.secret_store import protect_channels
+
             payload = candidate.model_dump(exclude_none=True)
+            protect_channels(payload, saving=True)
             saved_digest = _json_payload_digest(payload)
             if not candidate.uses_scroll_history:
                 from ..agents.context.scroll.sync import (

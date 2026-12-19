@@ -13,6 +13,7 @@ const managedEntries = new Set([
   "core.marketplace",
   "core.import",
   "core.skill-pool",
+  "core.channels",
   "core.skills",
   "core.tools",
   "core.mcp",

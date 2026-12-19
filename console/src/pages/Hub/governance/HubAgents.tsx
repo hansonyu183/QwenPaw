@@ -235,6 +235,7 @@ export default function HubAgents({
   const { t } = useTranslation();
   const { message } = App.useApp();
   const [directory, setDirectory] = useState<HubDirectory>();
+  const [channelAgent, setChannelAgent] = useState<HubAgent>();
   const [editor, setEditor] = useState<Editor>();
   const scope = owner ? "?user_id=" + encodeURIComponent(owner.user_id) : "";
   const load = useCallback(async () => {
@@ -301,6 +302,32 @@ export default function HubAgents({
       {directory && !canCreate && (
         <Alert type="info" message={t("hub.templates.noGrants")} />
       )}
+      {owner && channelAgent && (
+        <Modal
+          open
+          width="90vw"
+          title={t("nav.channels")}
+          footer={null}
+          onCancel={() => {
+            setChannelAgent(undefined);
+            void load();
+          }}
+        >
+          <iframe
+            title={owner.username + " · " + channelAgent.name}
+            style={{ border: 0, width: "100%", height: "75vh" }}
+            src={
+              window.location.pathname +
+              "?" +
+              new URLSearchParams({
+                channelOwner: owner.user_id,
+                channelAgent: channelAgent.runtime_id,
+                pane: "channels",
+              })
+            }
+          />
+        </Modal>
+      )}
       <Table<HubAgent>
         loading={busy}
         size="small"
@@ -334,7 +361,22 @@ export default function HubAgents({
           { title: t("hub.templates.template"), dataIndex: "template_name" },
           {
             title: t("nav.channels"),
-            render: (_, a) => a.channels.join(", ") || "—",
+            render: (_, a) => (
+              <Space direction="vertical">
+                {a.channels.join(", ") || "—"}
+                {owner && (
+                  <Button
+                    size="small"
+                    disabled={
+                      !a.authorized || !a.enabled || a.runtime !== "running"
+                    }
+                    onClick={() => setChannelAgent(a)}
+                  >
+                    {t("nav.channels")}
+                  </Button>
+                )}
+              </Space>
+            ),
           },
           {
             title: t("agent.status"),

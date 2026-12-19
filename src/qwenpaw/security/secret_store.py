@@ -18,6 +18,7 @@ import base64
 import hashlib
 import logging
 import os
+import re
 import secrets
 import stat
 import threading
@@ -465,6 +466,28 @@ PROVIDER_SECRET_FIELDS: frozenset[str] = frozenset({"api_key"})
 
 # Fields that should be encrypted when persisting auth.json.
 AUTH_SECRET_FIELDS: frozenset[str] = frozenset({"jwt_secret"})
+
+
+_CHANNEL_SECRET = re.compile(
+    r"token|password|secret|api_key$|encrypt_key$|_auth$|proxy|^ak$|^sk$",
+    re.I,
+)
+
+
+def channel_secret_fields(fields: dict) -> frozenset[str]:
+    return frozenset(k for k in fields if _CHANNEL_SECRET.search(k))
+
+
+def protect_channels(data: dict, *, saving: bool) -> None:
+    """Transform only the serialized copy of a Hub-managed profile."""
+    if data.get("hub_channel_intent"):
+        transform = encrypt_dict_fields if saving else decrypt_dict_fields
+        for name, fields in (data.get("channels") or {}).items():
+            if isinstance(fields, dict):
+                data["channels"][name] = transform(
+                    fields,
+                    channel_secret_fields(fields),
+                )
 
 
 def encrypt_dict_fields(

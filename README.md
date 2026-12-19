@@ -391,7 +391,7 @@ See [Security](https://qwenpaw.agentscope.io/docs/security) for details.
 
 ## Documentation
 
-This fork adds [ZAgent templates](website/public/docs/hub.en.md) with isolated editing, bulk grants and per-Agent verification and retry.
+This fork adds [ZAgent templates](website/public/docs/hub.en.md) with isolated editing, bulk grants, per-Agent verification and retry. Administrators manage channel accounts from each Agent row under Users.
 
 In **Runtimes**, administrators manage one encrypted environment per user, shared by every Agent of that user.
 

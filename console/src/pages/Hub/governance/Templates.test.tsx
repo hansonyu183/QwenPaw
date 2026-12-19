@@ -133,6 +133,7 @@ it("removes management menus and routes only in Hub workspaces", () => {
     "core.marketplace",
     "core.skill-pool",
     "core.skills",
+    "core.channels",
     "core.mcp",
     "core.tools",
     "core.files",
@@ -161,6 +162,7 @@ it("removes management menus and routes only in Hub workspaces", () => {
     );
     ui.rerender(<Navigation />);
     expect(ui.container.textContent).toContain("core.agents");
+    expect(ui.container.textContent).toContain("core.channels");
     ui.unmount();
   } finally {
     menus.dispose();

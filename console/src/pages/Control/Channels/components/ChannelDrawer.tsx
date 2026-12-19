@@ -1,4 +1,4 @@
-import { templateDraft } from "@/api/config";
+import { channelScope, templateDraft } from "@/api/config";
 import { NumberSlider } from "@/components/interaction/NumberSlider";
 import { useAutoSave } from "@/hooks/useAutoSave";
 import { SettingsDrawer as Drawer } from "@/components/interaction/SettingsDrawer";
@@ -11,7 +11,7 @@ import {
   Select,
 } from "@agentscope-ai/design";
 import { useAppMessage } from "../../../../hooks/useAppMessage";
-import { Alert, Collapse, ConfigProvider } from "antd";
+import { Alert, Collapse, ConfigProvider, Popconfirm, Space } from "antd";
 import { Link as LinkOutlined } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
@@ -186,6 +186,7 @@ export function ChannelDrawer({
   open,
   activeKey,
   activeLabel,
+  saving,
   form,
   initialValues,
   isBuiltin,
@@ -1473,6 +1474,7 @@ export function ChannelDrawer({
               />
             </Form.Item>
             <Form.Item
+              hidden={!!channelScope}
               name="bot_token_file"
               label={t("channels.wechatBotTokenFile")}
               tooltip={t("channels.wechatBotTokenFileTooltip")}
@@ -2123,7 +2125,7 @@ export function ChannelDrawer({
     enqueue?.(save);
     return save;
   };
-  const { schedule, flush, requestClose } = useAutoSave(async () => {
+  const { schedule, flush, discard, requestClose } = useAutoSave(async () => {
     const save = await prepareSave();
     return save ? save() : false;
   });
@@ -2183,7 +2185,49 @@ export function ChannelDrawer({
         })();
       }}
       destroyOnHidden
-      footer={null}
+      footer={
+        channelScope &&
+        activeKey && (
+          <Space>
+            <Button
+              disabled={saving}
+              onClick={async () => {
+                if (!(await flush())) return;
+                try {
+                  const { status } = await channelApi.checkChannelHealth(
+                    activeKey,
+                  );
+                  if (status === "healthy")
+                    message.success(t("models.testConnectionSuccess"));
+                  else message.error(t("models.testConnectionFailed"));
+                } catch {
+                  message.error(t("models.testConnectionFailed"));
+                }
+              }}
+            >
+              {t("models.testConnection")}
+            </Button>
+            <Popconfirm
+              title={t("common.delete") + " " + activeLabel + "?"}
+              onConfirm={async () => {
+                await pendingValidation.current;
+                discard();
+                try {
+                  await channelApi.deleteChannelAccount(activeKey);
+                  onClose();
+                  await onRuntimeChange?.();
+                } catch {
+                  message.error(t("common.autoSaveFailed"));
+                }
+              }}
+            >
+              <Button danger disabled={saving}>
+                {t("common.delete")}
+              </Button>
+            </Popconfirm>
+          </Space>
+        )
+      }
       key={activeKey} // Force remount when switching channels
     >
       {channelSchema?.update && (
@@ -2304,126 +2348,130 @@ export function ChannelDrawer({
             (renderKnownChannelFields(channelSchema?.form_kind ?? activeKey) ??
               (isBuiltin ? null : renderCustomExtraFields(initialValues)))}
 
-          <Collapse
-            {...disclosureProps}
-            className={styles.channelDisclosure}
-            ghost
-            items={[
-              {
-                key: "presentation",
-                label: t(
-                  "channels.presentationSettings",
-                  "Message presentation",
-                ),
-                forceRender: true,
-                children: (
-                  <div className={styles.presentationGrid}>
-                    {" "}
-                    {activeKey !== "voice" && (
-                      <Form.Item
-                        name="bot_prefix"
-                        label={t("channels.botPrefix")}
-                      >
-                        <Input placeholder="@bot" />
-                      </Form.Item>
-                    )}
-                    <>
-                      <Form.Item
-                        name="show_tool_calls"
-                        label={t("channels.showToolCalls")}
-                        valuePropName="checked"
-                        tooltip={t("channels.showToolCallsTooltip")}
-                      >
-                        <Switch />
-                      </Form.Item>
-                      {showToolCalls && (
+          {!channelScope && (
+            <Collapse
+              {...disclosureProps}
+              className={styles.channelDisclosure}
+              ghost
+              items={[
+                {
+                  key: "presentation",
+                  label: t(
+                    "channels.presentationSettings",
+                    "Message presentation",
+                  ),
+                  forceRender: true,
+                  children: (
+                    <div className={styles.presentationGrid}>
+                      {" "}
+                      {activeKey !== "voice" && (
                         <Form.Item
-                          name="tool_call_max_length"
-                          label={t("channels.toolCallMaxLength")}
-                          tooltip={t("channels.toolMaxLengthTooltip")}
+                          name="bot_prefix"
+                          label={t("channels.botPrefix")}
                         >
-                          <NumberSlider
-                            min={0}
-                            max={2000}
-                            label={t("channels.toolCallMaxLength")}
-                          />
+                          <Input placeholder="@bot" />
                         </Form.Item>
                       )}
-                      <Form.Item
-                        name="show_tool_results"
-                        label={t("channels.showToolResults")}
-                        valuePropName="checked"
-                        tooltip={t("channels.showToolResultsTooltip")}
-                      >
-                        <Switch />
-                      </Form.Item>
-                      {showToolResults && (
-                        <Form.Item
-                          name="tool_result_max_length"
-                          label={t("channels.toolResultMaxLength")}
-                          tooltip={t("channels.toolMaxLengthTooltip")}
-                        >
-                          <NumberSlider
-                            min={0}
-                            max={2000}
-                            label={t("channels.toolResultMaxLength")}
-                          />
-                        </Form.Item>
-                      )}
-                      {activeKey !== "console" && (
-                        <Form.Item
-                          name="show_thinking"
-                          label={t("channels.showThinking")}
-                          valuePropName="checked"
-                          tooltip={t("channels.showThinkingTooltip")}
-                        >
-                          <Switch />
-                        </Form.Item>
-                      )}
-                    </>
-                    {(activeKey === "wecom" ||
-                      activeKey === "telegram" ||
-                      activeKey === "dingtalk" ||
-                      activeKey === "feishu" ||
-                      activeKey === "qq" ||
-                      activeKey === "discord" ||
-                      activeKey === "slack" ||
-                      activeKey === "matrix" ||
-                      activeKey === "xiaoyi") && (
                       <>
                         <Form.Item
-                          name="streaming_enabled"
-                          label={t("channels.streamingEnabled")}
+                          name="show_tool_calls"
+                          label={t("channels.showToolCalls")}
                           valuePropName="checked"
-                          tooltip={
-                            activeKey === "dingtalk"
-                              ? t("channels.streamingEnabledDingtalkHint")
-                              : activeKey === "feishu"
-                              ? t("channels.streamingEnabledFeishuHint")
-                              : activeKey === "qq"
-                              ? t("channels.streamingEnabledQQHint")
-                              : undefined
-                          }
+                          tooltip={t("channels.showToolCallsTooltip")}
                         >
                           <Switch />
                         </Form.Item>
-                        {activeKey === "feishu" && streamingEnabled && (
+                        {showToolCalls && (
                           <Form.Item
-                            name="auto_collapse_thinking"
-                            label={t("channels.autoCollapseThinking")}
+                            name="tool_call_max_length"
+                            label={t("channels.toolCallMaxLength")}
+                            tooltip={t("channels.toolMaxLengthTooltip")}
+                          >
+                            <NumberSlider
+                              min={0}
+                              max={2000}
+                              label={t("channels.toolCallMaxLength")}
+                            />
+                          </Form.Item>
+                        )}
+                        <Form.Item
+                          name="show_tool_results"
+                          label={t("channels.showToolResults")}
+                          valuePropName="checked"
+                          tooltip={t("channels.showToolResultsTooltip")}
+                        >
+                          <Switch />
+                        </Form.Item>
+                        {showToolResults && (
+                          <Form.Item
+                            name="tool_result_max_length"
+                            label={t("channels.toolResultMaxLength")}
+                            tooltip={t("channels.toolMaxLengthTooltip")}
+                          >
+                            <NumberSlider
+                              min={0}
+                              max={2000}
+                              label={t("channels.toolResultMaxLength")}
+                            />
+                          </Form.Item>
+                        )}
+                        {activeKey !== "console" && (
+                          <Form.Item
+                            name="show_thinking"
+                            label={t("channels.showThinking")}
                             valuePropName="checked"
-                            tooltip={t("channels.autoCollapseThinkingTooltip")}
+                            tooltip={t("channels.showThinkingTooltip")}
                           >
                             <Switch />
                           </Form.Item>
                         )}
                       </>
-                    )}
-                  </div>
-                ),
-              },
-            ]}
-          />
+                      {(activeKey === "wecom" ||
+                        activeKey === "telegram" ||
+                        activeKey === "dingtalk" ||
+                        activeKey === "feishu" ||
+                        activeKey === "qq" ||
+                        activeKey === "discord" ||
+                        activeKey === "slack" ||
+                        activeKey === "matrix" ||
+                        activeKey === "xiaoyi") && (
+                        <>
+                          <Form.Item
+                            name="streaming_enabled"
+                            label={t("channels.streamingEnabled")}
+                            valuePropName="checked"
+                            tooltip={
+                              activeKey === "dingtalk"
+                                ? t("channels.streamingEnabledDingtalkHint")
+                                : activeKey === "feishu"
+                                ? t("channels.streamingEnabledFeishuHint")
+                                : activeKey === "qq"
+                                ? t("channels.streamingEnabledQQHint")
+                                : undefined
+                            }
+                          >
+                            <Switch />
+                          </Form.Item>
+                          {activeKey === "feishu" && streamingEnabled && (
+                            <Form.Item
+                              name="auto_collapse_thinking"
+                              label={t("channels.autoCollapseThinking")}
+                              valuePropName="checked"
+                              tooltip={t(
+                                "channels.autoCollapseThinkingTooltip",
+                              )}
+                            >
+                              <Switch />
+                            </Form.Item>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  ),
+                },
+              ]}
+            />
+          )}
 
           {searchRequest?.surface === "channel" &&
             !searchRequest.channelKey &&
@@ -2454,7 +2502,7 @@ export function ChannelDrawer({
                       {!templateDraft &&
                         CHANNELS_WITH_ACCESS_CONTROL.includes(activeKey) &&
                         renderAccessControlFields()}
-                      {activeKey === "feishu" && (
+                      {!channelScope && activeKey === "feishu" && (
                         <Form.Item
                           name="ignore_mention_all"
                           label={t("channels.ignoreMentionAll")}
@@ -2464,7 +2512,7 @@ export function ChannelDrawer({
                           <Switch />
                         </Form.Item>
                       )}
-                      {activeKey !== "console" && (
+                      {!channelScope && activeKey !== "console" && (
                         <Form.Item
                           className={styles.noTextDebounceItem}
                           name="no_text_debounce"

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import Field, StringConstraints
 
-from ..config.config import ChannelConfig
+from .agent_channels import channel_router, configured_channels
 from .model_service.api_models import StrictBody
 from .models import RuntimeStartPolicy, RuntimeState
 
@@ -71,35 +71,6 @@ def user_summaries(store, users):
     return [user.to_dict() | summaries[user.user_id] for user in users]
 
 
-_CHANNEL_DEFAULTS = ChannelConfig().model_dump(mode="json")
-
-
-def _channels(record):
-    if not record:
-        return []
-    path = record.working_dir / "workspaces/default/agent.json"
-    if not path.resolve().is_relative_to(record.working_dir.resolve()):
-        return []
-    try:
-        config = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    return [
-        key
-        for key, channel in (config.get("channels") or {}).items()
-        if key != "console"
-        and isinstance(channel, dict)
-        and (
-            channel.get("enabled")
-            or any(
-                field != "enabled"
-                and value != _CHANNEL_DEFAULTS.get(key, {}).get(field)
-                for field, value in channel.items()
-            )
-        )
-    ]
-
-
 def _owned(db, uid, rid):
     row = db.execute(
         "SELECT * FROM hub_agents WHERE user_id=? AND runtime_id=?",
@@ -154,6 +125,7 @@ def agent_router(
     store = sync.store
     service = sync.service
     changes = asyncio.Lock()
+    router.include_router(channel_router(sync, changes, require_admin))
 
     def owner(actor, user_id):
         if user_id is None or user_id == actor.user_id:
@@ -204,7 +176,7 @@ def agent_router(
                 # A provisioner outage must not hide the saved failure.
                 record = None
                 item["runtime"] = "unavailable"
-            item["channels"] = _channels(record)
+            item["channels"] = configured_channels(record)
             receipt = item.pop("receipt")
             if record and item["authorized"] and item["enabled"]:
                 sync.inspect(actor, record, receipt, item)

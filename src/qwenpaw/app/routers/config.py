@@ -199,6 +199,12 @@ def _save_channel_updates(agent_id: str, updates: dict) -> ChannelConfig:
 
     def apply_channels(candidate: Any) -> None:
         current = candidate.channels.model_dump() if candidate.channels else {}
+        for name, fields in updates.items():
+            if name in candidate.hub_channel_intent:
+                candidate.hub_channel_intent[name] = fields.get(
+                    "enabled",
+                    False,
+                )
         candidate.channels = ChannelConfig.model_validate(
             {**current, **updates},
         )
@@ -666,9 +672,10 @@ async def get_channel_qrcode(request: Request, channel: str) -> dict:
 async def get_channel_qrcode_status(
     request: Request,
     channel: str,
-    token: str,
+    token: str = "",
 ) -> dict:
     """Return {status, credentials} for the requested channel."""
+    token = request.headers.get("X-Channel-Auth-Session", token)
     sessions = await _managed_qrcode_sessions(request, channel)
     scope = await resolve_channel_management_scope_async(request, channel)
     result = await _qrcode_request(request, sessions.poll(scope, token))
@@ -679,9 +686,10 @@ async def get_channel_qrcode_status(
 async def cancel_channel_qrcode(
     request: Request,
     channel: str,
-    token: str,
+    token: str = "",
 ) -> None:
     """Revoke one exact scoped QR handle and settle its actual worker."""
+    token = request.headers.get("X-Channel-Auth-Session", token)
     sessions = getattr(request.app.state, "channel_qrcode_sessions", None)
     if sessions is None:
         raise HTTPException(503, "MANAGEMENT_CLOSED")
@@ -828,8 +836,20 @@ async def check_channel_conflict(
     )
 
 
+async def _channel_write(request: Request):
+    state = request.app.state
+    if not hasattr(state, "managed_capabilities"):
+        yield
+        return
+    async with state.template_lock:
+        if request.headers.get("X-Template-Receipt") != state.template_receipt:
+            raise HTTPException(409, "Template changed")
+        yield
+
+
 @router.put(
     "/channels/{channel_name}",
+    dependencies=[Depends(_channel_write)],
     response_model=dict,
     summary="Update channel config",
     description="Update configuration for a specific channel by name",
@@ -883,6 +903,10 @@ async def put_channel(
             )
             if current.get(channel_name) != scope.config:
                 raise HTTPException(409, "Channel configuration changed")
+            if channel_name in candidate.hub_channel_intent:
+                candidate.hub_channel_intent[channel_name] = channel_config[
+                    "enabled"
+                ]
             candidate.channels = ChannelConfig.model_validate(
                 {**current, channel_name: channel_config},
             )
@@ -939,6 +963,22 @@ async def put_channel(
             {channel_name: channel_config},
         )
 
+    if (
+        hasattr(request.app.state, "managed_capabilities")
+        and request.headers.get("X-Delete-Channel-Account") == "1"
+    ):
+        from ..channels.access_control import get_access_control_store
+
+        workspace = FilePath(agent.workspace_dir)
+        await run_sync_io(
+            get_access_control_store(workspace).delete_account,
+            channel_name,
+        )
+        if channel_name == "wechat":
+            directory = workspace / "wechat"
+            if directory.resolve().is_relative_to(workspace.resolve()):
+                for name in ("wechat_bot_token", "wechat_context_tokens.json"):
+                    (directory / name).unlink(missing_ok=True)
     return saved_channels.model_dump(mode="json")[channel_name]
 
 

@@ -69,6 +69,9 @@ def require_personal_route(
         raise HTTPException(403, "Invalid path")
     if resource and resource[0] in {
         "envs",
+        "access-control",
+        "backups",
+        "portability",
         "skills",
         "tools",
         "mcp",
@@ -77,16 +80,21 @@ def require_personal_route(
         "skill-pool",
     }:
         raise HTTPException(403, "Managed by ZAgent")
+    if (
+        resource[:2] == ["config", "channels"]
+        or (not resource and method != "GET")
+        or resource in (["backend-settings"], ["model-settings"])
+        or "agent.json" in resource
+    ):
+        raise HTTPException(403, "Managed by ZAgent")
     if method in {"GET", "HEAD", "OPTIONS"}:
         return
-    if resource[:2] == ["config", "channels"]:
-        raise HTTPException(403, "Managed by ZAgent")
-    if admin and parts[0] not in {"agents", "portability", "backups"}:
+    if admin and parts[0] != "agents":
         return
     if len(parts) > 2 and parts[:2] == ["agents", "default"]:
         parts = parts[2:]
         path = "/".join(parts)
-        if admin and parts[0] not in {"copy", "toggle", "portability"}:
+        if admin and parts[0] not in {"copy", "toggle"}:
             return
     if parts[0] in {"console", "chats", "cron"}:
         return

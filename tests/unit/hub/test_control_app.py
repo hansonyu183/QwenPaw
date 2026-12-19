@@ -3086,3 +3086,29 @@ def test_personal_agent_cannot_override_template_channels(admin_client):
             json={"show_thinking": False},
         )
         assert response.status_code == 403
+
+
+def test_personal_channel_reads_are_managed(admin_client):
+    client, token = admin_client
+    for prefix in ("/api/", "/api/agents/default/"):
+        for path in ("config/channels", "access-control/pending/all"):
+            assert (
+                client.get(prefix + path, headers=_headers(token)).status_code
+                == 403
+            )
+
+
+def test_unassigned_channel_stays_off_until_allowed():
+    from types import SimpleNamespace
+    from qwenpaw.app.managed_capabilities import apply_channels
+    from qwenpaw.config.config import ChannelConfig
+
+    channels = ChannelConfig()
+    channels.discord.enabled = True
+    channels.discord.bot_prefix = "Old template"
+    profile = SimpleNamespace(channels=channels, hub_channel_intent={})
+    apply_channels(profile, {})
+    assert not profile.channels.discord.enabled
+    apply_channels(profile, {"channel/discord": {"enabled": True}})
+    assert profile.channels.discord.enabled
+    assert not profile.channels.discord.bot_prefix
