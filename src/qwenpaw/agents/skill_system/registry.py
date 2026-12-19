@@ -1333,7 +1333,7 @@ def resolve_effective_skills(
     from ...app.resource_grants import managed_grants
 
     grants = managed_grants(workspace_dir.name)
-    current = grants.current() if grants else None
+    current = grants.current() if grants else set()
     manifest = read_skill_manifest(workspace_dir)
     skills_dir = get_workspace_skills_dir(workspace_dir)
     resolved = []
@@ -1341,7 +1341,7 @@ def resolve_effective_skills(
         if not entry.get("enabled", False):
             continue
         key = "skill/" + skill_name
-        if current is not None and key not in current:
+        if grants and key not in current:
             continue
         channels = entry.get("channels") or ["all"]
         if "all" not in channels and channel_name not in channels:
@@ -1353,7 +1353,7 @@ def resolve_effective_skills(
             # The manifest retains valid fields but not declaration errors.
             post = load_skill_frontmatter_from_dir(skill_dir)
             requirements, errors = parse_skill_requirements(post)
-            if current is not None and any(
+            if grants and any(
                 "mcp/" + name not in current
                 for name in requirements.require_mcps
             ):
