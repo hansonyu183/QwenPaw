@@ -2584,6 +2584,7 @@ class AgentProfileConfig(BaseModel):
         default_factory=AgentsLLMRoutingConfig,
         description="LLM routing settings",
     )
+    hub_plugins: list[str] | None = None
     hub_channel_intent: dict[str, bool] = Field(default_factory=dict)
     hub_model_selected: bool = Field(
         default=False,

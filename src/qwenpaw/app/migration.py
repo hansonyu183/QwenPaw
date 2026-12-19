@@ -680,6 +680,9 @@ def apply_personal_template(app) -> None:
             ):
                 plugins[key] = item
     app.state.blocked_plugins = apply_plugins(config, plugins)
+    app.state.loaded_plugin_keys = {
+        key for key, item in plugins.items() if item["enabled"]
+    }
     save_config(config)
 
 
@@ -691,6 +694,13 @@ def install_managed_agent(app, config, agent_id, template):
 
     set_current_agent_id(agent_id)
     items = runtime_directory("capabilities")
+    loaded = getattr(app.state, "loaded_plugin_keys", None)
+    if loaded is not None and any(
+        key.startswith("plugin/") and item["enabled"] and key not in loaded
+        for key, item in items.items()
+    ):
+        # Plugin installation and discovery belong to process startup.
+        return None
     workspace = WORKING_DIR / "workspaces" / agent_id
     workspace.mkdir(parents=True, exist_ok=True)
     _ensure_workspace_json_files(workspace, agent_id)
@@ -716,7 +726,6 @@ def install_managed_agent(app, config, agent_id, template):
     profile.name = template["name"]
     profile.language = template["language"]
     apply_capabilities(app, config, profile, workspace, items)
-    save_config(config)
     save_agent_config(agent_id, profile)
     write_text_atomic(workspace / "SOUL.md", template["prompt"])
     app.state.template_receipts[agent_id] = template["receipt"]

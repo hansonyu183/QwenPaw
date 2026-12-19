@@ -317,30 +317,34 @@ def create_hub_app(  # pylint: disable=too-many-statements
             for record in records
         ]
 
-    streams: dict[str, set[CancelScope]] = {}
+    streams: dict[tuple[str, str], set[CancelScope]] = {}
 
-    def disconnect(runtime_id: str) -> None:
-        for scope in streams.pop(runtime_id, ()):
-            scope.cancel()
+    def disconnect(runtime_id: str, agent_id: str | None = None) -> None:
+        for key in list(streams):
+            if key[0] == runtime_id and (
+                agent_id is None or key[1] == agent_id
+            ):
+                for scope in streams.pop(key):
+                    scope.cancel()
 
     async def live_proxy(connection: HTTPConnection):
         # A request-scoped dependency remains active through the final chunk.
         with CancelScope() as scope:
-            runtime_id = None
+            key = None
 
-            def track(agent_id: str) -> None:
-                nonlocal runtime_id
-                runtime_id = agent_id
-                streams.setdefault(runtime_id, set()).add(scope)
+            def track(runtime_id: str, agent_id: str) -> None:
+                nonlocal key
+                key = (runtime_id, agent_id)
+                streams.setdefault(key, set()).add(scope)
 
             try:
                 yield track
             finally:
-                if runtime_id in streams:
-                    active = streams[runtime_id]
+                if key in streams:
+                    active = streams[key]
                     active.discard(scope)
                     if not active:
-                        del streams[runtime_id]
+                        del streams[key]
         if scope.cancel_called and isinstance(connection, WebSocket):
             await connection.close(code=4403)
 
@@ -986,6 +990,7 @@ def create_hub_app(  # pylint: disable=too-many-statements
             require_admin,
             ensure_personal_runtime,
             hub_auth,
+            disconnect,
         ),
     )
 
@@ -1742,7 +1747,7 @@ def create_hub_app(  # pylint: disable=too-many-statements
         agent_id = authorized_id(user.user_id, selected_agent(request))
         record = await ensure_personal_runtime(user, agent_id)
         native = native_agent_id(record.runtime_id, agent_id)
-        track(agent_id)
+        track(record.runtime_id, agent_id)
         if path == "agents/default" or path.startswith("agents/default/"):
             path = "agents/" + native + path[len("agents/default") :]
         require_session_runtime(request, record)
@@ -1946,7 +1951,7 @@ def create_hub_app(  # pylint: disable=too-many-statements
         try:
             agent_id = authorized_id(user.user_id, selected_agent(websocket))
             record = await ensure_personal_runtime(user, agent_id)
-            track(agent_id)
+            track(record.runtime_id, agent_id)
             native = native_agent_id(record.runtime_id, agent_id)
             target = runtime_url(
                 record,

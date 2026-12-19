@@ -63,7 +63,7 @@ class MemberSync:
 
     def reconcile(self, record, agent_id, template):
         with self.runtime_client(record) as client:
-            client.put(
+            response = client.put(
                 "tools/assignments",
                 headers={
                     "X-Agent-Id": native_agent_id(record.runtime_id, agent_id),
@@ -71,6 +71,8 @@ class MemberSync:
                 json=template,
                 timeout=90,
             ).raise_for_status()
+        if response.json() == {"restart": True}:
+            self.service.submit("sync", record.runtime_id).result()
 
     def verify(self, record, agent_id, receipt, *, wait, previous=None):
         deadline = time.monotonic() + 60

@@ -22,6 +22,20 @@ def prepare_workspace_paths(record: RuntimeRecord, previous: str) -> None:
     # The former Docker mount is an input to migration, never a new alias.
     sources = (str(root), previous, "/app/working")
 
+    for path in [root / "config.json", *root.glob("workspaces/*/agent.json")]:
+        if not path.resolve().is_relative_to(root):
+            raise ValueError(
+                "Runtime configuration escapes its data directory",
+            )
+        if not path.is_file():
+            continue
+        original = json.loads(path.read_text(encoding="utf-8"))
+        updated = rewrite_workspace_paths(original, sources, target)
+        if updated != original:
+            write_json_atomic(path, updated)
+
+
+def rewrite_workspace_paths(value, sources, target):
     def relocate(value):
         if not isinstance(value, str):
             return value
@@ -55,14 +69,4 @@ def prepare_workspace_paths(record: RuntimeRecord, previous: str) -> None:
                 result[key] = rewrite(item)
         return result
 
-    for path in [root / "config.json", *root.glob("workspaces/*/agent.json")]:
-        if not path.resolve().is_relative_to(root):
-            raise ValueError(
-                "Runtime configuration escapes its data directory",
-            )
-        if not path.is_file():
-            continue
-        original = json.loads(path.read_text(encoding="utf-8"))
-        updated = rewrite(original)
-        if updated != original:
-            write_json_atomic(path, updated)
+    return rewrite(value)

@@ -373,6 +373,15 @@ def test_hub_restart_restores_running_agents_only(tmp_path):
             second: True,
             paused: False,
         }
+        service = client.app.state.runtime_service
+        uid = items[0]["owner_user_id"]
+        with patch.object(service, "stop", wraps=service.stop) as stop:
+            client.put(
+                f"/api/hub/admin/users/{uid}/grants",
+                headers=_headers(token),
+                json={"template_ids": [], "confirm_count": 3},
+            ).raise_for_status()
+            stop.assert_called_once()
 
 
 def test_public_version_does_not_create_runtime(

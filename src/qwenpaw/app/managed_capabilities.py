@@ -128,6 +128,11 @@ def apply_capabilities(app, config, profile, workspace, items):
     if draft:
         apply_plugins(config, items)
     if not draft:
+        profile.hub_plugins = [
+            name
+            for name, item in definitions(items, "plugin")
+            if item["enabled"]
+        ]
         select_model(profile, directory())
         app.state.managed_capabilities[profile.id] = set(items)
         apply_channels(profile, items, workspace)
@@ -249,7 +254,10 @@ def read_assignments(state, agent_id):
             card = load_card(card_path(workspace / "drivers", name, "mcp"))
             item = dict(card=asdict(card), enabled=card.enabled)
         elif kind == "plugin":
-            item = dict(enabled=is_plugin_enabled(config.plugins.get(name)))
+            item = dict(
+                enabled=name in profile.hub_plugins
+                and is_plugin_enabled(config.plugins.get(name)),
+            )
         elif kind == "channel":
             result[key] = {
                 k: v for k, v in channels[name].items() if k in CHANNEL_FIELDS

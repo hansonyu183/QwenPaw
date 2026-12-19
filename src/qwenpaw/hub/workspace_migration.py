@@ -13,12 +13,15 @@ import yaml
 from ..security.secret_store import decrypt_token, is_encrypted, secret_cipher
 from .database import backup_database, connect_hub_database
 from .models import RuntimeState
+from .runtime_paths import rewrite_workspace_paths
 from .user_profile import runtime_workspace
 
 
-def _snapshot(root):
+def _snapshot(root, exclude=None):
     digest = sha256()
     for path in sorted(root.rglob("*")):
+        if path == exclude:
+            continue
         digest.update(str(path.relative_to(root)).encode())
         if path.is_symlink():
             digest.update(str(path.readlink()).encode())
@@ -57,7 +60,7 @@ def _copy_workspace(old, owner):
         if (
             stamp.is_file()
             and not stamp.is_symlink()
-            and stamp.read_text() == baseline
+            and stamp.read_text() == baseline + _snapshot(target, stamp)
         ):
             return
         raise ValueError("Workspace migration target already exists")
@@ -99,32 +102,23 @@ def _copy_workspace(old, owner):
                 Path("/app/working/workspaces/default"),
             )
 
-            def relocate(value):
-                if value:
-                    for prefix in prefixes:
-                        if Path(value).is_relative_to(prefix):
-                            return str(
-                                target / Path(value).relative_to(prefix),
-                            )
-                return value
-
-            if "project_dir" in data:
-                data["project_dir"] = relocate(data["project_dir"])
-            for entry in data.get("project_dirs") or []:
-                if "path" in entry:
-                    entry["path"] = relocate(entry["path"])
+            data = rewrite_workspace_paths(
+                data,
+                tuple(map(str, prefixes)),
+                str(target),
+            )
             if data.get("channels"):
                 data["channels"] = rekey(data["channels"])
             profile.write_text(json.dumps(data, ensure_ascii=False))
         if credentials.exists():
             credentials.write_text(
                 yaml.safe_dump(
-                    rekey(yaml.safe_load(credentials.read_bytes()))
+                    rekey(yaml.safe_load(credentials.read_bytes())),
                 ),
             )
         if _snapshot(source) != baseline:
             raise ValueError("Workspace changed during migration")
-        (staging / marker).write_text(baseline)
+        (staging / marker).write_text(baseline + _snapshot(staging))
         staging.rename(target)
 
 

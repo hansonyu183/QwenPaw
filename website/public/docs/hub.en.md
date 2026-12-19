@@ -242,7 +242,7 @@ The database stores accounts, settings, and runtime records. `secrets/` contains
 
 Before an upgrade:
 
-1. Stop Hub.
+1. Stop all legacy Agent instances, then stop Hub. The upgrade consolidates workspaces by user. If a destination conflicts, halt the upgrade and inspect both directories. To roll back, restore the previous version and the complete `hub/` backup.
 2. Back up the complete `hub/` directory.
 3. Record the installed QwenPaw version.
 4. Upgrade and restart Hub.

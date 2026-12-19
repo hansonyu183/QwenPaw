@@ -121,6 +121,7 @@ def agent_router(
     require_admin,
     ensure_personal_runtime,
     auth,
+    disconnect,
 ):
     router = APIRouter(prefix="/api/hub")
     store = sync.store
@@ -199,26 +200,36 @@ def agent_router(
 
     async def lifecycle(actor, pending, start):
         failures = {}
+        stops = {}
+        with store.connect() as db:
+            owners = dict(
+                db.execute(
+                    "SELECT agent_id,user_id FROM hub_agents WHERE agent_id IN (SELECT key FROM json_each(?))",
+                    (json.dumps(pending),),
+                ),
+            )
+            targets = {
+                uid: (user_runtime_id(db, uid), active_templates(db, uid))
+                for uid in set(owners.values())
+            }
         for rid, receipt in pending.items():
             user = start.get(rid)
             phase = "startup" if user else "stop"
             try:
-                with store.connect() as db:
-                    uid = db.execute(
-                        "SELECT user_id FROM hub_agents WHERE agent_id=?",
-                        (rid,),
-                    ).fetchone()[0]
-                    runtime_id = user_runtime_id(db, uid)
-                    templates = active_templates(db, uid)
+                runtime_id, templates = targets[owners[rid]]
                 record = service.registry.get(runtime_id)
                 if not user:
-                    service.disconnect(rid)
+                    disconnect(runtime_id, rid)
                     if record and not templates:
-                        await run_in_threadpool(
-                            service.stop,
-                            runtime_id,
-                            start_policy=record.start_policy,
-                        )
+                        if runtime_id not in stops:
+                            stops[runtime_id] = asyncio.create_task(
+                                run_in_threadpool(
+                                    service.stop,
+                                    runtime_id,
+                                    start_policy=record.start_policy,
+                                ),
+                            )
+                        await stops[runtime_id]
                         continue
                 elif user.disabled:
                     continue
@@ -317,14 +328,11 @@ def agent_router(
                     ):
                         # A paused Agent receives its new policy on next start.
                         sync.stage(db, [changed])
-                    primary_changed = primary != _primary(db, uid)
                     stop.update(before.keys() - after.keys())
                     for rid, key in after.items():
                         if rid not in before:
                             start[rid] = user
-                        elif before[rid] != key or (
-                            key == primary and primary_changed
-                        ):
+                        elif before[rid] != key:
                             refresh.add(rid)
                 store.bump(db)
                 receipts = sync.stage(db, refresh)

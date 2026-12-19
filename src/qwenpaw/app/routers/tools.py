@@ -280,13 +280,16 @@ async def reconcile_agent(request: Request, template: dict = Body(...)):
         state.template_receipts.pop(agent_id, None)
         state.managed_capabilities.pop(agent_id, None)
         if template:
-            await run_sync_io(
+            items = await run_sync_io(
                 install_managed_agent,
                 request.app,
                 config,
                 agent_id,
                 template,
             )
+            if items is None:
+                return {"restart": True}
+            save_config(config)
             await manager.get_agent(agent_id)
 
 

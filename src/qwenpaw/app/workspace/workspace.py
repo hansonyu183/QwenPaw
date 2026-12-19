@@ -346,12 +346,18 @@ class Workspace:  # pylint: disable=too-many-public-methods
         Called once by ``WorkspaceRegistry`` immediately after creation.
         """
         if builtin_tool_funcs:
+            from ...plugins.workspace_projector import plugin_allowed
+
             tr = self.plugins.tool_registry
             for func in builtin_tool_funcs:
                 try:
                     desc = getattr(func, "_tool_descriptor", None)
                     if desc is not None:
-                        tr.register(desc)
+                        if plugin_allowed(
+                            self,
+                            getattr(desc, "owner_plugin_id", ""),
+                        ):
+                            tr.register(desc)
                     else:
                         logger.debug(
                             "bootstrap: %s has no _tool_descriptor, skipped",

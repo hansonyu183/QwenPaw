@@ -56,6 +56,13 @@ class OwnerScan:
     saw_unstamped: bool = False
 
 
+def plugin_allowed(workspace, plugin_id):
+    if not plugin_id:
+        return True
+    allowed = getattr(getattr(workspace, "config", None), "hub_plugins", None)
+    return not isinstance(allowed, list) or plugin_id in allowed
+
+
 class WorkspaceProjector:
     """Store intents; apply/revoke against the *current* live workspace set.
 
@@ -97,6 +104,8 @@ class WorkspaceProjector:
             await self._project_one(intent, workspace)
 
     def start_allowed(self, kind, name, plugin_id, workspace):
+        if not plugin_allowed(workspace, plugin_id):
+            return False
         key = _workspace_key(workspace)
         return not any(
             intent.kind == kind
@@ -262,6 +271,7 @@ class WorkspaceProjector:
         if (
             intent.revoking
             or (retiring is not None and retiring() is workspace)
+            or not plugin_allowed(workspace, intent.plugin_id)
             or not intent.can_apply(workspace)
         ):
             return
