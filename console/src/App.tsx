@@ -229,8 +229,8 @@ export function RuntimeAvailabilityGuard({
         const selected = sessionStorage.getItem(HUB_AGENT_KEY);
         const available = next.agents.filter((a) => a.enabled && a.authorized);
         const agent =
-          available.find((a) => a.runtime_id === selected) ?? available[0];
-        bindHubAgent(agent?.runtime_id);
+          available.find((a) => a.agent_id === selected) ?? available[0];
+        bindHubAgent(agent?.agent_id);
         directory.current = next;
         return hubApi.getHealth();
       })

@@ -3,7 +3,7 @@ import { responseErrorMessage } from "../error";
 import { addRouterBasename } from "../../utils/navigationMode";
 
 export interface HubAgent {
-  runtime_id: string;
+  agent_id: string;
   name: string;
   description: string;
   avatar: string;
@@ -42,6 +42,7 @@ export interface UserEnvironment {
   catalog: string[];
   conflicts: Record<string, string[]>;
   agents: {
+    agent_id: string;
     runtime_id: string;
     name: string;
     template: string;

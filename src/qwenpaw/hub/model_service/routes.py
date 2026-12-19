@@ -313,14 +313,14 @@ def runtime_model_router(catalog, gateway):
         from ..capabilities import assignments
 
         with catalog.store.connect() as db:
-            return assignments(db, identity["runtime_id"])
+            return assignments(db, identity["agent_id"])
 
     @router.get("/model-runtime/catalog")
     def runtime_catalog(identity=Depends(require_runtime)):
         try:
             result = catalog.member_catalog(
                 identity["user_id"],
-                identity["runtime_id"],
+                identity["agent_id"],
             )
         except PermissionError as exc:
             raise HTTPException(403, str(exc)) from exc

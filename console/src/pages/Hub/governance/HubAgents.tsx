@@ -86,13 +86,13 @@ function AgentEditor({
         }}
         onFinish={(values) =>
           save(
-            editing ? "agents/" + agent.runtime_id : "agents",
+            editing ? "agents/" + agent.agent_id : "agents",
             editing ? "PATCH" : "POST",
             {
               ...values,
               name: values.name.trim(),
               ...(grant && { grant: true }),
-              ...(copy && { copy_from: agent?.runtime_id }),
+              ...(copy && { copy_from: agent?.agent_id }),
             },
           )
         }
@@ -321,7 +321,7 @@ export default function HubAgents({
               "?" +
               new URLSearchParams({
                 channelOwner: owner.user_id,
-                channelAgent: channelAgent.runtime_id,
+                channelAgent: channelAgent.agent_id,
                 pane: "channels",
               })
             }
@@ -331,7 +331,7 @@ export default function HubAgents({
       <Table<HubAgent>
         loading={busy}
         size="small"
-        rowKey="runtime_id"
+        rowKey="agent_id"
         dataSource={directory?.agents ?? []}
         scroll={{ x: 650 }}
         columns={[
@@ -403,9 +403,7 @@ export default function HubAgents({
                           size="small"
                           onClick={() =>
                             save(
-                              "admin/templates/agents/" +
-                                a.runtime_id +
-                                "/retry",
+                              "admin/templates/agents/" + a.agent_id + "/retry",
                               "POST",
                             )
                           }
@@ -427,7 +425,7 @@ export default function HubAgents({
                   <Button
                     size="small"
                     type="primary"
-                    onClick={() => switchHubAgent(a.runtime_id)}
+                    onClick={() => switchHubAgent(a.agent_id)}
                   >
                     {t("agent.selectAgent")}
                   </Button>
@@ -450,7 +448,7 @@ export default function HubAgents({
                   size="small"
                   disabled={!a.authorized}
                   onClick={() =>
-                    save("agents/" + a.runtime_id, "PATCH", {
+                    save("agents/" + a.agent_id, "PATCH", {
                       enabled: !a.enabled,
                     })
                   }
@@ -459,7 +457,7 @@ export default function HubAgents({
                 </Button>
                 <Popconfirm
                   title={t("agent.deleteConfirm") + " · " + a.name}
-                  onConfirm={() => save("agents/" + a.runtime_id, "DELETE")}
+                  onConfirm={() => save("agents/" + a.agent_id, "DELETE")}
                 >
                   <Button danger size="small">
                     {t("agent.delete")}

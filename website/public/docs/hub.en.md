@@ -18,6 +18,10 @@ Use **Model settings** to select available models, a default from that list and 
 
 Review delivery and retry individual failures in the user’s Agent list. Stopped Agents apply changes on startup. Language, prompt or resource changes may restart running Agents and interrupt work. Members can use enabled capabilities in chat.
 
+## Multiple Agents in one user runtime
+
+Each user has one Local process or Docker container. Create or switch Agents in the Console using the templates granted to you. Administrators can also create Agents under **Users → Agent management**. Agents have separate workspaces, chats, memory and channel accounts. Stopping one Agent leaves its siblings running. Restarting the runtime interrupts all of that user’s Agents.
+
 ## Agent channels
 
 Under **Users → Agent management**, select **Channels** on the running Agent’s row. Administrators can enter credentials or scan a QR code for a channel enabled by the template. Enable the account, test the connection and manage access requests here. Saved secrets stay masked. Each bot belongs to one Agent.
@@ -26,11 +30,11 @@ Disabling a channel or revoking access disconnects the bot and preserves its acc
 
 ## User environment variables
 
-In **Runtimes**, administrators can open **Environment Variables** on any instance or search for a user before their first launch. Review the user and affected Agents, then edit several variables together. Existing values stay hidden. Untouched fields keep their values. Deletions take effect when you save. Saving interrupts tasks and restarts that user’s running instances. Review each result and retry individual failures. Stopped and newly created Agents load the current values at startup.
+In **Runtimes**, administrators can open **Environment Variables** on any instance or search for a user before their first launch. Review the user and affected Agents, then edit several variables together. Existing values stay hidden. Untouched fields keep their values. Deletions take effect when you save. Saving restarts the user’s running instance once. Review the delivery status of each Agent before retrying. Stopped and newly created Agents load the current values at startup.
 
-Back up the Hub directory before upgrading. For legacy overrides or local variables, Hub also creates a `*.pre-environment-*.bak` snapshot and a matching `.secrets` directory. If values differ or sharing would expand access, the affected user’s instances cannot start until an administrator chooses a source or deletes the variable. The old precedence was local file (`local:ID`), instance override (`runtime:ID`), then `tenant`. The chosen value applies to all of that user’s Agents.
+Back up the Hub directory before upgrading. For legacy overrides or local variables, Hub also creates a `*.pre-environment-*.bak` snapshot and a matching `.secrets` directory. If values differ or sharing would expand access, the affected user’s runtime cannot start until an administrator chooses a source or deletes the variable. The old precedence was local file (`local:ID`), instance override (`runtime:ID`), then `tenant`. The chosen value applies to all of that user’s Agents.
 
-Hub retires `/api/hub/credentials`, managed `/api/envs` and managed `qwenpaw env`. Standalone behavior is unchanged. As an administrator, GET `/api/hub/admin/users/{user_id}/environment`, then PUT to the same path with the returned `revision`, a `changes` map (string to set, `null` to delete), and a `choices` map for conflicts (returned source or `delete`). On 409, reload and review the changes. POST to `/{runtime_id}/restart` under that path to retry one instance.
+Hub retires `/api/hub/credentials`, managed `/api/envs` and managed `qwenpaw env`. Standalone behavior is unchanged. As an administrator, GET `/api/hub/admin/users/{user_id}/environment`, then PUT to the same path with the returned `revision`, a `changes` map (string to set, `null` to delete), and a `choices` map for conflicts (returned source or `delete`). On 409, reload and review the changes. POST to `/{runtime_id}/restart` under that path to restart the shared runtime.
 
 ## When to use Hub
 
@@ -238,7 +242,7 @@ The database stores accounts, settings, and runtime records. `secrets/` contains
 
 Before an upgrade:
 
-1. Stop Hub.
+1. Stop all legacy Agent instances, then stop Hub. The upgrade consolidates workspaces by user. If a destination conflicts, halt the upgrade and inspect both directories. To roll back, restore the previous version and the complete `hub/` backup.
 2. Back up the complete `hub/` directory.
 3. Record the installed QwenPaw version.
 4. Upgrade and restart Hub.

@@ -646,21 +646,14 @@ def _ensure_workspace_json_files(
 
 def apply_personal_template(app) -> None:
     """Apply Hub-owned fields after native initialization, before agent load."""
-    from ..utils.io_utils import write_text_atomic
+    import asyncio
+    from .managed_capabilities import apply_capabilities, apply_plugins
 
-    from ..providers.hub_managed import runtime_directory
-    from .managed_capabilities import apply_capabilities
-
-    template = json.loads(os.environ.pop("QWENPAW_HUB_TEMPLATE"))
+    templates = json.loads(os.environ.pop("QWENPAW_HUB_TEMPLATE"))
     config = load_config()
-    agent = config.agents.profiles["default"]
-    # Retain legacy workspaces on disk, without registering additional agents.
-    agent.enabled = True
-    config.agents.profiles = {"default": agent}
-    config.agents.active_agent = "default"
-    profile = load_agent_config("default")
-    if template.get("draft"):
+    if templates.get("draft"):
         app.state.template_draft = True
+        profile = load_agent_config("default")
         resources = json.loads(
             (WORKING_DIR / "draft.json").read_text(encoding="utf-8"),
         )
@@ -668,27 +661,75 @@ def apply_personal_template(app) -> None:
             app,
             config,
             profile,
-            Path(agent.workspace_dir),
+            Path(config.agents.profiles["default"].workspace_dir),
             resources,
         )
         save_config(config)
         save_agent_config("default", profile)
         return
-    apply_capabilities(
-        app,
-        config,
-        profile,
-        Path(agent.workspace_dir),
-        runtime_directory("capabilities"),
-    )
-    profile.language = template["language"]
+    app.state.template_lock = asyncio.Lock()
+    app.state.template_receipts = {}
+    app.state.managed_capabilities = {}
+    config.agents.profiles = {}
+    plugins = {}
+    for agent_id, template in templates.items():
+        items = install_managed_agent(app, config, agent_id, template)
+        for key, item in items.items():
+            if key.startswith("plugin/") and (
+                key not in plugins or item["enabled"]
+            ):
+                plugins[key] = item
+    app.state.blocked_plugins = apply_plugins(config, plugins)
+    app.state.loaded_plugin_keys = {
+        key for key, item in plugins.items() if item["enabled"]
+    }
     save_config(config)
-    save_agent_config("default", profile)
-    write_text_atomic(
-        Path(agent.workspace_dir) / "SOUL.md",
-        template["prompt"],
+
+
+def install_managed_agent(app, config, agent_id, template):
+    from ..providers.hub_managed import runtime_directory
+    from ..utils.io_utils import write_text_atomic
+    from .agent_context import set_current_agent_id
+    from .managed_capabilities import apply_capabilities
+
+    set_current_agent_id(agent_id)
+    items = runtime_directory("capabilities")
+    loaded = getattr(app.state, "loaded_plugin_keys", None)
+    if loaded is not None and any(
+        key.startswith("plugin/") and item["enabled"] and key not in loaded
+        for key, item in items.items()
+    ):
+        # Plugin installation and discovery belong to process startup.
+        return None
+    workspace = WORKING_DIR / "workspaces" / agent_id
+    workspace.mkdir(parents=True, exist_ok=True)
+    _ensure_workspace_json_files(workspace, agent_id)
+    config.agents.profiles[agent_id] = AgentProfileRef(
+        id=agent_id,
+        workspace_dir=str(workspace),
     )
-    app.state.template_receipt = template.get("receipt")
+    if config.agents.active_agent not in config.agents.profiles:
+        config.agents.active_agent = agent_id
+    save_config(config)
+    if (workspace / "agent.json").is_file():
+        profile = load_agent_config(agent_id)
+    else:
+        profile = build_agent_template(
+            DEFAULT_AGENT_TEMPLATE,
+            name=template["name"],
+            agent_id=agent_id,
+            workspace_dir=workspace,
+            fallback_language=template["language"],
+            description="",
+        ).agent_config
+    profile.id = agent_id
+    profile.name = template["name"]
+    profile.language = template["language"]
+    apply_capabilities(app, config, profile, workspace, items)
+    save_agent_config(agent_id, profile)
+    write_text_atomic(workspace / "SOUL.md", template["prompt"])
+    app.state.template_receipts[agent_id] = template["receipt"]
+    return items
 
 
 def ensure_default_agent_exists() -> None:

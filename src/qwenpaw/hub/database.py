@@ -83,6 +83,15 @@ def initialize_hub_database(database_path: Path) -> None:
                 "Unsupported pre-release Hub database schema. Back up and "
                 "recreate control.db for this PR build.",
             )
+        if "hub_agents" in existing and any(
+            row[1] == "runtime_id"
+            for row in connection.execute("PRAGMA table_info(hub_agents)")
+        ):
+            backup_database(database_path, "shared-runtime")
+            for table in ("hub_agents", "hub_agent_sync"):
+                connection.execute(
+                    f"ALTER TABLE {table} RENAME COLUMN runtime_id TO agent_id",
+                )
         _validate_existing_columns(connection)
         upgrade = "hub_agents" not in existing
         if upgrade and existing:
@@ -100,6 +109,16 @@ def initialize_hub_database(database_path: Path) -> None:
         )
         if upgrade:
             _migrate_agents(connection, existing)
+        connection.execute(
+            "INSERT OR IGNORE INTO hub_user_runtimes(user_id,runtime_id) "
+            "SELECT u.user_id,coalesce((SELECT r.runtime_id FROM runtimes r "
+            "JOIN hub_agents a ON a.agent_id=r.runtime_id AND a.user_id=r.owner_user_id "
+            "WHERE r.owner_user_id=u.user_id AND r.deleted_at IS NULL "
+            "ORDER BY a.agent_id LIKE 'agent-%',a.rowid LIMIT 1),"
+            "(SELECT a.agent_id FROM hub_agents a "
+            "WHERE a.user_id=u.user_id AND a.agent_id NOT LIKE 'agent-%' "
+            "ORDER BY a.rowid LIMIT 1),'personal-' || substr(u.user_id,1,24)) FROM hub_users u",
+        )
         migrated = migrate_hub_settings(connection, utc_now())
         connection.execute(
             "INSERT OR IGNORE INTO hub_schema(key, value) VALUES (?, ?)",
@@ -148,19 +167,19 @@ def _migrate_agents(db: sqlite3.Connection, existing: set[str]) -> None:
             ), 'personal-' || substr(b.user_id,1,24)) AS runtime_id
             FROM hub_bindings b
         )
-        INSERT INTO hub_agents(runtime_id,user_id,template_id,enabled)
+        INSERT INTO hub_agents(agent_id,user_id,template_id,enabled)
         SELECT runtime_id,user_id,template_id,desired_state IS NOT 'stopped'
         FROM personal LEFT JOIN runtimes USING(runtime_id)
     """,
     )
     if "hub_member_sync" in existing:
         db.execute(
-            "INSERT INTO hub_agent_sync SELECT runtime_id,receipt,status,reason "
+            "INSERT INTO hub_agent_sync SELECT agent_id,receipt,status,reason "
             "FROM hub_member_sync JOIN hub_agents USING(user_id)",
         )
         db.execute("DROP TABLE hub_member_sync")
     db.execute(
-        "INSERT OR IGNORE INTO hub_agent_sync SELECT runtime_id,hex(randomblob(16)),"
+        "INSERT OR IGNORE INTO hub_agent_sync SELECT agent_id,hex(randomblob(16)),"
         "'pending',NULL FROM hub_agents",
     )
 
@@ -401,7 +420,7 @@ CREATE TABLE IF NOT EXISTS hub_grants (
     PRIMARY KEY(user_id,template_id)
 );
 CREATE TABLE IF NOT EXISTS hub_agents (
-    runtime_id TEXT PRIMARY KEY,
+    agent_id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES hub_users(user_id),
     template_id TEXT NOT NULL REFERENCES hub_templates(id),
     name TEXT NOT NULL DEFAULT 'ZAgent',
@@ -411,10 +430,16 @@ CREATE TABLE IF NOT EXISTS hub_agents (
 );
 CREATE INDEX IF NOT EXISTS hub_agent_owner ON hub_agents(user_id,template_id);
 CREATE TABLE IF NOT EXISTS hub_agent_sync (
-    runtime_id TEXT PRIMARY KEY REFERENCES hub_agents(runtime_id) ON DELETE CASCADE,
+    agent_id TEXT PRIMARY KEY REFERENCES hub_agents(agent_id) ON DELETE CASCADE,
     receipt TEXT NOT NULL,
     status TEXT NOT NULL,
     reason TEXT
+);
+
+CREATE TABLE IF NOT EXISTS hub_user_runtimes (
+    user_id TEXT PRIMARY KEY REFERENCES hub_users(user_id) ON DELETE CASCADE,
+    runtime_id TEXT NOT NULL UNIQUE,
+    needs_restart INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS runtimes (
@@ -547,7 +572,7 @@ _REQUIRED_COLUMNS = {
         "is_default",
     },
     "hub_agents": {
-        "runtime_id",
+        "agent_id",
         "user_id",
         "template_id",
         "name",
@@ -555,7 +580,7 @@ _REQUIRED_COLUMNS = {
         "description",
         "enabled",
     },
-    "hub_agent_sync": {"runtime_id", "receipt", "status", "reason"},
+    "hub_agent_sync": {"agent_id", "receipt", "status", "reason"},
     "hub_grants": {"user_id", "template_id"},
     "hub_bindings": {"user_id", "template_id"},
     "hub_users": {

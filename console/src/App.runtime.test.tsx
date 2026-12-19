@@ -4,7 +4,7 @@ import { hubHealth } from "./test/hubFixtures";
 
 const hubApiMock = vi.hoisted(() => ({
   listAgents: vi.fn(async () => ({
-    agents: [{ runtime_id: "office", enabled: true, authorized: true }],
+    agents: [{ agent_id: "office", enabled: true, authorized: true }],
   })),
   getHealth: vi.fn(),
   restartOwnRuntime: vi.fn(),
@@ -86,8 +86,8 @@ describe("RuntimeAvailabilityGuard", () => {
     expect(getApiUrl("/console/chat")).toContain("hub_agent_id=office");
     hubApiMock.listAgents.mockResolvedValueOnce({
       agents: [
-        { runtime_id: "office", enabled: true, authorized: true },
-        { runtime_id: "support", enabled: true, authorized: true },
+        { agent_id: "office", enabled: true, authorized: true },
+        { agent_id: "support", enabled: true, authorized: true },
       ],
     });
     hubApiMock.getHealth.mockResolvedValueOnce(hubHealth());

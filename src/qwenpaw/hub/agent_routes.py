@@ -12,6 +12,7 @@ from pydantic import Field, StringConstraints
 
 from .agent_channels import channel_router, configured_channels
 from .model_service.api_models import StrictBody
+from .personal_access import active_templates, native_agent_id, user_runtime_id
 from .models import RuntimeStartPolicy, RuntimeState
 
 Name = Annotated[
@@ -73,7 +74,7 @@ def user_summaries(store, users):
 
 def _owned(db, uid, rid):
     row = db.execute(
-        "SELECT * FROM hub_agents WHERE user_id=? AND runtime_id=?",
+        "SELECT * FROM hub_agents WHERE user_id=? AND agent_id=?",
         (uid, rid),
     ).fetchone()
     if not row:
@@ -107,7 +108,7 @@ def _add(db, uid, keys):
 def _active(db, uid):
     return dict(
         db.execute(
-            "SELECT runtime_id,template_id FROM hub_agents JOIN hub_grants "
+            "SELECT agent_id,template_id FROM hub_agents JOIN hub_grants "
             "USING(user_id,template_id) WHERE user_id=? AND enabled",
             (uid,),
         ),
@@ -120,6 +121,7 @@ def agent_router(
     require_admin,
     ensure_personal_runtime,
     auth,
+    disconnect,
 ):
     router = APIRouter(prefix="/api/hub")
     store = sync.store
@@ -150,14 +152,24 @@ def agent_router(
                 )
             ]
             primary = _primary(db, uid)
+            runtime_id = user_runtime_id(db, uid)
             rows = db.execute(
                 "SELECT a.*,t.name template_name,g.user_id IS NOT NULL authorized,"
                 "s.receipt,s.status sync,s.reason "
                 "FROM hub_agents a JOIN hub_templates t ON t.id=a.template_id "
-                "LEFT JOIN hub_grants g USING(user_id,template_id) JOIN hub_agent_sync s USING(runtime_id) "
+                "LEFT JOIN hub_grants g USING(user_id,template_id) JOIN hub_agent_sync s USING(agent_id) "
                 "WHERE a.user_id=? ORDER BY a.rowid",
                 (uid,),
             ).fetchall()
+        try:
+            record = service.status(runtime_id)
+            runtime_state = record.state.value
+        except KeyError:
+            record = None
+            runtime_state = "created"
+        except Exception:
+            record = None
+            runtime_state = "unavailable"
         items = []
         for row in rows:
             item = dict(
@@ -165,18 +177,17 @@ def agent_router(
                 enabled=bool(row["enabled"]),
                 authorized=bool(row["authorized"]),
             )
-            rid = row["runtime_id"]
-            try:
-                record = service.status(rid)
-                item["runtime"] = record.state
-            except KeyError:
-                record = None
-                item["runtime"] = "created"
-            except Exception:
-                # A provisioner outage must not hide the saved failure.
-                record = None
-                item["runtime"] = "unavailable"
-            item["channels"] = configured_channels(record)
+            rid = row["agent_id"]
+            item["runtime"] = (
+                runtime_state
+                if item["enabled"] and item["authorized"]
+                else "stopped"
+            )
+            item["runtime_id"] = runtime_id
+            item["channels"] = configured_channels(
+                record,
+                native_agent_id(runtime_id, rid),
+            )
             receipt = item.pop("receipt")
             if record and item["authorized"] and item["enabled"]:
                 sync.inspect(actor, record, receipt, item)
@@ -189,33 +200,61 @@ def agent_router(
 
     async def lifecycle(actor, pending, start):
         failures = {}
-
-        async def apply(rid, receipt):
+        stops = {}
+        with store.connect() as db:
+            owners = dict(
+                db.execute(
+                    "SELECT agent_id,user_id FROM hub_agents WHERE agent_id IN (SELECT key FROM json_each(?))",
+                    (json.dumps(pending),),
+                ),
+            )
+            targets = {
+                uid: (user_runtime_id(db, uid), active_templates(db, uid))
+                for uid in set(owners.values())
+            }
+        for rid, receipt in pending.items():
             user = start.get(rid)
-            action = "startup" if user else "stop"
+            phase = "startup" if user else "stop"
             try:
-                record = service.registry.get(rid)
+                runtime_id, templates = targets[owners[rid]]
+                record = service.registry.get(runtime_id)
                 if not user:
-                    if record:
-                        await run_in_threadpool(
-                            service.stop,
-                            rid,
-                            start_policy=record.start_policy,
-                        )
-                elif not user.disabled:
-                    if record and (
-                        record.desired_state == RuntimeState.STOPPED
-                        or record.state == RuntimeState.FAILED
-                    ):
-                        await service.execute(
-                            "restart",
-                            rid,
-                            owner_initiated=not actor.is_admin,
-                        )
-                    else:
-                        await ensure_personal_runtime(user, rid)
+                    disconnect(runtime_id, rid)
+                    if record and not templates:
+                        if runtime_id not in stops:
+                            stops[runtime_id] = asyncio.create_task(
+                                run_in_threadpool(
+                                    service.stop,
+                                    runtime_id,
+                                    start_policy=record.start_policy,
+                                ),
+                            )
+                        await stops[runtime_id]
+                        continue
+                elif user.disabled:
+                    continue
+                elif record and (
+                    record.desired_state == RuntimeState.STOPPED
+                    or record.state == RuntimeState.FAILED
+                ):
+                    await service.execute(
+                        "restart",
+                        runtime_id,
+                        owner_initiated=not actor.is_admin,
+                    )
+                    continue
+                elif not record or record.state != RuntimeState.RUNNING:
+                    await ensure_personal_runtime(user, rid)
+                    continue
+                if record and record.state == RuntimeState.RUNNING:
+                    await run_in_threadpool(
+                        sync.reconcile,
+                        record,
+                        rid,
+                        templates.get(rid, {}),
+                    )
             except Exception as exc:
-                reason = f"{action}: {type(exc).__name__}"
+                reason = f"{phase}: {type(exc).__name__}"
                 if sync.finish(
                     actor,
                     "agent.start" if user else "agent.stop",
@@ -225,10 +264,6 @@ def agent_router(
                     reason,
                 ):
                     failures[rid] = reason
-
-        await asyncio.gather(
-            *(apply(rid, receipt) for rid, receipt in pending.items()),
-        )
         return failures
 
     @router.post("/admin/templates/agents/{rid}/retry", status_code=204)
@@ -238,9 +273,9 @@ def agent_router(
                 db.execute("BEGIN IMMEDIATE")
                 row = db.execute(
                     "SELECT a.user_id,a.enabled,g.user_id IS NOT NULL authorized,s.reason "
-                    "FROM hub_agents a JOIN hub_agent_sync s USING(runtime_id) "
+                    "FROM hub_agents a JOIN hub_agent_sync s USING(agent_id) "
                     "LEFT JOIN hub_grants g USING(user_id,template_id) "
-                    "WHERE runtime_id=? AND s.status='failed'",
+                    "WHERE agent_id=? AND s.status='failed'",
                     (rid,),
                 ).fetchone()
                 if not row:
@@ -293,14 +328,11 @@ def agent_router(
                     ):
                         # A paused Agent receives its new policy on next start.
                         sync.stage(db, [changed])
-                    primary_changed = primary != _primary(db, uid)
                     stop.update(before.keys() - after.keys())
                     for rid, key in after.items():
                         if rid not in before:
                             start[rid] = user
-                        elif before[rid] != key or (
-                            key == primary and primary_changed
-                        ):
+                        elif before[rid] != key:
                             refresh.add(rid)
                 store.bump(db)
                 receipts = sync.stage(db, refresh)
@@ -398,7 +430,7 @@ def agent_router(
                 description = description or source["description"]
             authorize(db, actor, uid, body.template_id, body.grant)
             db.execute(
-                "INSERT INTO hub_agents(runtime_id,user_id,template_id,name,avatar,description,enabled) "
+                "INSERT INTO hub_agents(agent_id,user_id,template_id,name,avatar,description,enabled) "
                 "VALUES(?,?,?,?,?,?,?)",
                 (
                     rid,
@@ -424,7 +456,7 @@ def agent_router(
             return rid
 
         await reconcile(actor, [owner(actor, user_id)], mutate)
-        return dict(runtime_id=rid)
+        return dict(agent_id=rid)
 
     @router.patch("/agents/{rid}")
     async def edit(
@@ -440,7 +472,7 @@ def agent_router(
                 exclude={"grant"},
             )
             if body.enabled and not actor.is_admin:
-                record = service.registry.get(rid)
+                record = service.registry.get(user_runtime_id(db, uid))
                 if (
                     record
                     and record.start_policy == RuntimeStartPolicy.ADMIN_ONLY
@@ -450,7 +482,7 @@ def agent_router(
                 authorize(db, actor, uid, values["template_id"], body.grant)
             db.execute(
                 "UPDATE hub_agents SET template_id=:template_id,name=:name,avatar=:avatar,"
-                "description=:description,enabled=:enabled WHERE runtime_id=:runtime_id",
+                "description=:description,enabled=:enabled WHERE agent_id=:agent_id",
                 values,
             )
             sync.audit(
@@ -476,21 +508,13 @@ def agent_router(
                 db.execute("BEGIN IMMEDIATE")
                 _owned(db, uid, rid)
                 db.execute(
-                    "UPDATE hub_agents SET enabled=0 WHERE runtime_id=?",
+                    "UPDATE hub_agents SET enabled=0 WHERE agent_id=?",
                     (rid,),
                 )
-            record = service.registry.get(rid)
-            if record:
-                await run_in_threadpool(service.stop, rid)
-                await service.execute("delete", rid)
+                pending = sync.stage(db, [rid])
+            sync.raise_failures(await lifecycle(actor, pending, {}))
             with store.connect() as db:
-                db.execute("DELETE FROM hub_agents WHERE runtime_id=?", (rid,))
-                db.execute(
-                    "DELETE FROM hub_model_runtime_tokens WHERE runtime_id=?",
-                    (rid,),
-                )
-                tenant = record.tenant_id if record else f"personal-{uid}"
-                sync.vault.delete_runtime_credentials(db, tenant, rid)
+                db.execute("DELETE FROM hub_agents WHERE agent_id=?", (rid,))
                 sync.audit(db, actor, "agent.delete", rid, dict(user_id=uid))
 
     return router

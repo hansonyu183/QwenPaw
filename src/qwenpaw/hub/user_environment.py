@@ -29,11 +29,14 @@ def _snapshot(db, uid, tenant):
     agents = [
         dict(row)
         for row in db.execute(
-            "SELECT a.runtime_id,a.name,t.name template,r.observed_state state,r.desired_state,"
+            "SELECT a.agent_id,a.name,t.name template,u.runtime_id,"
+            "CASE WHEN p.enabled THEN r.observed_state ELSE 'stopped' END state,r.desired_state,"
             "s.status sync,s.reason FROM hub_agents a JOIN hub_templates t ON t.id=a.template_id "
-            "JOIN hub_agent_sync s USING(runtime_id) LEFT JOIN runtimes r "
-            "ON r.runtime_id=a.runtime_id AND r.deleted_at IS NULL "
-            "WHERE a.user_id=? ORDER BY a.runtime_id",
+            "JOIN hub_agent_sync s USING(agent_id) "
+            "LEFT JOIN hub_agent_policies p USING(agent_id,user_id,template_id) "
+            "JOIN hub_user_runtimes u USING(user_id) LEFT JOIN runtimes r "
+            "ON r.runtime_id=u.runtime_id AND r.deleted_at IS NULL "
+            "WHERE a.user_id=? ORDER BY a.agent_id",
             (uid,),
         )
     ]
@@ -110,7 +113,7 @@ def environment_router(sync, require_admin):
                 change.changes,
             )
             targets = [
-                a["runtime_id"]
+                a["agent_id"]
                 for a in result["agents"]
                 if a["state"] == "running"
                 or (pending and a["desired_state"] == "running")
@@ -149,12 +152,21 @@ def environment_router(sync, require_admin):
         with sync.store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             if not db.execute(
-                "SELECT 1 FROM hub_agents a JOIN runtimes r USING(runtime_id) "
+                "SELECT 1 FROM hub_user_runtimes a JOIN runtimes r USING(runtime_id) "
                 "WHERE a.user_id=? AND a.runtime_id=? AND r.deleted_at IS NULL AND r.desired_state='running'",
                 (uid, rid),
             ).fetchone():
                 raise HTTPException(409, "No active Agent to restart")
-            receipts = sync.stage(db, [rid])
+            receipts = sync.stage(
+                db,
+                [
+                    r[0]
+                    for r in db.execute(
+                        "SELECT agent_id FROM hub_agent_policies WHERE user_id=? AND enabled",
+                        (uid,),
+                    )
+                ],
+            )
         sync.apply(actor, receipts, retry=True)
         return environment(uid)
 

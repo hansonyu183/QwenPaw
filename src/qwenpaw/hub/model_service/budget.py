@@ -164,7 +164,9 @@ class TokenBudgetService:
                 raise PermissionError("Runtime capability revoked")
             policy, model, connection = catalog.resolve(
                 identity["user_id"],
-                identity["runtime_id"],
+                identity["agent_id"]
+                if not admin_test
+                else identity["runtime_id"],
                 model_id,
                 db,
                 test=admin_test,

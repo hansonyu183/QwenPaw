@@ -43,6 +43,37 @@ class FakeWorkspace:
         self.channel_manager._workspace = self
 
 
+@pytest.mark.asyncio
+async def test_hub_plugin_is_scoped_to_granted_workspace():
+    from qwenpaw.plugins.api import _bridge_to_runtime
+
+    allowed = FakeWorkspace("one")
+    denied = FakeWorkspace("two")
+    allowed.config = SimpleNamespace(hub_plugins=["sample"])
+    denied.config = SimpleNamespace(hub_plugins=[])
+    workspaces = [allowed, denied]
+    registry = SimpleNamespace(
+        get_workspace_manager=lambda: SimpleNamespace(
+            agents={ws.agent_id: ws for ws in workspaces},
+        ),
+    )
+    _bridge_to_runtime(
+        "sample_tool",
+        lambda: None,
+        True,
+        "",
+        registry,
+        "sample",
+    )
+    assert "sample_tool" in allowed.plugins.tool_registry
+    assert "sample_tool" not in denied.plugins.tool_registry
+    projector = WorkspaceProjector(live_workspaces=lambda: workspaces)
+    applied = []
+    projector.intend("mode", "demo", "sample", applied.append, lambda ws: None)
+    await projector.project("mode", "demo", "sample")
+    assert applied == [allowed]
+
+
 async def _noop_process(_req):
     return None
 

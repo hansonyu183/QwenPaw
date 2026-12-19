@@ -55,7 +55,7 @@ class Member:
         return item
 
     def reassign(self, user, key):
-        rid = user.agent()["runtime_id"]
+        rid = user.agent()["agent_id"]
         self.call(
             f"hub/agents/{rid}?user_id={user.uid}",
             dict(template_id=key, grant=True),
@@ -423,7 +423,12 @@ def test_agent_grants_and_runtime_isolation(tmp_path):
         )
         assert len(a.call(url)["agents"]) == 1
         admin.call(url + target, dict(body, grant=True))
-        second = a.call(url)["agents"][-1]["runtime_id"]
+        second = a.call(url)["agents"][-1]["agent_id"]
+        shared = a.runtime()
+        assert shared["runtime_id"] == first["runtime_id"] != second
+        assert {item["runtime_id"] for item in a.call(url)["agents"]} == {
+            shared["runtime_id"],
+        }
         b.call(url + "/" + second, dict(enabled=False), "PATCH", denied=True)
         a.headers["X-Hub-Agent-Id"] = second
         assert a.call("workspace/files/SOUL.md")["content"] == "Finance"
@@ -442,8 +447,8 @@ def test_agent_grants_and_runtime_isolation(tmp_path):
             ),
         )
         a.call(url, dict(body, name="Copy", copy_from=second, enabled=False))
-        copy = a.call(url)["agents"][-1]["runtime_id"]
-        a.headers["X-Hub-Agent-Id"] = first["runtime_id"]
+        copy = a.call(url)["agents"][-1]["agent_id"]
+        a.headers["X-Hub-Agent-Id"] = first["agent_id"]
         assert a.call("workspace/files/SOUL.md")["content"] != "Finance"
         assert not any(j["id"] == job["id"] for j in a.call("cron/jobs"))
         a.chat(calls, "Flash")
@@ -454,6 +459,7 @@ def test_agent_grants_and_runtime_isolation(tmp_path):
             dict(template_ids=[base, office], confirm_count=2),
             "PUT",
         )
+        assert a.runtime()["pid"] == shared["pid"]
         a.headers["X-Hub-Agent-Id"] = second
         a.call("workspace/files/notes.md", denied=True)
         admin.call(grants, dict(template_ids=[base, office, finance]), "PUT")
@@ -462,6 +468,13 @@ def test_agent_grants_and_runtime_isolation(tmp_path):
         assert a.usage()["actual"] == used
         assert not a.call(url)["agents"][-1]["enabled"]
         a.call(url + "/" + copy, method="DELETE")
+        a.call(url + "/" + first["agent_id"], dict(enabled=False), "PATCH")
+        assert a.runtime()["pid"] == shared["pid"]
+        assert a.call("workspace/files/notes.md")["content"] == "private"
+        a.call("hub/me/runtime/restart", {})
+        assert a.call("workspace/files/notes.md")["content"] == "private"
+        a.chat(calls, "Pro")
+        a.call(url + "/" + first["agent_id"], dict(enabled=True), "PATCH")
         admin.call(grants, dict(template_ids=[], confirm_count=2), "PUT")
         assert a.call(url)["primary_template_id"] is None
         a.call(url, body, denied=True)
@@ -500,7 +513,7 @@ def test_legacy_personal_runtime_upgrade(tmp_path):
         user.call("workspace/files/notes.md", dict(content="retained"), "PUT")
         user.chat(calls, "Flash")
         used = user.usage()["actual"]
-        rid = user.agent()["runtime_id"]
+        rid = user.agent()["agent_id"]
         invite = user.call(
             "hub/admin/invite-batches",
             dict(request_id=uuid4().hex),
@@ -511,7 +524,7 @@ def test_legacy_personal_runtime_upgrade(tmp_path):
         db.executescript(
             """
             CREATE TABLE hub_member_sync AS
-                SELECT user_id,receipt,status,reason FROM hub_agent_sync JOIN hub_agents USING(runtime_id);
+                SELECT user_id,receipt,status,reason FROM hub_agent_sync JOIN hub_agents USING(agent_id);
             DROP VIEW hub_agent_policies;
             DROP TABLE hub_agent_sync;
             DROP TABLE hub_agents;
@@ -526,7 +539,7 @@ def test_legacy_personal_runtime_upgrade(tmp_path):
         )
         with TestClient(hub, client=("127.0.0.1", 1234)) as client:
             user = Member(client, login)
-            assert user.agent()["runtime_id"] == rid
+            assert user.agent()["agent_id"] == rid
             assert (
                 user.call("workspace/files/notes.md")["content"] == "retained"
             )
@@ -700,25 +713,26 @@ def test_native_template_draft(tmp_path, monkeypatch):
         admin.call(target, {**latest(), "prompt": "Updated"}, "PUT")
         assert alice.runtime()["pid"] != running["pid"]
         assert alice.call("workspace/files/SOUL.md")["content"] == "Updated"
-        first = alice.agent()["runtime_id"]
+        first = alice.agent()["agent_id"]
         second = alice.call(
             "hub/agents",
             dict(name="Second", template_id=copy),
-        )["runtime_id"]
+        )["agent_id"]
         paused = alice.call(
             "hub/agents",
             dict(name="Later", template_id=copy, enabled=False),
-        )["runtime_id"]
-        service = hub.state.runtime_service
-        status = service.status
+        )["agent_id"]
+        from qwenpaw.hub.member_sync import MemberSync
 
-        def disconnected(rid):
-            if rid == second:
+        verify = MemberSync.verify
+
+        def disconnected(self, record, agent_id, *args, **kwargs):
+            if agent_id == second:
                 raise OSError("disconnected")
-            return status(rid)
+            return verify(self, record, agent_id, *args, **kwargs)
 
         with monkeypatch.context() as patch:
-            patch.setattr(service, "status", disconnected)
+            patch.setattr(MemberSync, "verify", disconnected)
             result = client.put(
                 "/api/" + target,
                 headers=admin.headers,
@@ -763,7 +777,7 @@ def test_upgrade_template_exceptions(tmp_path):
         )
         path = "hub/admin/templates"
         (base,) = admin.call(path)
-        rid = admin.agent()["runtime_id"]
+        rid = admin.agent()["agent_id"]
         from qwenpaw.hub.models import RuntimeSpec
 
         runtime = hub.state.runtime_service.create(
@@ -857,7 +871,7 @@ def test_upgrade_template_exceptions(tmp_path):
             client=("127.0.0.1", 1234),
         ) as client:
             admin = Member(client, login)
-            assert admin.agent()["runtime_id"] == rid
+            assert admin.agent()["agent_id"] == rid
             templates = admin.call(path)
             assert len(templates) == 2
             variant = next(t for t in templates if admin.uid in t["user_ids"])
@@ -928,14 +942,14 @@ def test_user_environment_delivery(tmp_path, monkeypatch):
             .json(),
         )
         first = a.agent()
-        rid = first["runtime_id"]
+        rid = first["agent_id"]
         admin.environment(a, SHARED_TEST="first")
         a.call("workspace/files/SOUL.md")
         a.call(
             "hub/agents",
             dict(name="Second", template_id=first["template_id"]),
         )
-        second = a.call("hub/agents")["agents"][-1]["runtime_id"]
+        second = a.call("hub/agents")["agents"][-1]["agent_id"]
         admin.call("workspace/files/SOUL.md")
         service = hub.state.runtime_service
 
@@ -946,34 +960,33 @@ def test_user_environment_delivery(tmp_path, monkeypatch):
                 .get("SHARED_TEST")
             )
 
-        assert value(rid) == value(second) == "first"
-        assert value(admin.agent()["runtime_id"]) is None
-        original = service.status
+        assert value(rid) == "first"
+        assert value(admin.agent()["agent_id"]) is None
+        assert a.runtime()["runtime_id"] == rid
+        original = service.submit
+        restarts = []
 
-        def disconnected(target):
-            if target == second:
-                raise httpx.ConnectError("private-value")
-            return original(target)
+        def count(operation, target, **kwargs):
+            if operation == "sync":
+                restarts.append(target)
+            return original(operation, target, **kwargs)
 
         with monkeypatch.context() as patch:
-            patch.setattr(service, "status", disconnected)
+            patch.setattr(service, "submit", count)
             result = admin.environment(a, SHARED_TEST="private-value")
+        assert restarts == [rid]
         assert "private-value" not in str(result)
-        assert {r["runtime_id"]: r["sync"] for r in result["agents"]} == {
+        assert {r["agent_id"]: r["sync"] for r in result["agents"]} == {
             rid: "verified",
-            second: "failed",
+            second: "verified",
         }
-        assert value(rid) == "private-value" and value(second) == "first"
-        stable = service.get(rid).pid
-        admin.call(f"hub/admin/users/{a.uid}/environment/{second}/restart", {})
-        assert (
-            service.get(rid).pid == stable and value(second) == "private-value"
-        )
-        admin.call(f"hub/runtimes/{second}/stop", {})
+        assert value(rid) == "private-value"
+        admin.call(f"hub/runtimes/{rid}/stop", {})
         admin.environment(a, SHARED_TEST=None)
-        assert value(rid) is None and service.get(second).pid is None
-        admin.call(f"hub/runtimes/{second}/start", {})
-        assert value(second) is None
+        assert service.get(rid).pid is None
+        admin.call(f"hub/runtimes/{rid}/start", {})
+        assert value(rid) is None
+        assert all(item["enabled"] for item in a.call("hub/agents")["agents"])
         assert "private-value" not in str(
             admin.call("hub/admin/audit?page_size=100"),
         )
@@ -1017,7 +1030,7 @@ def test_agent_channels(tmp_path, wechat_peer):
             dict(base, draft_id=draft),
             "PUT",
         )
-        rid = admin.agent()["runtime_id"]
+        rid = admin.agent()["agent_id"]
         admin.call("console/skills")
 
         def scope(runtime):
@@ -1045,7 +1058,7 @@ def test_agent_channels(tmp_path, wechat_peer):
         copy = admin.call(
             "hub/agents",
             dict(name="Copy", template_id=base["id"], copy_from=rid),
-        )["runtime_id"]
+        )["agent_id"]
         assert not admin.call(scope(copy))["telegram"]["bot_token"]
         assert (
             client.put(
@@ -1243,7 +1256,7 @@ def test_upgrade_channel_ownership_and_retry(tmp_path):
             .json()
         )
         admin = Member(client, login)
-        rid = admin.agent()["runtime_id"]
+        rid = admin.agent()["agent_id"]
         runtime = hub.state.runtime_service.create(
             RuntimeSpec(rid, "personal-" + admin.uid, admin.uid),
         )

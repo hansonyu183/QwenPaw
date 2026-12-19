@@ -175,6 +175,7 @@ def _bridge_to_runtime(
     from dataclasses import replace
 
     from ..runtime.tool_registry import ToolDescriptor
+    from .workspace_projector import plugin_allowed
 
     desc = getattr(tool_func, "_tool_descriptor", None)
     if desc is None:
@@ -205,6 +206,8 @@ def _bridge_to_runtime(
         return
 
     for ws in getattr(wm, "agents", {}).values():
+        if not plugin_allowed(ws, plugin_id):
+            continue
         tr = getattr(
             getattr(ws, "plugins", None),
             "tool_registry",

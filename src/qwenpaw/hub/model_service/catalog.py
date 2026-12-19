@@ -394,19 +394,23 @@ class ModelCatalog:
         return token
 
     def authenticate(self, token: str) -> dict:
-        """Resolve identity from a capability and current account state."""
+        """Bind the requested native workspace to this runtime owner."""
+        token, _, native = token.partition(":")
         with self.store.connect() as db:
             row = db.execute(
-                "SELECT t.* FROM hub_model_runtime_tokens t "
+                "SELECT t.*,a.agent_id FROM hub_model_runtime_tokens t "
                 "JOIN hub_users u ON u.user_id = t.user_id "
                 "JOIN runtimes r ON r.runtime_id = t.runtime_id "
-                "JOIN hub_agent_policies a ON a.runtime_id=t.runtime_id "
+                "JOIN hub_agent_policies a ON a.agent_id=coalesce(?,t.runtime_id) "
                 "AND a.user_id=t.user_id AND a.enabled "
                 "WHERE t.digest = ? AND u.disabled = 0 "
                 "AND u.deleted_at IS NULL AND r.deleted_at IS NULL "
                 "AND r.owner_user_id = t.user_id "
                 "AND r.desired_state = 'running'",
-                (secret_digest(token),),
+                (
+                    native if native and native != "default" else None,
+                    secret_digest(token),
+                ),
             ).fetchone()
         if row is None:
             raise PermissionError("Invalid model runtime credential")

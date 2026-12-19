@@ -842,7 +842,9 @@ async def _channel_write(request: Request):
         yield
         return
     async with state.template_lock:
-        if request.headers.get("X-Template-Receipt") != state.template_receipt:
+        if request.headers.get(
+            "X-Template-Receipt",
+        ) != state.template_receipts.get(request.headers["X-Agent-Id"]):
             raise HTTPException(409, "Template changed")
         yield
 

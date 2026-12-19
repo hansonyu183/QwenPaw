@@ -154,9 +154,9 @@ export default function EnvironmentModal({
               message={t("hub.environment.impact")}
             />
             {data.agents.map((a) => (
-              <Flex align="center" wrap gap={6} key={a.runtime_id}>
+              <Flex align="center" wrap gap={6} key={a.agent_id}>
                 <span>
-                  {a.name} · {a.template} · {a.runtime_id}
+                  {a.name} · {a.template} · {a.agent_id}
                 </span>
                 <Tag>{t("hub.runtimeStates." + (a.state ?? "created"))}</Tag>
                 <Tag color={a.sync === "failed" ? "error" : "default"}>

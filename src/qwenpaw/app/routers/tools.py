@@ -248,6 +248,51 @@ def template_resources(request: Request):
     return export_resources()
 
 
+@router.put("/assignments")
+async def reconcile_agent(request: Request, template: dict = Body(...)):
+    """Change one native workspace without interrupting its siblings."""
+    from ...config.utils import load_config, save_config
+    from ...utils.io_utils import run_sync_io
+    from ..migration import install_managed_agent
+
+    state = request.app.state
+    if not hasattr(state, "managed_capabilities"):
+        raise HTTPException(404)
+    agent_id = request.headers["X-Agent-Id"]
+    async with state.template_lock:
+        manager = state.multi_agent_manager
+        if (
+            template
+            and state.template_receipts.get(agent_id) == template["receipt"]
+            and agent_id in manager.list_loaded_agents()
+        ):
+            return
+        config = load_config()
+        if agent_id in config.agents.profiles:
+            config.agents.profiles.pop(agent_id)
+            if config.agents.active_agent == agent_id:
+                config.agents.active_agent = next(
+                    iter(config.agents.profiles),
+                    "default",
+                )
+            save_config(config)
+            await manager.stop_agent(agent_id)
+        state.template_receipts.pop(agent_id, None)
+        state.managed_capabilities.pop(agent_id, None)
+        if template:
+            items = await run_sync_io(
+                install_managed_agent,
+                request.app,
+                config,
+                agent_id,
+                template,
+            )
+            if items is None:
+                return {"restart": True}
+            save_config(config)
+            await manager.get_agent(agent_id)
+
+
 @router.patch("/assignments")
 async def refresh_template(
     request: Request,
@@ -256,7 +301,12 @@ async def refresh_template(
 ):
     from ..managed_capabilities import refresh_template_settings
 
-    await refresh_template_settings(request.app.state, previous, receipt)
+    await refresh_template_settings(
+        request.app.state,
+        request.headers["X-Agent-Id"],
+        previous,
+        receipt,
+    )
 
 
 @router.get("/assignments")
@@ -266,7 +316,7 @@ def assignments(request: Request):
 
     if not hasattr(request.app.state, "managed_capabilities"):
         return {}
-    return read_assignments(request.app.state)
+    return read_assignments(request.app.state, request.headers["X-Agent-Id"])
 
 
 @router.get("", response_model=List[ToolInfo])

@@ -454,7 +454,8 @@ describe("HubPage", () => {
       catalog: [],
       conflicts: {},
       agents: ["Sales", "Support"].map((name) => ({
-        runtime_id: name,
+        agent_id: name,
+        runtime_id: "personal-a",
         name,
         template: "Office",
         state: "running",
