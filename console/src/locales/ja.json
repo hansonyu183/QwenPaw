@@ -3116,10 +3116,6 @@
     "configSaveError": "設定の保存に失敗しました",
     "webSearchProviderLabel": "プロバイダー",
     "webSearchApiKeyLabel": "APIキー（任意）",
-    "webSearchQuotaHintBefore": "未登録時は1日100回まで。",
-    "webSearchQuotaHintAfter": "で登録すると1日1,000回無料に。",
-    "webSearchTavilyKeyHintBefore": "任意。未設定または認証に失敗した場合は無料検索を使用します。キーは ",
-    "webSearchTavilyKeyHintAfter": " で取得。",
     "active": "個が有効",
     "available": "利用可能",
     "noEnabled": "有効なツールはありません",
@@ -3292,9 +3288,7 @@
     "changelog": "変更履歴",
     "docs": "ドキュメント",
     "tutorial": "チュートリアル",
-    "featureDemos": "機能デモ",
     "faq": "よくある質問",
-    "github": "GitHub",
     "resources": "ドキュメント資料",
     "updateAvailable": "利用可能な更新"
   },
@@ -3343,8 +3337,7 @@
     },
     "quickMenu": {
       "settings": "設定",
-      "appearance": "外観",
-      "about": "QwenPaw について"
+      "appearance": "外観"
     },
     "collapse": "サイドバーを折りたたむ",
     "expand": "サイドバーを展開する",

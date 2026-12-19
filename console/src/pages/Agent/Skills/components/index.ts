@@ -30,7 +30,6 @@ export {
 export interface SkillMarket {
   key: string;
   name: string;
-  homepage: string;
   urlPrefix: string;
   examples: { label: string; url: string }[];
 }
@@ -39,7 +38,6 @@ export const skillMarkets: SkillMarket[] = [
   {
     key: "qwenpaw",
     name: "QwenPaw",
-    homepage: "https://platform.agentscope.io/skills",
     urlPrefix: "https://platform.agentscope.io/skills/",
     examples: [
       {
@@ -51,7 +49,6 @@ export const skillMarkets: SkillMarket[] = [
   {
     key: "skills.sh",
     name: "Skills.sh",
-    homepage: "https://skills.sh",
     urlPrefix: "https://skills.sh/",
     examples: [
       {
@@ -63,7 +60,6 @@ export const skillMarkets: SkillMarket[] = [
   {
     key: "clawhub",
     name: "ClawHub",
-    homepage: "https://clawhub.ai",
     urlPrefix: "https://clawhub.ai/",
     examples: [
       {
@@ -79,7 +75,6 @@ export const skillMarkets: SkillMarket[] = [
   {
     key: "skillsmp",
     name: "SkillsMP",
-    homepage: "https://skillsmp.com",
     urlPrefix: "https://skillsmp.com/",
     examples: [
       {
@@ -91,7 +86,6 @@ export const skillMarkets: SkillMarket[] = [
   {
     key: "lobehub",
     name: "LobeHub",
-    homepage: "https://lobehub.com/it/skills",
     urlPrefix: "https://lobehub.com/",
     examples: [
       {
@@ -103,7 +97,6 @@ export const skillMarkets: SkillMarket[] = [
   {
     key: "market.lobehub",
     name: "LobeHub Market",
-    homepage: "https://market.lobehub.com",
     urlPrefix: "https://market.lobehub.com/",
     examples: [
       {
@@ -115,7 +108,6 @@ export const skillMarkets: SkillMarket[] = [
   {
     key: "github",
     name: "GitHub",
-    homepage: "https://github.com",
     urlPrefix: "https://github.com/",
     examples: [
       {
@@ -127,7 +119,6 @@ export const skillMarkets: SkillMarket[] = [
   {
     key: "modelscope",
     name: "ModelScope",
-    homepage: "https://modelscope.cn/skills",
     urlPrefix: "https://modelscope.cn/skills/",
     examples: [
       {

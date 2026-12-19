@@ -69,7 +69,21 @@ it("searches by description, cancels native edits and copies only reusable setti
   fireEvent.click(screen.getByText("hub.templates.edit"));
   const edit = within(await screen.findByRole("dialog"));
   fireEvent.click(edit.getByText("nav.tools"));
-  expect(edit.getByTitle("nav.tools").getAttribute("src")).toContain("draft1");
+  const frame = edit.getByTitle("nav.tools");
+  const src = frame.getAttribute("src");
+  expect(src).toContain("draft1");
+  for (const tab of [
+    "nav.skills",
+    "hub.templates.prompt",
+    "nav.mcp",
+    "nav.channels",
+  ]) {
+    fireEvent.click(edit.getByRole("menuitem", { name: tab }));
+    expect(frame).toBeInTheDocument();
+    expect(frame).toHaveAttribute("title", tab);
+    expect(frame.getAttribute("src")).toBe(src);
+    expect(frame.getAttribute("data-pane")).toBe(tab.split(".").pop());
+  }
   fireEvent.click(edit.getByText("Cancel"));
   await waitFor(() =>
     expect(request).toHaveBeenCalledWith(

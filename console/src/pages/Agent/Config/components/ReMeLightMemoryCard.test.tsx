@@ -654,8 +654,10 @@ describe("ReMe runtime status", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      within(serviceStatus as HTMLElement).getByRole("link", { name: "ReMe" }),
-    ).toHaveAttribute("href", "https://github.com/agentscope-ai/ReMe");
+      within(serviceStatus as HTMLElement).queryByRole("link", {
+        name: "ReMe",
+      }),
+    ).toBeNull();
     expect(
       within(serviceStatus as HTMLElement).getByRole("link", {
         name: "agentConfig.memoryDocumentation",

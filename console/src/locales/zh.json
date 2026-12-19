@@ -586,8 +586,7 @@
     },
     "quickMenu": {
       "settings": "设置",
-      "appearance": "外观",
-      "about": "关于 QwenPaw"
+      "appearance": "外观"
     },
     "collapse": "收起侧边栏",
     "expand": "展开侧边栏",
@@ -4090,10 +4089,6 @@
     "configSaveError": "配置保存失败",
     "webSearchProviderLabel": "搜索服务商",
     "webSearchApiKeyLabel": "API 密钥（可选）",
-    "webSearchQuotaHintBefore": "未注册每日限 100 次，前往 ",
-    "webSearchQuotaHintAfter": " 注册可享每日 1000 次免费额度。",
-    "webSearchTavilyKeyHintBefore": "可选。未配置或鉴权失败时将使用免费搜索。前往 ",
-    "webSearchTavilyKeyHintAfter": " 获取密钥。",
     "active": "个已激活",
     "available": "可用",
     "noEnabled": "暂无已启用的工具",
@@ -4263,9 +4258,7 @@
     "changelog": "更新日志",
     "docs": "文档",
     "tutorial": "教程",
-    "featureDemos": "功能演示",
     "faq": "常见问题",
-    "github": "GitHub",
     "resources": "文档资料",
     "updateAvailable": "有可用更新"
   },
@@ -5474,8 +5467,6 @@
     "hubDisclaimerAccept": "我已阅读并同意用户条款",
     "hubDisclaimerAcceptPrefix": "我已阅读并同意",
     "hubTerms": "《用户条款》",
-    "hubLinks": "QwenPaw 相关链接",
-    "officialWebsite": "官方网站",
     "hubTermsTitle": "QwenPaw Hub 用户条款",
     "hubTermsLead": "使用此独立部署的 QwenPaw Hub 实例前，请完整阅读以下条款。",
     "hubTermsSection1Title": "一、可信部署",

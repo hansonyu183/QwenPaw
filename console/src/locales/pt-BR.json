@@ -3399,10 +3399,6 @@
     "configSaveError": "Falha ao salvar configuração",
     "webSearchProviderLabel": "Provedor",
     "webSearchApiKeyLabel": "Chave de API (opcional)",
-    "webSearchQuotaHintBefore": "Grátis: 100 chamadas/dia. Registre-se em ",
-    "webSearchQuotaHintAfter": " para 1.000/dia.",
-    "webSearchTavilyKeyHintBefore": "Opcional. Se não configurado ou se a autenticação falhar, a busca gratuita será usada. Obtenha uma chave em ",
-    "webSearchTavilyKeyHintAfter": ".",
     "active": "ativo(s)",
     "available": "Disponível",
     "noEnabled": "Nenhuma ferramenta ativada",
@@ -3575,9 +3571,7 @@
     "changelog": "Registro de Alterações",
     "docs": "Documentação",
     "tutorial": "Tutorial",
-    "featureDemos": "Demonstração de Funções",
     "faq": "Perguntas Frequentes",
-    "github": "GitHub",
     "resources": "Documentação",
     "updateAvailable": "Atualização Disponível"
   },
@@ -3626,8 +3620,7 @@
     },
     "quickMenu": {
       "settings": "Configurações",
-      "appearance": "Aparência",
-      "about": "Sobre o QwenPaw"
+      "appearance": "Aparência"
     },
     "collapse": "Recolher barra lateral",
     "expand": "Expandir barra lateral",

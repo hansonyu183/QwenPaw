@@ -224,6 +224,7 @@ export default function Templates({
       <Modal
         destroyOnHidden
         open={!!editing}
+        centered
         width={draft ? "90vw" : 560}
         onCancel={cancel}
         title={t(
@@ -268,9 +269,16 @@ export default function Templates({
           {!draft ? (
             <ModelFields />
           ) : (
-            <div style={{ display: "flex", gap: 24, height: "65vh" }}>
+            <div
+              style={{
+                display: "flex",
+                gap: 16,
+                height: "clamp(200px, 100dvh - 220px, 72dvh)",
+              }}
+            >
               <Menu
-                style={{ width: 200 }}
+                mode="inline"
+                style={{ width: "min(200px, 30%)", overflowY: "auto" }}
                 selectedKeys={[section]}
                 onClick={({ key }) => setSection(key)}
                 items={tabs.map((key) => ({ key, label: label(key) }))}
@@ -307,20 +315,18 @@ export default function Templates({
                     <Input.TextArea rows={6} maxLength={16000} />
                   </Form.Item>
                 </div>
-                {tabs.slice(2).includes(section) && (
-                  <iframe
-                    key={section}
-                    title={label(section)}
-                    style={{ border: 0, width: "100%", height: "98%" }}
-                    src={
-                      window.location.pathname +
-                      "?templateDraft=" +
-                      draft +
-                      "&pane=" +
-                      section
-                    }
-                  />
-                )}
+                <iframe
+                  data-pane={section}
+                  hidden={!tabs.slice(2).includes(section)}
+                  title={label(section)}
+                  style={{
+                    border: 0,
+                    width: "100%",
+                    height: "100%",
+                    verticalAlign: "top",
+                  }}
+                  src={window.location.pathname + "?templateDraft=" + draft}
+                />
               </div>
             </div>
           )}

@@ -471,9 +471,7 @@
     "changelog": "Nhật ký thay đổi",
     "docs": "Tài liệu",
     "tutorial": "Hướng dẫn",
-    "featureDemos": "Demo tính năng",
     "faq": "FAQ",
-    "github": "GitHub",
     "resources": "Tài liệu",
     "updateAvailable": "Có bản cập nhật"
   },
@@ -491,8 +489,7 @@
     },
     "quickMenu": {
       "settings": "Cài đặt",
-      "appearance": "Giao diện",
-      "about": "Giới thiệu QwenPaw"
+      "appearance": "Giao diện"
     },
     "collapse": "Thu gọn thanh bên",
     "expand": "Mở rộng thanh bên",
@@ -2155,10 +2152,6 @@
     "configSaveError": "Lưu cấu hình thất bại",
     "webSearchProviderLabel": "Nhà cung cấp",
     "webSearchApiKeyLabel": "Khóa API (tùy chọn)",
-    "webSearchQuotaHintBefore": "Miễn phí 100 lần gọi/ngày. Đăng ký tại ",
-    "webSearchQuotaHintAfter": " để nhận 1.000 lần/ngày.",
-    "webSearchTavilyKeyHintBefore": "Tùy chọn. Nếu chưa cấu hình hoặc xác thực thất bại, sẽ dùng tìm kiếm miễn phí. Lấy khóa tại ",
-    "webSearchTavilyKeyHintAfter": ".",
     "active": "đang hoạt động",
     "available": "Có sẵn",
     "noEnabled": "Không có công cụ nào được bật",

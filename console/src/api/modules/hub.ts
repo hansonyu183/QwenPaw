@@ -1,3 +1,4 @@
+import type { EnvSpec } from "../types/env";
 import { clearAuthToken, getApiToken, getApiUrl } from "../config";
 import { responseErrorMessage } from "../error";
 import { addRouterBasename } from "../../utils/navigationMode";
@@ -39,7 +40,10 @@ export interface UserEnvironment {
   username: string;
   revision: string;
   keys: string[];
-  catalog: string[];
+  catalog: Pick<
+    EnvSpec,
+    "key" | "default" | "editable" | "readonly_reason_code"
+  >[];
   conflicts: Record<string, string[]>;
   agents: {
     agent_id: string;

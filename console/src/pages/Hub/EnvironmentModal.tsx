@@ -14,7 +14,12 @@ import {
 type Row = { key: string; value?: string | null; added?: boolean };
 
 function rowsFor(data: UserEnvironment) {
-  return [...new Set([...data.keys, ...data.catalog])]
+  return [
+    ...new Set([
+      ...data.keys,
+      ...data.catalog.filter((s) => s.editable).map((s) => s.key),
+    ]),
+  ]
     .filter((key) => !Object.prototype.hasOwnProperty.call(data.conflicts, key))
     .map((key) => ({ key }));
 }
@@ -112,7 +117,9 @@ export default function EnvironmentModal({
     <Modal
       open
       title={t("nav.environments")}
-      width={760}
+      width={860}
+      centered
+      styles={{ body: { maxHeight: "70dvh", overflowY: "auto" } }}
       onCancel={onClose}
       closable={!busy}
       keyboard={!busy}
@@ -201,6 +208,9 @@ export default function EnvironmentModal({
               </Flex>
             ))}
             {rows.map(({ key, value, added }, i) => {
+              const spec =
+                !added && data.catalog.find((item) => item.key === key);
+              const configured = data.keys.includes(key);
               const update = (patch: Partial<Row>) =>
                 setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
               return (
@@ -219,48 +229,72 @@ export default function EnvironmentModal({
                       <EnvironmentName
                         name={key}
                         description={
-                          data.catalog.includes(key)
+                          spec
                             ? t("environments.variableDescriptions." + key)
                             : undefined
                         }
                       />
                     )}
                   </div>
-                  <Input.Password
-                    style={{ flex: 1 }}
-                    aria-label={key || t("environments.value")}
-                    autoComplete="new-password"
-                    disabled={busy || value === null}
-                    placeholder={
-                      value === null
-                        ? t("environments.deleteVariable")
-                        : data.keys.includes(key)
-                        ? "••••••••"
-                        : t("environments.valuePlaceholder")
-                    }
-                    value={value ?? ""}
-                    onChange={(e) => update({ value: e.target.value })}
-                  />
+                  {spec && (
+                    <Tag>
+                      {t("environments.source.default")}{" "}
+                      {(configured || value !== undefined) && spec.default}
+                    </Tag>
+                  )}
+                  {spec && !configured ? (
+                    <Input
+                      aria-label={key}
+                      style={{ flex: 1 }}
+                      disabled={busy}
+                      value={value ?? spec.default}
+                      onChange={(event) =>
+                        update({
+                          value:
+                            event.target.value === spec.default
+                              ? undefined
+                              : event.target.value,
+                        })
+                      }
+                    />
+                  ) : (
+                    <Input.Password
+                      style={{ flex: 1 }}
+                      aria-label={key || t("environments.value")}
+                      autoComplete="new-password"
+                      disabled={busy || value === null}
+                      placeholder={
+                        value === null
+                          ? t("environments.deleteVariable")
+                          : configured
+                          ? "••••••••"
+                          : t("environments.valuePlaceholder")
+                      }
+                      value={value ?? ""}
+                      onChange={(e) => update({ value: e.target.value })}
+                    />
+                  )}
                   <Button
-                    danger={value !== null}
+                    danger={!spec && value !== null}
                     disabled={
-                      busy ||
-                      (!added &&
-                        !data.keys.includes(key) &&
-                        value === undefined)
+                      busy || (!added && !configured && value === undefined)
                     }
                     onClick={() =>
                       added
                         ? setRows(rows.filter((_, j) => i !== j))
                         : update({
                             value:
-                              value === null || !data.keys.includes(key)
-                                ? undefined
-                                : null,
+                              value === null || !configured ? undefined : null,
                           })
                     }
                   >
-                    {t(value === null ? "common.cancel" : "common.delete")}
+                    {t(
+                      value === null
+                        ? "common.cancel"
+                        : spec
+                        ? "confirmation.resetEnv"
+                        : "common.delete",
+                    )}
                   </Button>
                 </Flex>
               );
@@ -271,6 +305,31 @@ export default function EnvironmentModal({
             >
               {t("environments.addVariable")}
             </Button>
+            <strong>{t("environments.readonlySettings")}</strong>
+            {data.catalog
+              .filter((s) => !s.editable)
+              .map((spec) => (
+                <Flex
+                  key={spec.key}
+                  gap={8}
+                  wrap
+                  align="center"
+                  style={{ marginTop: 10 }}
+                >
+                  <code style={{ flex: 1, overflowWrap: "anywhere" }}>
+                    {spec.key}
+                  </code>
+                  <Tag>
+                    {t("environments.source.default")} {spec.default}
+                  </Tag>
+                  <small>
+                    {t(
+                      "environments.readonlyReason." +
+                        spec.readonly_reason_code,
+                    )}
+                  </small>
+                </Flex>
+              ))}
           </>
         )}
       </Flex>

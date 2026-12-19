@@ -65,7 +65,7 @@ void initializeConsoleHost().then(async () => {
       ? (await import("./pages/Hub/governance/NativePane")).default
       : App;
   createRoot(document.getElementById("root")!).render(
-    <ThemeProvider>
+    <ThemeProvider syncRemote={!templateDraft && !channelScope}>
       <Root />
     </ThemeProvider>,
   );

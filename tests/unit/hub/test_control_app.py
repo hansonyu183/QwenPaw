@@ -463,6 +463,12 @@ def test_admin_preconfigures_personal_environment(admin_client):
     headers = _headers(token)
     assert client.get(path, headers=_headers(member)).status_code == 403
     initial = client.get(path, headers=headers).raise_for_status().json()
+    specs = {s["key"]: s for s in initial["catalog"]}
+    assert specs["QWENPAW_LLM_STREAM_IDLE_TIMEOUT"]["default"] == "30"
+    assert specs["QWENPAW_LLM_STREAM_IDLE_TIMEOUT"]["editable"]
+    assert specs["QWENPAW_LLM_MAX_RETRIES"]["default"] == "3"
+    assert not specs["QWENPAW_LLM_MAX_RETRIES"]["editable"]
+    assert initial["keys"] == []
     body = dict(
         revision=initial["revision"],
         changes={"API_TOKEN": "private-value"},

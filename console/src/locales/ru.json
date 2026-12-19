@@ -3133,10 +3133,6 @@
     "configSaveError": "Не удалось сохранить конфигурацию",
     "webSearchProviderLabel": "Провайдер",
     "webSearchApiKeyLabel": "API-ключ (необязательно)",
-    "webSearchQuotaHintBefore": "Без регистрации: 100 вызовов/день. На ",
-    "webSearchQuotaHintAfter": ": 1000/день.",
-    "webSearchTavilyKeyHintBefore": "Необязательно. Если ключ не задан или аутентификация не удалась, используется бесплатный поиск. Ключ: ",
-    "webSearchTavilyKeyHintAfter": ".",
     "active": "активно",
     "available": "Доступно",
     "noEnabled": "Нет включённых инструментов",
@@ -3309,9 +3305,7 @@
     "changelog": "Список изменений",
     "docs": "Документация",
     "tutorial": "Руководство",
-    "featureDemos": "Демонстрация функций",
     "faq": "FAQ",
-    "github": "GitHub",
     "resources": "Документация",
     "updateAvailable": "Доступно обновление"
   },
@@ -3360,8 +3354,7 @@
     },
     "quickMenu": {
       "settings": "Настройки",
-      "appearance": "Внешний вид",
-      "about": "О QwenPaw"
+      "appearance": "Внешний вид"
     },
     "collapse": "Свернуть боковую панель",
     "expand": "Развернуть боковую панель",

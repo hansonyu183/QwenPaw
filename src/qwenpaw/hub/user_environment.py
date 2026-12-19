@@ -91,7 +91,15 @@ def environment_router(sync, require_admin):
                 return dict(
                     result,
                     conflicts={k: list(v) for k, v in conflicts.items()},
-                    catalog=[s.key for s in ENV_VAR_SPECS if s.editable],
+                    catalog=[
+                        dict(
+                            key=s.key,
+                            default=s.default,
+                            editable=s.editable,
+                            readonly_reason_code=s.readonly_reason_code,
+                        )
+                        for s in ENV_VAR_SPECS
+                    ],
                 )
             if result["revision"] != change.revision:
                 raise HTTPException(409, "Environment changed. Reload first.")
