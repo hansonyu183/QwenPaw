@@ -474,13 +474,7 @@ def init_cmd(
 
     # --- environment variables ---
     if not use_defaults:
-        if prompt_confirm(
-            "Configure environment variables?",
-            default=False,
-        ):
-            configure_env_interactive()
-        else:
-            click.echo("Skipped environment variable configuration.")
+        configure_env_interactive()
 
     # --- md files (check language change) ---
     config = load_config(config_path) if config_path.is_file() else Config()

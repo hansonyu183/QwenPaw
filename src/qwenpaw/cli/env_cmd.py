@@ -87,6 +87,12 @@ def configure_env_interactive() -> None:
     """Interactively add/edit environment variables."""
     from .utils import prompt_confirm
 
+    if os.environ.get("QWENPAW_RUNTIME_ID"):
+        return
+    if not prompt_confirm("Configure environment variables?", default=False):
+        click.echo("Skipped environment variable configuration.")
+        return
+
     while True:
         key = click.prompt(
             "  Variable name",

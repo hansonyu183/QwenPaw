@@ -36,3 +36,13 @@ def test_managed_plugin_does_not_use_offline_install(monkeypatch):
     )
     assert result.exit_code != 0
     assert "endpoint is unavailable" in result.output
+
+
+@pytest.mark.usefixtures("managed")
+def test_managed_init_skips_environment_prompts():
+    import click
+
+    command = click.command()(env_cmd.configure_env_interactive)
+    result = CliRunner().invoke(command, input="APP_KEY\n\n")
+    assert result.exit_code == 0
+    assert result.output == ""
