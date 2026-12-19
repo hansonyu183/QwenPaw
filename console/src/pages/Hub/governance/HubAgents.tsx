@@ -20,6 +20,7 @@ import { clearAuthToken } from "@/api/config";
 import { addRouterBasename, switchHubAgent } from "@/utils/navigationMode";
 import { useGovernanceSave } from "./useGovernanceSave";
 import styles from "./governance.module.less";
+import dialogs from "../dialogs.module.less";
 
 type Owner = {
   user_id: string;
@@ -62,6 +63,8 @@ function AgentEditor({
   );
   return (
     <Modal
+      centered
+      className={dialogs.editor}
       open
       title={owner ? title + " · " + owner.username : title}
       onCancel={close}
@@ -304,8 +307,10 @@ export default function HubAgents({
       )}
       {owner && channelAgent && (
         <Modal
+          centered
+          className={dialogs.editor}
           open
-          width="90vw"
+          width="94vw"
           title={t("nav.channels")}
           footer={null}
           onCancel={() => {

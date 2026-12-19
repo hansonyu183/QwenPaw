@@ -347,3 +347,210 @@ def test_template_save_rejects_obsolete_draft_without_side_effects(admin):
     )
     assert response.status_code == 422
     assert admin.call(TEMPLATES) == [base]
+
+
+def test_global_switch_enables_resource_and_restores_role(admin):
+    tool = next(
+        r for r in admin.call(RESOURCES) if r["key"] == "tool/web_search"
+    )
+    assert not tool["global_enabled"]
+    path = RESOURCES + "/" + tool["id"]
+    (base,) = admin.call(TEMPLATES)
+    role = dict(
+        enabled=False,
+        revision=tool["revision"],
+        config=dict(provider="tavily"),
+    )
+    admin.call(
+        TEMPLATES + "/" + base["id"],
+        dict(base, grants={tool["id"]: role}),
+        "PUT",
+    )
+
+    def enable(row, flag):
+        return admin.call(
+            path,
+            dict(
+                revision=row["revision"],
+                enabled=flag,
+                definition=row["definition"],
+            ),
+            "PUT",
+        )
+
+    def toggle(row, flag):
+        return admin.call(
+            path + "/global",
+            dict(revision=row["revision"], global_enabled=flag),
+            "PUT",
+        )
+
+    off = enable(tool, False)
+    public = toggle(off, True)
+    assert public["global_enabled"] and public["enabled"]
+    assert (
+        admin.client.put(
+            "/api/" + path + "/global",
+            headers=admin.headers,
+            json=dict(revision=off["revision"], global_enabled=False),
+        ).status_code
+        == 409
+    )
+    paused = enable(public, False)
+    assert paused["global_enabled"] and admin.agent()["missing_resources"] == [
+        tool["key"],
+    ]
+    restored = toggle(enable(paused, True), False)
+    assert not restored["global_enabled"] and restored["enabled"]
+    (current,) = admin.call(TEMPLATES)
+    assert current["grants"] == {
+        tool["id"]: dict(role, revision=restored["revision"]),
+    }
+
+
+def test_global_scope_rejects_unsupported_and_unbounded_resources(admin):
+    service = admin.call(
+        RESOURCES,
+        dict(
+            key="mcp/empty",
+            definition=dict(service=dict(transport="stdio", command="lab")),
+        ),
+    )
+    for row in admin.call(RESOURCES):
+        if row["id"] == service["id"] or row["key"].startswith(
+            ("plugin/", "channel/"),
+        ):
+            assert (
+                admin.client.put(
+                    "/api/" + RESOURCES + "/" + row["id"] + "/global",
+                    headers=admin.headers,
+                    json=dict(revision=row["revision"], global_enabled=True),
+                ).status_code
+                == 422
+            )
+
+
+def test_global_grants_are_frozen_even_when_copying(admin):
+    (base,) = admin.call(TEMPLATES)
+    tool = next(
+        r for r in admin.call(RESOURCES) if r["key"] == "tool/web_search"
+    )
+    rid = tool["id"]
+    grant = dict(
+        enabled=True,
+        revision=tool["revision"],
+        config=dict(provider="tavily"),
+    )
+    admin.call(
+        TEMPLATES + "/" + base["id"],
+        dict(base, grants={rid: grant}),
+        "PUT",
+    )
+    row = admin.call(
+        RESOURCES + "/" + rid + "/global",
+        dict(revision=tool["revision"], global_enabled=True),
+        "PUT",
+    )
+    grant["revision"] = row["revision"]
+    (current,) = admin.call(TEMPLATES)
+    url = "/api/" + TEMPLATES
+    copy = dict(current, source=current["id"], name="Copy", is_default=False)
+    for grants in [
+        {},
+        {rid: dict(grant, enabled=False)},
+        {rid: dict(grant, config={})},
+    ]:
+        assert (
+            admin.client.put(
+                url + "/" + current["id"],
+                json=dict(current, grants=grants),
+                headers=admin.headers,
+            ).status_code
+            == 409
+        )
+        assert (
+            admin.client.post(
+                url,
+                json=dict(copy, grants=grants),
+                headers=admin.headers,
+            ).status_code
+            == 409
+        )
+    assert (
+        admin.client.post(
+            url,
+            json=dict(copy, source=None, baseline=None),
+            headers=admin.headers,
+        ).status_code
+        == 409
+    )
+    admin.call(TEMPLATES, copy)
+    admin.call(
+        TEMPLATES + "/" + current["id"],
+        dict(current, description="unchanged grants"),
+        "PUT",
+    )
+    assert [t["grants"] for t in admin.call(TEMPLATES)] == [{rid: grant}] * 2
+
+
+def test_upgrade_keeps_resources_template_only(admin, tmp_path):
+    from qwenpaw.hub.model_service.storage import GovernanceStore
+
+    path = tmp_path / "control.db"
+    store = GovernanceStore(path)
+    before = admin.call(TEMPLATES)
+    with store.connect() as db:
+        db.execute("DROP VIEW hub_resource_scope")
+        db.execute("ALTER TABLE hub_resources DROP COLUMN global_enabled")
+    GovernanceStore(path)
+    GovernanceStore(path)
+    assert len(list(tmp_path.glob("*.pre-global-resources-*.bak"))) == 1
+    assert admin.call(TEMPLATES) == before
+    assert not any(row["global_enabled"] for row in admin.call(RESOURCES))
+
+
+def test_global_service_can_be_paused_while_plugin_is_disabled(
+    admin,
+    tmp_path,
+):
+    from qwenpaw.hub.database import connect_hub_database
+    from qwenpaw.hub.resource_routes import update_resource
+
+    service = admin.call(
+        RESOURCES,
+        dict(
+            key="mcp/reports",
+            definition=dict(
+                service=dict(transport="stdio", command="lab"),
+                tools=["read"],
+            ),
+        ),
+    )
+    path = RESOURCES + "/" + service["id"]
+    shared = admin.call(
+        path + "/global",
+        dict(revision=service["revision"], global_enabled=True),
+        "PUT",
+    )
+    plugin = next(
+        row
+        for row in admin.call(RESOURCES)
+        if row["key"] == "plugin/qwenpaw-mcp"
+    )
+    with connect_hub_database(tmp_path / "control.db") as db:
+        update_resource(db, plugin, plugin["definition"], False)
+    body = dict(
+        revision=shared["revision"],
+        definition=shared["definition"],
+        enabled=False,
+    )
+    paused = admin.call(path, body, "PUT")
+    assert paused["global_enabled"] and not paused["enabled"]
+    assert (
+        admin.client.put(
+            "/api/" + path,
+            headers=admin.headers,
+            json=dict(body, revision=paused["revision"], enabled=True),
+        ).status_code
+        == 422
+    )

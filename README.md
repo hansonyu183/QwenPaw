@@ -58,7 +58,7 @@ Your personal AI assistant — deploy locally or in the cloud, extend with Skill
 
 ---
 
-See the [ZAgent guide](docs/zagent.md) for this fork’s plugin administration, role templates and personal runtime settings. Set shared channel defaults under Channels and override them per role in Templates.
+See the [ZAgent guide](docs/zagent.md) for this fork’s plugin administration, role templates and personal runtime settings. Set shared channel defaults under Channels and override them per role in Templates. Enable Global under Skills, Tools or MCP to grant access to all Agents and lock per-role editing.
 
 ## News
 

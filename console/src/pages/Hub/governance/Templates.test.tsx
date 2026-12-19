@@ -7,6 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import { App } from "antd";
+import { OsWindowSizeContext } from "@/os/osWindowSizeContext";
 import Templates from "./Templates";
 import { useTemplates } from "./useTemplates";
 
@@ -314,5 +315,36 @@ it("restores channel inheritance without copying platform settings into a grant"
         grants: { r1: { enabled: true, revision: "r2", bot_prefix: "" } },
       }),
     ),
+  );
+});
+
+it("switches sections in the narrow template editor without losing edits", async () => {
+  request.mockImplementation(async (path) =>
+    path === "admin/resources" ? [erp] : [original],
+  );
+  render(
+    <App>
+      <OsWindowSizeContext.Provider value={360}>
+        <TemplateList />
+      </OsWindowSizeContext.Provider>
+    </App>,
+  );
+  fireEvent.click(await screen.findByText("hub.templates.edit"));
+  const edit = within(await screen.findByRole("dialog"));
+  const name = edit.getByDisplayValue("Office");
+  fireEvent.change(name, { target: { value: "Updated" } });
+  const section = edit.getByRole("combobox", {
+    name: "hub.templates.template",
+  });
+  fireEvent.mouseDown(section);
+  fireEvent.click(await screen.findByText("nav.mcp"));
+  fireEvent.click(await edit.findByRole("checkbox", { name: "mcp/erp" }));
+  expect(
+    await edit.findByRole("checkbox", { name: "query" }),
+  ).not.toBeChecked();
+  fireEvent.mouseDown(section);
+  fireEvent.click(await screen.findByText("hub.templates.basic"));
+  expect(edit.getByRole("textbox", { name: "hub.templates.name" })).toHaveValue(
+    "Updated",
   );
 });

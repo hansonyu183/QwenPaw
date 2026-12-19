@@ -110,9 +110,10 @@ def catalog(db):
             r,
             definition=json.loads(r["definition"]),
             enabled=bool(r["enabled"]),
+            global_enabled=bool(r["global_enabled"]),
         )
         for r in db.execute(
-            "SELECT id,key,definition,enabled,revision FROM hub_resources ORDER BY key,id",
+            "SELECT id,key,definition,enabled,revision,global_enabled FROM hub_resources ORDER BY key,id",
         )
     }
 
@@ -162,6 +163,12 @@ def validate_grants(rows, grants, prior):
             422,
             "Select the channel, tool or service provided by the plugin",
         )
+    global_keys = {
+        r["key"]: rid for rid, r in rows.items() if r["global_enabled"]
+    }
+    for key, rid in global_keys.items():
+        if rid in prior and rid not in grants:
+            raise HTTPException(409, "Global resource is read-only: " + key)
     grants = with_plugin_grants(rows, grants)
     keys = set()
     result = {}
@@ -170,12 +177,19 @@ def validate_grants(rows, grants, prior):
         if not row or raw.get("revision") != row["revision"]:
             raise HTTPException(409, "Resource changed. Reload before saving.")
         key = row["key"]
-        unchanged = {
+        previous = {
             k: v
             for k, v in prior.get(rid, {}).items()
             if k != "preserve_local"
-        } == raw
-        if key in keys or (not row["enabled"] and not unchanged):
+        }
+        unchanged = digest(previous) == digest(raw)
+        if row["global_enabled"] and not unchanged:
+            raise HTTPException(409, "Global resource is read-only: " + key)
+        if (
+            key in keys
+            or global_keys.get(key, rid) != rid
+            or (not row["enabled"] and not unchanged)
+        ):
             raise HTTPException(
                 422,
                 "Duplicate or unavailable resource: " + key,
@@ -213,7 +227,10 @@ def validate_grants(rows, grants, prior):
             for dep in definition.get("dependencies", []):
                 if (
                     not unchanged and not rows.get(dep, {}).get("enabled")
-                ) or not grants.get(dep, {}).get("enabled"):
+                ) or not (
+                    grants.get(dep, {}).get("enabled")
+                    or rows.get(dep, {}).get("global_enabled")
+                ):
                     raise HTTPException(422, "Missing dependency: " + key)
     return result
 
@@ -232,19 +249,20 @@ def project(db, agent_id, *, vault=None, versions=False, missing=None):
     result = {}
     rows = db.execute(
         """
-    SELECT p.user_id,r.id,r.key,r.enabled,r.generation,r.definition,g.value
-    FROM hub_agent_policies p JOIN hub_template_resources t USING(template_id)
-    JOIN json_each(t.resources) g JOIN hub_resources r ON r.id=g.key
-    WHERE p.agent_id=? AND p.enabled""",
+    SELECT p.user_id,r.id,r.key,r.enabled,r.generation,r.definition,g.settings
+    FROM hub_agent_policies p JOIN hub_resource_scope g USING(template_id)
+    JOIN hub_resources r ON r.id=g.id
+    WHERE p.agent_id=? AND p.enabled AND g.selected""",
         (agent_id,),
     )
     active = {}
     for row in rows:
-        grant = json.loads(row["value"])
+        grant = json.loads(row["settings"])
+        grant["enabled"] = True
         spec = json.loads(row["definition"])
         auth = spec.get("auth", "none")
-        if not grant["enabled"]:
-            continue
+        if row["key"].startswith("mcp/"):
+            grant.setdefault("allowed_tools", spec["tools"])
         secret = (
             credential(db, row["id"], auth, row["user_id"])
             if row["enabled"]
@@ -268,7 +286,7 @@ def project(db, agent_id, *, vault=None, versions=False, missing=None):
         return missing
     for rid, (row, grant, spec, secret) in active.items():
         key = row["key"]
-        grant.pop("revision")
+        grant.pop("revision", None)
         version = digest(
             [
                 rid,

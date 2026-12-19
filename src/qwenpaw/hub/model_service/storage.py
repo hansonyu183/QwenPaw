@@ -16,7 +16,8 @@ from ..database import (
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS hub_resources (
     id TEXT PRIMARY KEY, key TEXT NOT NULL, definition TEXT NOT NULL,
-    archive TEXT, card TEXT, revision TEXT NOT NULL, enabled INTEGER NOT NULL, generation TEXT NOT NULL
+    archive TEXT, card TEXT, revision TEXT NOT NULL, enabled INTEGER NOT NULL, generation TEXT NOT NULL,
+    global_enabled INTEGER NOT NULL DEFAULT 0 CHECK(global_enabled IN (0,1))
 );
 CREATE TABLE IF NOT EXISTS hub_resource_credentials (
     resource_id TEXT NOT NULL REFERENCES hub_resources(id) ON DELETE CASCADE,
@@ -47,6 +48,22 @@ CREATE VIEW IF NOT EXISTS hub_agent_policies AS
 SELECT a.agent_id,a.user_id,a.template_id,a.enabled,coalesce(p.policy,'{}') AS policy
 FROM hub_agents a JOIN hub_grants USING(user_id,template_id)
 LEFT JOIN hub_template_policies p USING(template_id);
+
+CREATE VIEW IF NOT EXISTS hub_resource_scope AS
+WITH shared(id) AS (
+    SELECT id FROM hub_resources WHERE global_enabled
+    UNION
+    SELECT p.id FROM hub_resources r JOIN json_each(r.definition,'$.dependencies') d
+    JOIN hub_resources p ON p.id=d.value
+    WHERE r.global_enabled AND r.enabled AND p.key LIKE 'plugin/%'
+), explicit AS (
+    SELECT t.template_id,g.key AS id,g.value AS settings FROM hub_template_resources t JOIN json_each(t.resources) g
+)
+SELECT e.template_id,e.id,e.settings,s.id IS NOT NULL OR json_extract(e.settings,'$.enabled') AS selected
+FROM explicit e LEFT JOIN shared s USING(id)
+UNION ALL
+SELECT t.id,s.id,'{}',1 FROM hub_templates t CROSS JOIN shared s
+WHERE NOT EXISTS (SELECT 1 FROM explicit e WHERE e.template_id=t.id AND e.id=s.id);
 
 CREATE TABLE IF NOT EXISTS hub_governance_settings (
     singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
@@ -142,6 +159,16 @@ class GovernanceStore:
                 backup = backup_database(database_path, "templates")
                 for view in ("hub_agent_policies", "hub_member_policies"):
                     db.execute("DROP VIEW IF EXISTS " + view)
+            columns = {
+                row[1]
+                for row in db.execute("PRAGMA table_info(hub_resources)")
+            }
+            if columns and "global_enabled" not in columns:
+                backup_database(database_path, "global-resources")
+                db.execute(
+                    "ALTER TABLE hub_resources ADD COLUMN global_enabled INTEGER NOT NULL "
+                    "DEFAULT 0 CHECK(global_enabled IN (0,1))",
+                )
             for statement in SCHEMA.split(";"):
                 if statement.strip():
                     db.execute(statement)

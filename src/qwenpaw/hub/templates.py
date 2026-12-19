@@ -176,6 +176,7 @@ def template_router(catalog, drafts, sync, require_admin):
         with store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             old = None
+            copied = {}
             resources = body.grants
             rows = (
                 inventory(db) if resources is not None or body.source else {}
@@ -186,11 +187,9 @@ def template_router(catalog, drafts, sync, require_admin):
                 source = read_template(db, body.source, with_resources=True)
                 if body.baseline != baseline(source):
                     raise HTTPException(409, "Source template changed")
+                copied = public_grants(source["resources"], rows)
                 if resources is None:
-                    resources = public_grants(
-                        source["resources"],
-                        rows,
-                    )
+                    resources = copied
             if not create_new:
                 old = read_template(
                     db,
@@ -235,7 +234,12 @@ def template_router(catalog, drafts, sync, require_admin):
             changed = set()
             if resources is not None:
                 prior = json.loads(old["resources"] or "{}") if old else {}
-                resources = validate_grants(rows, resources, prior)
+                frozen = {
+                    rid: g
+                    for rid, g in copied.items()
+                    if rows[rid]["global_enabled"]
+                }
+                resources = validate_grants(rows, resources, prior or frozen)
                 for rid, grant in resources.items():
                     if prior.get(rid, {}).get("preserve_local") and grant.get(
                         "config",

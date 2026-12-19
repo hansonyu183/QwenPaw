@@ -83,6 +83,14 @@ it("masks credentials and rotates only the selected user's binding", async () =>
     target: { value: "Authorization" },
   });
   fireEvent.change(value, { target: { value: "test-only" } });
+  fireEvent.click(modal.getByText("environments.insertRowBelow"));
+  const extra = modal.getAllByPlaceholderText("environments.value")[1];
+  expect(extra).toHaveAttribute("type", "password");
+  fireEvent.change(extra, { target: { value: "discarded" } });
+  fireEvent.click(modal.getAllByText("environments.deleteRow")[1]);
+  expect(modal.getByPlaceholderText("environments.value")).toHaveValue(
+    "test-only",
+  );
   fireEvent.click(modal.getByText("common.save"));
   await waitFor(() =>
     expect(request).toHaveBeenCalledWith(path, "PUT", {

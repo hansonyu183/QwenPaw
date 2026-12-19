@@ -1,3 +1,4 @@
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { LANGUAGE_OPTIONS } from "@/constants/agentLanguages";
 import { useEffect, useState } from "react";
 import {
@@ -18,6 +19,7 @@ import {
   governanceRequest as request,
   type UsageReport,
 } from "../../../api/modules/hubGovernance";
+import dialogs from "../dialogs.module.less";
 
 import { useGovernanceSave } from "./useGovernanceSave";
 import TemplateGrants from "./TemplateGrants";
@@ -70,6 +72,7 @@ export default function Templates({
   const [editing, setEditing] = useState<Partial<Template>>();
   const [models, setModels] = useState(false);
   const [source, setSource] = useState<string>();
+  const mobile = useIsMobile();
   const [section, setSection] = useState("basic");
   const [query, setQuery] = useState("");
   const open = (item?: Template, copy = false) => {
@@ -192,10 +195,11 @@ export default function Templates({
         ]}
       />
       <Modal
+        className={dialogs.editor}
         destroyOnHidden
         open={!!editing}
         centered
-        width={models ? 560 : "90vw"}
+        width={models ? 560 : "94vw"}
         onCancel={() => !busy && setEditing(undefined)}
         title={t(
           models
@@ -242,17 +246,30 @@ export default function Templates({
             <div
               style={{
                 display: "flex",
+                flexDirection: mobile ? "column" : "row",
                 gap: 16,
                 height: "clamp(200px, 100dvh - 220px, 72dvh)",
               }}
             >
-              <Menu
-                mode="inline"
-                style={{ width: "min(200px, 30%)", overflowY: "auto" }}
-                selectedKeys={[section]}
-                onClick={({ key }) => setSection(key)}
-                items={tabs.map((key) => ({ key, label: label(key) }))}
-              />
+              {mobile ? (
+                <Select
+                  aria-label={t("hub.templates.template")}
+                  value={section}
+                  onChange={setSection}
+                  options={tabs.map((key) => ({
+                    value: key,
+                    label: label(key),
+                  }))}
+                />
+              ) : (
+                <Menu
+                  mode="inline"
+                  style={{ width: "min(200px, 30%)", overflowY: "auto" }}
+                  selectedKeys={[section]}
+                  onClick={({ key }) => setSection(key)}
+                  items={tabs.map((key) => ({ key, label: label(key) }))}
+                />
+              )}
               <div style={{ flex: 1, minWidth: 0, overflow: "auto" }}>
                 <div hidden={section !== "basic"}>
                   <Form.Item
@@ -299,6 +316,8 @@ export default function Templates({
         </Form>
       </Modal>
       <Modal
+        className={dialogs.editor}
+        centered
         open={!!target}
         title={t("hub.templates.assign") + " · " + target?.name}
         onCancel={() => setTarget(undefined)}
