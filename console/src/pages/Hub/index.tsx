@@ -57,6 +57,7 @@ import {
 } from "../../api/modules/hub";
 import styles from "./index.module.less";
 import { TemplateField } from "./governance/Templates";
+import { TemplateManagement } from "./governance/Templates";
 import UserManagement from "./governance/UserManagement";
 import OrganizationBudget from "./governance/OrganizationBudget";
 import OrganizationModels from "./governance/OrganizationModels";
@@ -532,6 +533,11 @@ export default function HubPage() {
             icon: Users,
           },
           {
+            id: "templates" as const,
+            label: t("hub.templates.title"),
+            icon: Boxes,
+          },
+          {
             id: "models" as const,
             label: t("hub.governance.models.title"),
             icon: BrainCircuit,
@@ -956,6 +962,9 @@ export default function HubPage() {
             )}
             {section === "models" && me?.role === "admin" && (
               <OrganizationModels initialModel={sectionTarget} />
+            )}
+            {section === "templates" && me?.role === "admin" && (
+              <TemplateManagement />
             )}
             {section === "users" && me?.role === "admin" && (
               <UserManagement

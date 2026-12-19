@@ -4782,33 +4782,16 @@
   },
   "hub": {
     "capabilities": {
-      "title": "能力目录",
-      "new": "添加能力",
-      "kind": "类型",
-      "skill": "Skill",
-      "tool": "内置工具",
-      "mcp": "MCP 服务",
-      "plugin": "插件",
-      "skillSource": "选择内置 Skill 或上传 SKILL.md",
-      "toolSource": "调用参数必须匹配以下 JSON 字段",
-      "mcpSource": "服务定义 JSON，credentials 仅填写个人凭证字段名",
       "models": "可用模型（未设置时沿用组织授权）",
       "defaultModel": "模板默认模型",
-      "limit": "月度 Token 额度",
-      "required": "强制启用",
-      "allowed": "允许使用",
-      "forbidden": "禁止使用"
+      "limit": "月度 Token 额度"
     },
     "templates": {
-      "inherit": "继承模板",
-      "exceptions": "用户差异配置",
-      "effective": "用户最终配置",
       "restart": "受影响的运行中实例将重启，可能中断当前任务。",
       "verified": "已回读生效",
       "pending": "待启动或回读",
       "failed": "同步失败",
       "unverified": "尚未回读",
-      "credentialValue": "个人凭证",
       "template": "配置模板",
       "create": "新建模板",
       "name": "名称",
@@ -4833,7 +4816,13 @@
       "revoked": "授权已撤销",
       "avatar": "头像",
       "saved": "已保存",
-      "uses": "每个邀请码可用次数"
+      "uses": "每个邀请码可用次数",
+      "title": "模板管理",
+      "basic": "基本信息",
+      "models": "模型配置",
+      "makeDefault": "设为默认",
+      "agents": "关联智能体数",
+      "changed": "模板已更新，请重新打开"
     },
     "brand": {
       "title": "Hub 管理中心",

@@ -8,6 +8,7 @@ import httpx
 from fastapi import HTTPException
 
 from .models import RuntimeState
+from .capabilities import assignments, resource_digest
 
 
 class MemberSync:
@@ -40,7 +41,7 @@ class MemberSync:
         )
         return receipts
 
-    def verify(self, record, receipt, *, wait):
+    def verify(self, record, receipt, *, wait, previous=None):
         token = self.vault.get_runtime_secret(
             tenant_id=record.tenant_id,
             runtime_id=record.runtime_id,
@@ -58,6 +59,12 @@ class MemberSync:
             headers={"X-QwenPaw-Runtime-Token": token},
             trust_env=False,
         ) as client:
+            if previous:
+                client.patch(
+                    "tools/assignments",
+                    json={"previous": previous, "receipt": receipt},
+                    timeout=60,
+                ).raise_for_status()
             while True:
                 response = client.get("healthz")
                 if response.status_code != 503:
@@ -83,6 +90,7 @@ class MemberSync:
                     record.owner_user_id,
                     record.runtime_id,
                 )
+                resources = assignments(db, record.runtime_id)
                 expected, default = self.catalog.member_models(
                     self.catalog.directory(db),
                     record.owner_user_id,
@@ -93,12 +101,19 @@ class MemberSync:
                 or models["default_model_id"] != default
             ):
                 raise ValueError("Runtime model catalog mismatch")
-            if {k: v["mode"] for k, v in actual.items()} != {
-                k: v
-                for k, v in policy.get("capabilities", {}).items()
-                if v != "forbidden"
-            }:
-                raise ValueError
+            for key, item in resources.items():
+                if key.startswith("channel/"):
+                    live = actual[key]
+                    enabled = key == "channel/console" or (
+                        item["enabled"] and live["account_enabled"]
+                    )
+                    if not dict(item, enabled=enabled).items() <= live.items():
+                        raise ValueError("Channel settings mismatch")
+                elif actual.get(key) != resource_digest(
+                    key.split("/", 1)[0],
+                    item,
+                ):
+                    raise ValueError("Template resources mismatch")
             return True
 
     def finish(self, actor, action, runtime_id, receipt, status, reason):
@@ -146,10 +161,12 @@ class MemberSync:
             result["reason"],
         )
 
-    def deliver(self, actor, receipts, *, retry=False):
-        self.raise_failures(self.apply(actor, receipts, retry=retry))
+    def deliver(self, actor, receipts, *, retry=False, refresh=None):
+        self.raise_failures(
+            self.apply(actor, receipts, retry=retry, refresh=refresh),
+        )
 
-    def apply(self, actor, receipts, *, retry=False):
+    def apply(self, actor, receipts, *, retry=False, refresh=None):
         """Apply all staged receipts and persist individual outcomes."""
         failures = {}
         for runtime_id, receipt in receipts.items():
@@ -170,11 +187,21 @@ class MemberSync:
                         and record.desired_state == RuntimeState.RUNNING
                     )
                 ):
-                    phase = "restart"
-                    running = self.service.submit("sync", runtime_id).result()
+                    previous = (refresh or {}).get(runtime_id)
+                    phase = "refresh" if previous else "restart"
+                    running = (
+                        record
+                        if previous
+                        else self.service.submit("sync", runtime_id).result()
+                    )
                     if running.state == RuntimeState.RUNNING:
                         phase = "readback"
-                        self.verify(running, receipt, wait=True)
+                        self.verify(
+                            running,
+                            receipt,
+                            wait=True,
+                            previous=previous,
+                        )
                         status = "verified"
             except Exception as exc:  # pylint: disable=broad-except
                 status = "failed"

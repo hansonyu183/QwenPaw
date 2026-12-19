@@ -100,6 +100,7 @@ from .static_files import (
     resolve_console_static_dir,
 )
 from .agent_routes import agent_router, user_summaries
+from .template_drafts import Drafts
 from .templates import template_router
 from .member_sync import MemberSync
 from .personal_access import (
@@ -198,6 +199,7 @@ def create_hub_app(  # pylint: disable=too-many-statements
         credential_vault,
     )
     governance = GovernanceStore(runtime_service.registry.database_path)
+    drafts = Drafts(runtime_service)
     model_catalog = ModelCatalog(governance, credential_vault)
     model_budgets = TokenBudgetService(governance)
     model_gateway = ModelGateway(model_catalog, model_budgets, model_transport)
@@ -381,6 +383,7 @@ def create_hub_app(  # pylint: disable=too-many-statements
             await asyncio.gather(platform_watch, return_exceptions=True)
             if docker_pulls is not None:
                 await run_in_threadpool(docker_pulls.close)
+            await run_in_threadpool(drafts.close)
             await run_in_threadpool(runtime_service.close)
 
     app = FastAPI(title="QwenPaw Hub", lifespan=lifespan)
@@ -975,7 +978,7 @@ def create_hub_app(  # pylint: disable=too-many-statements
 
     sync = MemberSync(model_catalog, runtime_service, operations, runtime_url)
     app.include_router(
-        template_router(model_catalog, model_budgets, sync, require_admin),
+        template_router(model_catalog, drafts, sync, require_admin),
     )
     app.include_router(
         agent_router(

@@ -60,51 +60,52 @@ def require_personal_route(
         and parts[1] not in {"default", "backends", "memory"}
     ):
         raise HTTPException(403, "Unmanaged Agent")
-    if "envs" in parts or parts[:2] == ["hub", "credentials"]:
+    if parts[:2] == ["hub", "credentials"]:
         raise HTTPException(403, "Environment is managed by Hub")
+    if parts[:2] == ["hub", "admin"]:
+        raise HTTPException(404, "Unknown Hub operation")
+    resource = parts[2:] if parts[:2] == ["agents", "default"] else parts
+    if any(p in {".", ".."} for p in parts) or "%" in path or "\\" in path:
+        raise HTTPException(403, "Invalid path")
+    if resource and resource[0] in {
+        "envs",
+        "skills",
+        "tools",
+        "mcp",
+        "mcp-plugin",
+        "drivers",
+        "skill-pool",
+    }:
+        raise HTTPException(403, "Managed by ZAgent")
     if method in {"GET", "HEAD", "OPTIONS"}:
         return
+    if resource[:2] == ["config", "channels"]:
+        raise HTTPException(403, "Managed by ZAgent")
     if admin and parts[0] not in {"agents", "portability", "backups"}:
         return
-    if not ({"..", "."} & set(parts) or "%" in path or "\\" in path):
-        if len(parts) > 2 and parts[:2] == ["agents", "default"]:
-            parts = parts[2:]
-            path = "/".join(parts)
-            if admin and parts[0] not in {"copy", "toggle", "portability"}:
-                return
-        if parts[0] in {"console", "chats", "cron"}:
+    if len(parts) > 2 and parts[:2] == ["agents", "default"]:
+        parts = parts[2:]
+        path = "/".join(parts)
+        if admin and parts[0] not in {"copy", "toggle", "portability"}:
             return
-        if parts[:2] == ["config", "channels"]:
-            return
-        if parts[:2] == ["workspace", "memory"] and method == "PUT":
-            return
-        if parts[0] == "mcp" and len(parts) == 2 and method == "PUT":
-            return
-        if path in {
-            "workspace/files/PROFILE.md",
-            "workspace/files/HEARTBEAT.md",
-            "workspace/files/MEMORY.md",
-            "workspace/files/notes.md",
-            "workspace/transcribe",
-            "workspace/file-content",
-            "config/theme",
-            "config/heartbeat",
-            "config/heartbeat/run",
-            "settings/language",
-            "settings/offload-policy",
-            "models/active",
-            "models/hub-managed/pool/selection",
-        }:
-            return
-        if len(parts) == 3 and (
-            (parts[0] == "skills" and parts[2] in {"enable", "disable"})
-            or (parts[0] == "tools" and parts[2] == "toggle")
-            or parts[:2] == ["mcp", "toggle"]
-            or (
-                parts[0] == "plugins"
-                and parts[2] == "enabled"
-                and method == "POST"
-            )
-        ):
-            return
+    if parts[0] in {"console", "chats", "cron"}:
+        return
+    if parts[:2] == ["workspace", "memory"] and method == "PUT":
+        return
+    if path in {
+        "workspace/files/PROFILE.md",
+        "workspace/files/HEARTBEAT.md",
+        "workspace/files/MEMORY.md",
+        "workspace/files/notes.md",
+        "workspace/transcribe",
+        "workspace/file-content",
+        "config/theme",
+        "config/heartbeat",
+        "config/heartbeat/run",
+        "settings/language",
+        "settings/offload-policy",
+        "models/active",
+        "models/hub-managed/pool/selection",
+    }:
+        return
     raise HTTPException(403, "Managed by ZAgent")

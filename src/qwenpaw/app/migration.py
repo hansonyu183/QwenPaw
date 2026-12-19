@@ -659,6 +659,21 @@ def apply_personal_template(app) -> None:
     config.agents.profiles = {"default": agent}
     config.agents.active_agent = "default"
     profile = load_agent_config("default")
+    if template.get("draft"):
+        app.state.template_draft = True
+        resources = json.loads(
+            (WORKING_DIR / "draft.json").read_text(encoding="utf-8"),
+        )
+        apply_capabilities(
+            app,
+            config,
+            profile,
+            Path(agent.workspace_dir),
+            resources,
+        )
+        save_config(config)
+        save_agent_config("default", profile)
+        return
     apply_capabilities(
         app,
         config,

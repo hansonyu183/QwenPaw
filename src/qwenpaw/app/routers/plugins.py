@@ -1115,9 +1115,9 @@ async def set_plugin_enabled(
     request: Request,
 ):
     """Toggle whether a plugin is loaded on this host."""
-    from ..managed_capabilities import require_optional
+    from ..managed_capabilities import require_unmanaged
 
-    require_optional(request, "plugin/" + plugin_id)
+    require_unmanaged(request)
     loader = getattr(request.app.state, "plugin_loader", None)
     if loader is None:
         raise HTTPException(

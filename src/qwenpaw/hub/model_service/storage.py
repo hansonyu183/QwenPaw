@@ -6,35 +6,32 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ..database import connect_hub_database, initialize_hub_database
+from ..database import (
+    backup_database,
+    connect_hub_database,
+    initialize_hub_database,
+)
 
 
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS hub_capabilities (
-    key TEXT PRIMARY KEY,
-    definition TEXT NOT NULL
+CREATE TABLE IF NOT EXISTS hub_template_resources (
+    template_id TEXT PRIMARY KEY REFERENCES hub_templates(id) ON DELETE CASCADE,
+    resources TEXT NOT NULL,
+    digest TEXT NOT NULL
 );
+
 CREATE TABLE IF NOT EXISTS hub_template_policies (
     template_id TEXT PRIMARY KEY REFERENCES hub_templates(id) ON DELETE CASCADE,
     policy TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS hub_member_exceptions (
-    user_id TEXT PRIMARY KEY REFERENCES hub_bindings(user_id) ON DELETE CASCADE,
-    delta TEXT NOT NULL
-);
 CREATE VIEW IF NOT EXISTS hub_member_policies AS
-SELECT user_id, json_patch(coalesce(policy,'{}'),coalesce(delta,'{}')) AS policy
-FROM hub_bindings LEFT JOIN hub_template_policies USING(template_id)
-LEFT JOIN hub_member_exceptions USING(user_id);
+SELECT user_id,coalesce(policy,'{}') AS policy FROM hub_bindings LEFT JOIN hub_template_policies USING(template_id);
 
 CREATE VIEW IF NOT EXISTS hub_agent_policies AS
-SELECT a.runtime_id, a.user_id, a.template_id, a.enabled,
-       json_patch(coalesce(p.policy,'{}'),coalesce(e.delta,'{}')) AS policy
+SELECT a.runtime_id,a.user_id,a.template_id,a.enabled,coalesce(p.policy,'{}') AS policy
 FROM hub_agents a JOIN hub_grants USING(user_id,template_id)
-LEFT JOIN hub_template_policies p USING(template_id)
-LEFT JOIN hub_bindings b USING(user_id,template_id)
-LEFT JOIN hub_member_exceptions e ON e.user_id=b.user_id;
+LEFT JOIN hub_template_policies p USING(template_id);
 
 CREATE TABLE IF NOT EXISTS hub_governance_settings (
     singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
@@ -122,7 +119,22 @@ class GovernanceStore:
         self.database_path = database_path
         initialize_hub_database(database_path)
         with self.connect() as db:
-            db.executescript(SCHEMA)
+            db.execute("BEGIN IMMEDIATE")
+            upgrade = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='hub_capabilities'",
+            ).fetchone()
+            if upgrade:
+                backup = backup_database(database_path, "templates")
+                for view in ("hub_agent_policies", "hub_member_policies"):
+                    db.execute("DROP VIEW IF EXISTS " + view)
+            for statement in SCHEMA.split(";"):
+                if statement.strip():
+                    db.execute(statement)
+            if upgrade:
+                from ..template_migration import migrate_templates
+
+                migrate_templates(db, backup)
+                self.bump(db)
             db.execute(
                 "UPDATE hub_invites SET policy_json=json_set(policy_json, "
                 "'$.max_uses',1,'$.used',redeemed_by IS NOT NULL, "

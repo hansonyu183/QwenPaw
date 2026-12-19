@@ -391,7 +391,7 @@ QwenPaw 内置五层核心安全防护：
 
 ## 文档
 
-本分支在 QwenPaw Hub 中提供 [ZAgent 能力管理](website/public/docs/hub.zh.md)。管理员可以逐人调整授权与额度、查看生效结果并单独重试失败的同步。
+本分支提供 [ZAgent 模板管理](website/public/docs/hub.zh.md)，支持隔离编辑、批量授权以及逐 Agent 回读和重试。
 
 管理员可从「运行环境」维护按用户加密保存的环境变量，同一用户的所有 Agent 共享。
 

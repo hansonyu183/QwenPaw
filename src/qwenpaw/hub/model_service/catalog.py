@@ -24,6 +24,13 @@ _SCOPE = "organization-models"
 logger = logging.getLogger(__name__)
 
 
+def assigned_model(model, user_id, policy):
+    ids = policy.get("model_ids")
+    if ids is None:
+        return model["all_members"] or user_id in model["user_ids"]
+    return model["id"] in ids
+
+
 class ModelDirectory(NamedTuple):
     settings: dict
     connections: dict
@@ -271,16 +278,7 @@ class ModelCatalog:
             return False
         if test:
             return True
-        model_ids = member.get("model_ids")
-        assigned = (
-            model["all_members"] or user_id in model["user_ids"]
-            if model_ids is None
-            else model["id"] in model_ids
-        )
-        return model["enabled"] and member.get("models", {}).get(
-            model["id"],
-            assigned,
-        )
+        return model["enabled"] and assigned_model(model, user_id, member)
 
     def resolve(self, user_id, runtime_id, model_id, db, *, test=False):
         """Resolve the current agent policy inside the admission transaction."""

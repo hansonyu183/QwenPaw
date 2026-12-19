@@ -10,13 +10,13 @@ If you only use QwenPaw on your own computer, keep using the desktop App. Deploy
 
 ![Hub sign-in page and Terms dialog](https://img.alicdn.com/imgextra/i1/O1CN01ekXDHk6VliD3FPfU_!!6000000004647-2-tps-1600-1000.png)
 
-## ZAgent capabilities in this fork
+## ZAgent templates in this fork
 
-In User Management, open **Capabilities** to install a packaged Skill or upload SKILL.md, a single-Skill ZIP or a plugin ZIP. Install only trusted packages. Register built-in tools with any required argument values as a JSON object. For MCP, register a service and declare personal field names in `credentials`. Members supply the values in their own MCP settings.
+Open **Templates** to search by name or description and check user and Agent counts. Edit the language, prompt, shared channel settings, skills, tools and MCP in a private draft. Native editing requires Local isolation. Install only trusted resources. Keep accounts and personal environment variables out of templates. Cancel discards the draft. Reopen after a conflict.
 
-Open **Templates** to assign models, a default model, a monthly token limit and capabilities. Require the qwenpaw-mcp plugin for templates using MCP services. Required items stay on, optional items have personal switches and unassigned or forbidden items are unavailable. The Tools page includes plugin switches. Updating a shared item restarts running instances using it and can interrupt active work.
+Use **Model settings** to select available models, a default from that list and the monthly token limit. Each user inherits the primary template’s limit. Copies start without grants or default status. Grant access from either user or template management. Default and referenced templates cannot be deleted.
 
-Open **Member overrides** from a user profile or select a member under **Templates**. Change individual grants and monthly limits, or select **Inherit template** to remove an exception. Editing a template preserves exceptions. Switching templates clears them and retains personal data and usage. Check the runtime status and delivery result separately from the saved policy. After resolving a failure, retry just that member. Stopped instances load the current policy at startup. Refresh the member view to verify delivery. Search the audit log by user ID for changes and retry results.
+Review delivery and retry individual failures in the user’s Agent list. Stopped Agents apply changes on startup. Language, prompt or resource changes may restart running Agents and interrupt work. Members can use enabled capabilities in chat.
 
 ## User environment variables
 

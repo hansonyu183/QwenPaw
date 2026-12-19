@@ -9,7 +9,7 @@ from pathlib import Path
 from ..security.secret_store import decrypt_token, is_encrypted, secret_cipher
 
 from .credentials import runtime_credential_name_allowed
-from .database import backup_hub_database, connect_hub_database
+from .database import backup_database, connect_hub_database
 
 
 def _read(path):
@@ -44,7 +44,7 @@ def _local(record, files):
 
 
 def _archive(vault, files):
-    backup = backup_hub_database(vault.database_path, "environment")
+    backup = backup_database(vault.database_path, "environment")
     archive = backup.with_suffix(".secrets")
     archive.mkdir(mode=0o700)
     (archive / ".vault_key").write_bytes(vault.key_path.read_bytes())

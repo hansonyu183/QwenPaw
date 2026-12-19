@@ -57,8 +57,7 @@ def connect_hub_database(database_path: Path) -> sqlite3.Connection:
             connection.close()
 
 
-def backup_hub_database(database_path: Path, label: str) -> Path:
-    """Snapshot committed WAL pages while the caller holds the writer lock."""
+def backup_database(database_path: Path, label: str):
     backup = database_path.with_suffix(
         f".pre-{label}-{uuid4().hex}.bak",
     )
@@ -89,7 +88,7 @@ def initialize_hub_database(database_path: Path) -> None:
         if upgrade and existing:
             # Hold the writer lock across baseline validation, snapshot and
             # DDL. A second reader includes committed WAL pages in the backup.
-            backup_hub_database(database_path, "agents")
+            backup_database(database_path, "agents")
         # executescript implicitly commits a pending transaction.
         for statement in _SCHEMA_SQL.split(";"):
             if statement.strip():

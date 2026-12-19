@@ -1,8 +1,9 @@
 import { LANGUAGE_OPTIONS } from "@/constants/agentLanguages";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Button,
-  Checkbox,
+  App,
+  Menu,
   Form,
   Input,
   Modal,
@@ -13,10 +14,13 @@ import {
   Tag,
 } from "antd";
 import { useTranslation } from "react-i18next";
-import { type UsageReport } from "../../../api/modules/hubGovernance";
+import {
+  governanceRequest as request,
+  type UsageReport,
+} from "../../../api/modules/hubGovernance";
 
 import { useGovernanceSave } from "./useGovernanceSave";
-import { PolicyFields } from "./Capabilities";
+import { ModelFields } from "./ModelFields";
 import {
   endpoint,
   useTemplates,
@@ -41,35 +45,113 @@ export function TemplateField() {
   );
 }
 
+export function TemplateManagement() {
+  const catalog = useTemplates();
+  const [members, setMembers] = useState<UsageReport["members"]>([]);
+  const { message } = App.useApp();
+  useEffect(() => {
+    void request<UsageReport>("admin/usage")
+      .then((r) => setMembers(r.members))
+      .catch((e) => message.error(e.message));
+  }, [message]);
+  return <Templates catalog={catalog} members={members} />;
+}
+
 export default function Templates({
   members,
-  onChange,
+
   catalog,
 }: {
   catalog: ReturnType<typeof useTemplates>;
-  onChange: () => void;
+
   members: Pick<UsageReport["members"][number], "user_id" | "username">[];
 }) {
   const { t } = useTranslation();
   const { templates, load } = catalog;
   const [editing, setEditing] = useState<Partial<Template>>();
+  const [draft, setDraft] = useState<string>();
+  const [section, setSection] = useState("basic");
+  const [query, setQuery] = useState("");
+  const { message } = App.useApp();
+  const [opening, setOpening] = useState(false);
+  const open = async (item?: Template, copy = false) => {
+    setOpening(true);
+    try {
+      const result = await request<{ id: string; baseline?: string }>(
+        endpoint + "/drafts",
+        "POST",
+        { source: item?.id },
+      );
+      if (item && result.baseline !== item.baseline) {
+        await request(endpoint + "/drafts/" + result.id, "DELETE");
+        await load();
+        message.warning(t("hub.templates.changed"));
+        return;
+      }
+      form.resetFields();
+      setDraft(result.id);
+      setSection("basic");
+      setEditing(
+        copy && item
+          ? {
+              ...item,
+              id: undefined,
+              baseline: undefined,
+              is_default: false,
+              name: item.name + " " + t("hub.templates.copy"),
+            }
+          : item ?? { language: "zh" },
+      );
+    } catch (e) {
+      message.error((e as Error).message);
+    } finally {
+      setOpening(false);
+    }
+  };
+  const cancel = async () => {
+    if (busy) return;
+    try {
+      if (draft) await request(endpoint + "/drafts/" + draft, "DELETE");
+      setDraft(undefined);
+      setEditing(undefined);
+    } catch (e) {
+      message.error((e as Error).message);
+    }
+  };
+  const tabs = ["basic", "prompt", "channels", "skills", "tools", "mcp"];
+  const label = (key: string) =>
+    t((key === "basic" || key === "prompt" ? "hub.templates." : "nav.") + key);
+
   const [target, setTarget] = useState<Template>();
   const [users, setUsers] = useState<string[]>([]);
-  const [form] = Form.useForm<Fields>();
+  const [form] = Form.useForm<Partial<Fields>>();
   const { busy, submit } = useGovernanceSave(() => {
-    if (target) onChange();
+    setDraft(undefined);
     setEditing(undefined);
     setTarget(undefined);
   }, load);
-  const names = new Map(members.map((m) => [m.user_id, m.username]));
+
   return (
     <>
-      <Button type="primary" onClick={() => setEditing({ language: "zh" })}>
-        {t("hub.templates.create")}
-      </Button>
+      <Space>
+        <Input
+          type="search"
+          allowClear
+          placeholder={t("common.search")}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <Button type="primary" disabled={opening} onClick={() => open()}>
+          {t("hub.templates.create")}
+        </Button>
+      </Space>
       <Table<Template>
         rowKey="id"
-        dataSource={templates}
+        dataSource={templates.filter((item) =>
+          (item.name + " " + (item.description ?? ""))
+            .toLowerCase()
+            .includes(query.trim().toLowerCase()),
+        )}
         columns={[
           {
             title: t("hub.templates.name"),
@@ -86,11 +168,9 @@ export default function Templates({
           { title: t("hub.templates.language"), dataIndex: "language" },
           {
             title: t("hub.templates.members"),
-            render: (_, item) =>
-              item.user_ids.map((id) => (
-                <Tag key={id}>{names.get(id) ?? id}</Tag>
-              )),
+            render: (_, item) => item.user_ids.length,
           },
+          { title: t("hub.templates.agents"), dataIndex: "agent_count" },
           {
             title: t("hub.templates.actions"),
             render: (_, item) => (
@@ -103,30 +183,36 @@ export default function Templates({
                 >
                   {t("hub.templates.assign")}
                 </Button>
-                <Button onClick={() => setEditing(item)}>
+                <Button disabled={opening} onClick={() => open(item)}>
                   {t("hub.templates.edit")}
                 </Button>
                 <Button
+                  onClick={() => {
+                    form.resetFields();
+                    setEditing(item);
+                  }}
+                >
+                  {t("hub.templates.models")}
+                </Button>
+                <Button disabled={opening} onClick={() => open(item, true)}>
+                  {t("hub.templates.copy")}
+                </Button>
+                <Button
+                  disabled={busy || item.is_default}
                   onClick={() =>
-                    setEditing({
-                      description: item.description,
-                      language: item.language,
-                      prompt: item.prompt,
-                      policy: item.policy,
-                      name: item.name + " " + t("hub.templates.copy"),
+                    submit(endpoint + "/" + item.id, "PUT", {
+                      ...item,
+                      is_default: true,
                     })
                   }
                 >
-                  {t("hub.templates.copy")}
+                  {t("hub.templates.makeDefault")}
                 </Button>
                 <Popconfirm
                   title={t("hub.templates.confirmDelete", { name: item.name })}
                   onConfirm={() => submit(endpoint + "/" + item.id, "DELETE")}
                 >
-                  <Button
-                    danger
-                    disabled={busy || item.is_default || !!item.user_ids.length}
-                  >
+                  <Button danger disabled={busy}>
                     {t("hub.templates.delete")}
                   </Button>
                 </Popconfirm>
@@ -138,8 +224,15 @@ export default function Templates({
       <Modal
         destroyOnHidden
         open={!!editing}
-        onCancel={() => setEditing(undefined)}
-        title={t(editing?.id ? "hub.templates.edit" : "hub.templates.create")}
+        width={draft ? "90vw" : 560}
+        onCancel={cancel}
+        title={t(
+          !draft
+            ? "hub.templates.models"
+            : editing?.id
+            ? "hub.templates.edit"
+            : "hub.templates.create",
+        )}
         onOk={() => form.submit()}
         confirmLoading={busy}
       >
@@ -147,54 +240,91 @@ export default function Templates({
           form={form}
           preserve={false}
           layout="vertical"
+          key={editing?.name}
           initialValues={editing}
           onFinish={(values) =>
             submit(
               editing?.id ? endpoint + "/" + editing.id : endpoint,
               editing?.id ? "PUT" : "POST",
               {
+                name: editing?.name,
+                description: editing?.description,
+                language: editing?.language,
+                prompt: editing?.prompt,
+                is_default: editing?.is_default ?? false,
+                baseline: editing?.baseline,
+                policy: editing?.policy,
                 ...values,
-                policy: {
-                  ...values.policy,
-                  capabilities:
-                    values.policy?.capabilities ??
-                    editing?.policy?.capabilities,
-                },
+                draft_id: draft,
               },
             )
           }
+          onFinishFailed={({ errorFields }) =>
+            setSection(
+              errorFields[0]?.name[0] === "prompt" ? "prompt" : "basic",
+            )
+          }
         >
-          <Form.Item
-            name="name"
-            label={t("hub.templates.name")}
-            rules={[{ required: true, whitespace: true }]}
-          >
-            <Input maxLength={128} />
-          </Form.Item>
-          <Form.Item name="description" label={t("hub.templates.description")}>
-            <Input.TextArea maxLength={1024} />
-          </Form.Item>
-          <Form.Item
-            name="language"
-            label={t("hub.templates.language")}
-            rules={[{ required: true }]}
-          >
-            <Select options={LANGUAGE_OPTIONS} />
-          </Form.Item>
-          <Form.Item
-            name="prompt"
-            label={t("hub.templates.prompt")}
-            rules={[{ required: true, whitespace: true }]}
-          >
-            <Input.TextArea rows={6} maxLength={16000} />
-          </Form.Item>
-          <PolicyFields />
+          {!draft ? (
+            <ModelFields />
+          ) : (
+            <div style={{ display: "flex", gap: 24, height: "65vh" }}>
+              <Menu
+                style={{ width: 200 }}
+                selectedKeys={[section]}
+                onClick={({ key }) => setSection(key)}
+                items={tabs.map((key) => ({ key, label: label(key) }))}
+              />
+              <div style={{ flex: 1, minWidth: 0, overflow: "auto" }}>
+                <div hidden={section !== "basic"}>
+                  <Form.Item
+                    name="name"
+                    label={t("hub.templates.name")}
+                    rules={[{ required: true, whitespace: true }]}
+                  >
+                    <Input maxLength={128} />
+                  </Form.Item>
+                  <Form.Item
+                    name="description"
+                    label={t("hub.templates.description")}
+                  >
+                    <Input.TextArea maxLength={1024} />
+                  </Form.Item>
+                  <Form.Item
+                    name="language"
+                    label={t("hub.templates.language")}
+                    rules={[{ required: true }]}
+                  >
+                    <Select options={LANGUAGE_OPTIONS} />
+                  </Form.Item>
+                </div>
+                <div hidden={section !== "prompt"}>
+                  <Form.Item
+                    name="prompt"
+                    label={t("hub.templates.prompt")}
+                    rules={[{ required: true, whitespace: true }]}
+                  >
+                    <Input.TextArea rows={6} maxLength={16000} />
+                  </Form.Item>
+                </div>
+                {tabs.slice(2).includes(section) && (
+                  <iframe
+                    key={section}
+                    title={label(section)}
+                    style={{ border: 0, width: "100%", height: "98%" }}
+                    src={
+                      window.location.pathname +
+                      "?templateDraft=" +
+                      draft +
+                      "&pane=" +
+                      section
+                    }
+                  />
+                )}
+              </div>
+            </div>
+          )}
           {editing?.id && <p>{t("hub.templates.restart")}</p>}
-          <Form.Item name="is_default" valuePropName="checked">
-            <Checkbox disabled={editing?.is_default}>
-              {t("hub.templates.default")}
-            </Checkbox>
-          </Form.Item>
         </Form>
       </Modal>
       <Modal
