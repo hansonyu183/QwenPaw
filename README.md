@@ -393,6 +393,8 @@ See [Security](https://qwenpaw.agentscope.io/docs/security) for details.
 
 This fork adds [ZAgent capability management](website/public/docs/hub.en.md) to QwenPaw Hub. Administrators can set member overrides, verify delivery and retry individual failures.
 
+In **Runtimes**, administrators manage one encrypted environment per user, shared by every Agent of that user.
+
 | Topic                                                                 | Description                                      |
 | --------------------------------------------------------------------- | ------------------------------------------------ |
 | [Introduction](https://qwenpaw.agentscope.io/docs/intro)                | What QwenPaw is and how to use it                  |

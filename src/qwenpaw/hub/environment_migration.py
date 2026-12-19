@@ -6,7 +6,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
-from cryptography.fernet import Fernet
+from ..security.secret_store import decrypt_token, is_encrypted, secret_cipher
 
 from .credentials import runtime_credential_name_allowed
 from .database import backup_hub_database, connect_hub_database
@@ -28,15 +28,18 @@ def _local(record, files):
     values = json.loads(files[path])
     if not isinstance(values, dict):
         raise ValueError("Invalid runtime environment")
+    cipher = None
     for name, value in values.items():
         if not isinstance(value, str):
             raise ValueError("Invalid runtime environment")
-        if value.startswith("ENC:"):
-            key = secret / ".master_key"
-            files[key] = _read(key)
-            material = bytes.fromhex(files[key].decode().strip())
-            cipher = Fernet(base64.urlsafe_b64encode(material[:32]))
-            values[name] = cipher.decrypt(value[4:].encode()).decode()
+        if is_encrypted(value):
+            if cipher is None:
+                key = secret / ".master_key"
+                files[key] = _read(key)
+                cipher = secret_cipher(
+                    bytes.fromhex(files[key].decode().strip()),
+                )
+            values[name] = decrypt_token(cipher, value)
     return values
 
 
@@ -82,14 +85,17 @@ def migrate_environments(vault, registry):
         _cleanup(db)
         staged = {}
         files = {}
+        migrated = {
+            row[0]
+            for row in db.execute(
+                "SELECT tenant_id FROM hub_environment_migration",
+            )
+        }
         for record in registry.list():
             tenant = record.tenant_id
             if tenant != f"personal-{record.owner_user_id}":
                 continue
-            if db.execute(
-                "SELECT 1 FROM hub_environment_migration WHERE tenant_id=?",
-                (tenant,),
-            ).fetchone():
+            if tenant in migrated:
                 continue
             local = {}
             values = _local(record, local)

@@ -1,7 +1,7 @@
 import { DeleteAction } from "@/components/interaction/DeleteAction";
 import { useMemo, useState } from "react";
 import { Button, Input, Modal } from "@agentscope-ai/design";
-import InlineHelp from "@/components/InlineHelp";
+import { EnvironmentName, validVariableName } from "./EnvironmentName";
 import {
   Eye,
   EyeOff,
@@ -117,7 +117,7 @@ function EnvironmentsPage() {
   const saveEditor = async (close = true) => {
     if (!editor) return false;
     const key = editor.key.trim();
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
+    if (!validVariableName(key)) {
       message.error(t("environments.invalidKeyFormat"));
       return false;
     }
@@ -200,8 +200,10 @@ function EnvironmentsPage() {
         <div className={styles.row} key={item.key}>
           <div className={styles.identity}>
             <div className={styles.variableName}>
-              <code>{item.key}</code>
-              <InlineHelp>{describeSpec(item)}</InlineHelp>
+              <EnvironmentName
+                name={item.key}
+                description={describeSpec(item)}
+              />
             </div>
           </div>
           <ValueText value={value} />

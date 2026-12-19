@@ -459,6 +459,7 @@ describe("HubPage", () => {
         template: "Office",
         state: "running",
         sync: "verified",
+        reason: null,
       })),
     };
     vi.mocked(hubApi.environment).mockResolvedValue(data);
@@ -477,6 +478,44 @@ describe("HubPage", () => {
       expect(hubApi.saveEnvironment).toHaveBeenCalledWith("user-a", {
         revision: "v1",
         changes: { APP_KEY: "replacement" },
+        choices: {},
+      }),
+    );
+  });
+
+  it("preconfigures a selected user without any runtime", async () => {
+    const data = {
+      username: "alice",
+      keys: [],
+      catalog: [],
+      agents: [],
+      conflicts: {},
+      revision: "r1",
+    };
+    vi.mocked(hubApi.environment).mockResolvedValue(data);
+    vi.mocked(hubApi.saveEnvironment).mockResolvedValue(data);
+    vi.mocked(hubApi.listUsers).mockResolvedValue(
+      page([hubUser({ user_id: "u2", username: "alice" })]),
+    );
+    renderHubPage();
+    fireEvent.click(await screen.findByText("hub.navigation.runtimes"));
+    fireEvent.click(await screen.findByText("nav.environments"));
+    const modal = within(await screen.findByRole("dialog"));
+    fireEvent.mouseDown(modal.getByRole("combobox"));
+    fireEvent.click(await screen.findByText("alice · u2"));
+    fireEvent.click(await modal.findByText("environments.addVariable"));
+    fireEvent.change(
+      modal.getByPlaceholderText("environments.variableNamePlaceholder"),
+      { target: { value: "APP_KEY" } },
+    );
+    fireEvent.change(modal.getByLabelText("APP_KEY"), {
+      target: { value: "new" },
+    });
+    fireEvent.click(modal.getByText("common.save"));
+    await waitFor(() =>
+      expect(hubApi.saveEnvironment).toHaveBeenCalledWith("u2", {
+        revision: "r1",
+        changes: { APP_KEY: "new" },
         choices: {},
       }),
     );

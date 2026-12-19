@@ -6,7 +6,10 @@ import {
   type HubUser,
   type UserEnvironment,
 } from "../../api/modules/hub";
-import InlineHelp from "@/components/InlineHelp";
+import {
+  EnvironmentName,
+  validVariableName,
+} from "../Settings/Environments/EnvironmentName";
 
 type Row = { key: string; value?: string | null; added?: boolean };
 
@@ -64,31 +67,40 @@ export default function EnvironmentModal({
   const dirty =
     rows.some((r) => r.added || r.value !== undefined) ||
     Object.keys(choices).length > 0;
-  const save = async (rid?: string) => {
+  const save = async () => {
     if (!data) return;
     const seen = new Set<string>();
     const changes = new Map<string, string | null>();
     for (const row of rows) {
       const key = row.key.trim();
-      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key))
+      if (!validVariableName(key))
         return message.error(t("environments.invalidKeyFormat"));
-      if (seen.has(key.toUpperCase()))
+      if (row.value !== null && seen.has(key.toUpperCase()))
         return message.error(t("environments.duplicateKey", { name: key }));
-      seen.add(key.toUpperCase());
+      if (row.value !== null) seen.add(key.toUpperCase());
       if (row.value !== undefined || row.added)
         changes.set(key, row.value === undefined ? "" : row.value);
     }
+    await apply(() =>
+      hubApi.saveEnvironment(uid, {
+        revision: data.revision,
+        changes: Object.fromEntries(changes),
+        choices,
+      }),
+    );
+  };
+  const apply = async (request: () => Promise<UserEnvironment>) => {
     setBusy(true);
     try {
-      const result = rid
-        ? await hubApi.restartRuntime(uid, rid)
-        : await hubApi.saveEnvironment(uid, {
-            revision: data.revision,
-            changes: Object.fromEntries(changes),
-            choices,
-          });
+      const result = await request();
       display(result);
-      if (!result.agents.some((a) => a.sync === "failed"))
+      if (
+        result.agents.every(
+          (a) =>
+            a.sync !== "failed" &&
+            (a.state !== "running" || a.sync === "verified"),
+        )
+      )
         message.success(t("environments.saveSuccess"));
     } catch (e) {
       setError(e instanceof Error ? e.message : t("environments.saveFailed"));
@@ -147,12 +159,18 @@ export default function EnvironmentModal({
                   {a.name} · {a.template} · {a.runtime_id}
                 </span>
                 <Tag>{t("hub.runtimeStates." + (a.state ?? "created"))}</Tag>
+                <Tag color={a.sync === "failed" ? "error" : "default"}>
+                  {t("hub.templates." + a.sync)}
+                </Tag>
+                {a.reason && <small role="alert">{a.reason}</small>}
                 {a.sync === "failed" && (
                   <Button
                     danger
                     size="small"
                     disabled={busy || dirty}
-                    onClick={() => void save(a.runtime_id)}
+                    onClick={() =>
+                      void apply(() => hubApi.restartRuntime(uid, a.runtime_id))
+                    }
                   >
                     {t("environments.retry")}
                   </Button>
@@ -198,14 +216,14 @@ export default function EnvironmentModal({
                         onChange={(e) => update({ key: e.target.value })}
                       />
                     ) : (
-                      <>
-                        <code>{key}</code>{" "}
-                        {data.catalog.includes(key) && (
-                          <InlineHelp>
-                            {t("environments.variableDescriptions." + key)}
-                          </InlineHelp>
-                        )}
-                      </>
+                      <EnvironmentName
+                        name={key}
+                        description={
+                          data.catalog.includes(key)
+                            ? t("environments.variableDescriptions." + key)
+                            : undefined
+                        }
+                      />
                     )}
                   </div>
                   <Input.Password

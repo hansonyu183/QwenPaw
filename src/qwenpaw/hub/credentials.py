@@ -12,12 +12,11 @@ from pathlib import Path
 from cryptography.fernet import Fernet, InvalidToken
 
 from ..envs.registry import (
-    ENV_VAR_SPECS_BY_KEY,
+    runtime_credential_name_allowed,
     validate_env_key,
     validate_env_value,
     validate_unique_env_keys,
 )
-from ..utils.runtime_environment import user_environment_key_allowed
 from .database import (
     connect_hub_database,
     ensure_tenant,
@@ -29,16 +28,11 @@ HUB_RUNTIME_KEYS = (
     "QWENPAW_HUB_MODEL_URL",
     "QWENPAW_HUB_MODEL_TOKEN",
     "QWENPAW_HUB_TEMPLATE",
+    "QWENPAW_HUB_ENVIRONMENT",
 )
 
 _SYSTEM_TENANT_ID = "__qwenpaw_hub_system__"
 _SYSTEM_SCOPE = "control"
-
-
-def runtime_credential_name_allowed(name: str) -> bool:
-    """Return whether a tenant may project a credential into a runtime."""
-    spec = ENV_VAR_SPECS_BY_KEY.get(name)
-    return user_environment_key_allowed(name) or bool(spec and spec.editable)
 
 
 class TenantCredentialVault:
@@ -71,12 +65,12 @@ class TenantCredentialVault:
         if not value:
             raise ValueError("Credential value cannot be empty.")
         with self._connect() as connection:
+            ensure_tenant(connection, tenant_id)
             self._store(connection, tenant_id, scope, name, value)
 
     def _store(self, connection, tenant_id, scope, name, value):
         encrypted = self.seal(value.encode("utf-8")).decode("ascii")
         now = utc_now()
-        ensure_tenant(connection, tenant_id)
         connection.execute(
             """
             INSERT INTO tenant_credentials(
@@ -186,15 +180,11 @@ class TenantCredentialVault:
             if runtime_credential_name_allowed(name)
         }
 
-    def change_environment(self, db, tenant_id, changes):
-        current = {
-            row[0]
-            for row in db.execute(
-                "SELECT credential_name FROM tenant_credentials WHERE tenant_id=? AND scope='tenant'",
-                (tenant_id,),
-            )
-        }
+    def change_environment(self, db, tenant_id, keys, changes):
+        current = set(keys)
         for key, value in changes.items():
+            validate_env_key(key)
+            self._validate_runtime_credential_name(key)
             if value is None:
                 current.discard(key)
                 db.execute(
@@ -202,9 +192,7 @@ class TenantCredentialVault:
                     (tenant_id, key),
                 )
                 continue
-            validate_env_key(key)
             validate_env_value(key, value)
-            self._validate_runtime_credential_name(key)
             if len(key) > 128 or len(value) > 65536 or "\0" in value:
                 raise ValueError("Invalid environment variable")
             self._store(db, tenant_id, "tenant", key, value)
@@ -303,7 +291,7 @@ class TenantCredentialVault:
             raise ValueError("tenant_id and scope are required.")
         if not name.isascii() or not name.isidentifier() or len(name) > 128:
             raise ValueError(
-                "Credential name must be an environment " "variable name.",
+                "Credential name must be an environment variable name.",
             )
 
     @staticmethod

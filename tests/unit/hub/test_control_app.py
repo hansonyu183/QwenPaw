@@ -120,17 +120,12 @@ def _client(
     )
 
     def runtime_environment(record: RuntimeRecord) -> dict[str, str]:
-        environment = vault.resolve_environment(
-            tenant_id=record.tenant_id,
-        )
-        environment[
-            "QWENPAW_RUNTIME_INTERNAL_TOKEN"
-        ] = vault.get_or_create_runtime_secret(
+        token = vault.get_or_create_runtime_secret(
             tenant_id=record.tenant_id,
             runtime_id=record.runtime_id,
             name="QWENPAW_RUNTIME_INTERNAL_TOKEN",
         )
-        return environment
+        return {"QWENPAW_RUNTIME_INTERNAL_TOKEN": token}
 
     provisioner = runtime_provisioner or _FakeProvisioner(
         provisioner_available,
@@ -3015,3 +3010,61 @@ def test_environment_upgrade_requires_explicit_private_source(tmp_path):
     with _client(tmp_path) as client:
         assert client.get(path, headers=headers).json()["keys"] == []
         assert len(list(tmp_path.glob("*.pre-environment-*.bak"))) == 1
+
+
+def test_environment_archive_resumes_interrupted_cleanup(
+    tmp_path,
+    monkeypatch,
+):
+    import base64
+    from cryptography.fernet import Fernet
+
+    with _client(tmp_path) as client:
+        token = _register(client, "owner")
+        headers = _headers(token)
+        rid = _first_agent(client, token)
+        record = (
+            client.post(
+                "/api/hub/runtimes",
+                headers=headers,
+                json={"runtime_id": rid},
+            )
+            .raise_for_status()
+            .json()
+        )
+        local = Path(record["secret_dir"]) / "envs.json"
+        before = b'{"PRIVATE_KEY":"local-secret"}'
+        local.write_bytes(before)
+    original = Path.unlink
+
+    def interrupted(path, *args, **kwargs):
+        if path == local:
+            raise PermissionError("interrupted")
+        return original(path, *args, **kwargs)
+
+    with monkeypatch.context() as m:
+        m.setattr(Path, "unlink", interrupted)
+        with pytest.raises(PermissionError, match="interrupted"), _client(
+            tmp_path,
+        ):
+            pytest.fail("cleanup should interrupt startup")
+    assert local.read_bytes() == before
+    with _client(tmp_path) as client:
+        path = f"/api/hub/admin/users/{record['owner_user_id']}/environment"
+        assert client.get(path, headers=headers).json()["conflicts"] == {
+            "PRIVATE_KEY": ["local:" + rid],
+        }
+        assert not local.exists()
+    (backup,) = tmp_path.glob("*.pre-environment-*.bak")
+    archive = backup.with_suffix(".secrets")
+    cipher = Fernet((archive / ".vault_key").read_bytes())
+    files = json.loads(cipher.decrypt((archive / "files.enc").read_bytes()))
+    assert base64.b64decode(files[str(local)]) == before
+    with closing(sqlite3.connect(backup)) as source, closing(
+        sqlite3.connect(tmp_path / "restored.db"),
+    ) as target:
+        source.backup(target)
+        assert target.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        assert target.execute(
+            "SELECT runtime_id FROM runtimes",
+        ).fetchone() == (rid,)

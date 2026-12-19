@@ -29,8 +29,8 @@ def _snapshot(db, uid, tenant):
     agents = [
         dict(row)
         for row in db.execute(
-            "SELECT a.runtime_id,a.name,t.name template,r.observed_state state,"
-            "s.status sync FROM hub_agents a JOIN hub_templates t ON t.id=a.template_id "
+            "SELECT a.runtime_id,a.name,t.name template,r.observed_state state,r.desired_state,"
+            "s.status sync,s.reason FROM hub_agents a JOIN hub_templates t ON t.id=a.template_id "
             "JOIN hub_agent_sync s USING(runtime_id) LEFT JOIN runtimes r "
             "ON r.runtime_id=a.runtime_id AND r.deleted_at IS NULL "
             "WHERE a.user_id=? ORDER BY a.runtime_id",
@@ -92,17 +92,28 @@ def environment_router(sync, require_admin):
                 )
             if result["revision"] != change.revision:
                 raise HTTPException(409, "Environment changed. Reload first.")
+            if any(a["state"] == "starting" for a in result["agents"]):
+                raise HTTPException(
+                    409,
+                    "Agent startup in progress. Reload before saving.",
+                )
             _resolve(change, conflicts)
             if pending:
                 db.execute(
                     "UPDATE hub_environment_migration SET pending=NULL WHERE tenant_id=?",
                     (tenant,),
                 )
-            vault.change_environment(db, tenant, change.changes)
+            vault.change_environment(
+                db,
+                tenant,
+                result["keys"],
+                change.changes,
+            )
             targets = [
                 a["runtime_id"]
                 for a in result["agents"]
-                if a["state"] in ("running", "starting")
+                if a["state"] == "running"
+                or (pending and a["desired_state"] == "running")
             ]
             receipts = sync.stage(db, targets)
             sync.audit(
@@ -112,7 +123,7 @@ def environment_router(sync, require_admin):
                 uid,
                 dict(agents=targets),
             )
-        sync.apply(actor, receipts)
+        sync.apply(actor, receipts, retry=bool(pending))
         return environment(uid)
 
     @router.get("")

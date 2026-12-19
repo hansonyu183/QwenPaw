@@ -47,6 +47,7 @@ export interface UserEnvironment {
     template: string;
     state: string | null;
     sync: string;
+    reason: string | null;
   }[];
 }
 

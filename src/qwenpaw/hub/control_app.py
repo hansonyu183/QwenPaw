@@ -63,6 +63,7 @@ from .auth import HubAuthService, HubDatabaseBusyError, HubUser
 from .platform_access import HubPlatformConnections, mount_platform_routes
 from .bootstrap import get_hub_root
 from .config import HubConfig, HubConfigStore
+from ..envs.store import environment_manifest
 from .environment_migration import migrate_environments
 from .user_environment import environment_router
 from .credentials import TenantCredentialVault
@@ -143,17 +144,12 @@ def build_runtime_service(
     docker_provisioner = DockerRuntimeProvisioner(resolved_root)
 
     def runtime_environment(record: Any) -> dict[str, str]:
-        environment = credential_vault.resolve_environment(
-            tenant_id=record.tenant_id,
-        )
-        environment[
-            "QWENPAW_RUNTIME_INTERNAL_TOKEN"
-        ] = credential_vault.get_or_create_runtime_secret(
+        token = credential_vault.get_or_create_runtime_secret(
             tenant_id=record.tenant_id,
             runtime_id=record.runtime_id,
             name="QWENPAW_RUNTIME_INTERNAL_TOKEN",
         )
-        return environment
+        return {"QWENPAW_RUNTIME_INTERNAL_TOKEN": token}
 
     return RuntimeService(
         root_dir=resolved_root,
@@ -235,6 +231,9 @@ def create_hub_app(  # pylint: disable=too-many-statements
         values["QWENPAW_HUB_MODEL_URL"] = network.url(model_listener.port)
         values["QWENPAW_HUB_MODEL_TOKEN"] = model_catalog.issue_token(record)
         with governance.connect() as db:
+            # The delivery receipt must describe the same committed environment.
+            db.execute("BEGIN")
+            environment = credential_vault.environment(db, record.tenant_id)
             template = db.execute(
                 "SELECT language,prompt,receipt FROM hub_agents a "
                 "JOIN hub_templates t ON t.id=a.template_id "
@@ -245,6 +244,11 @@ def create_hub_app(  # pylint: disable=too-many-statements
             ).fetchone()
         if template is None:
             raise HTTPException(403, "Agent is not authorized")
+        values.update(environment)
+        values["QWENPAW_HUB_ENVIRONMENT"] = environment_manifest(
+            environment,
+            values["QWENPAW_RUNTIME_INTERNAL_TOKEN"],
+        )
         values["QWENPAW_HUB_TEMPLATE"] = json.dumps(
             dict(template),
             ensure_ascii=False,
