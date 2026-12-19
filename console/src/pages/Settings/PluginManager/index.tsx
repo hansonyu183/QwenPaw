@@ -18,7 +18,11 @@ import { useAgentStore } from "@/stores/agentStore";
 import { resumePendingPluginInstalls } from "./dependencyUpgrade";
 import { openExternalLink } from "@/utils/openExternalLink";
 
-export default function PluginManagerPage() {
+export default function PluginManagerPage({
+  draft = false,
+}: {
+  draft?: boolean;
+}) {
   const { t } = useTranslation();
   const { message } = useAppMessage();
   const selectedAgent = useAgentStore((state) => state.selectedAgent);
@@ -47,17 +51,17 @@ export default function PluginManagerPage() {
     updatingAll,
     updateOne,
     updateAll,
-  } = usePluginManager();
+  } = usePluginManager(draft);
 
   const handleInstalled = useCallback(
     async (result: InstallPluginResult) => {
       try {
-        await reloadFrontendPlugin(result.id);
+        if (!draft) await reloadFrontendPlugin(result.id);
       } finally {
         await refresh();
       }
     },
-    [refresh],
+    [refresh, draft],
   );
 
   useEffect(
@@ -138,30 +142,37 @@ export default function PluginManagerPage() {
     },
   ];
 
+  const installButton = (
+    <Button
+      type="primary"
+      icon={<Plus size={16} />}
+      onClick={installModal.openModal}
+    >
+      {t("pluginManager.installBtn")}
+    </Button>
+  );
   return (
     <div className={styles.page}>
-      <MarketplaceHeader
-        activeSection="plugins"
-        extra={
-          <div className={styles.headerActions}>
-            <Button
-              icon={<ExternalLink size={16} />}
-              onClick={() =>
-                openExternalLink("https://platform.agentscope.io/plugins")
-              }
-            >
-              {t("pluginManager.publishBtn")}
-            </Button>
-            <Button
-              type="primary"
-              icon={<Plus size={16} />}
-              onClick={installModal.openModal}
-            >
-              {t("pluginManager.installBtn")}
-            </Button>
-          </div>
-        }
-      />
+      {draft ? (
+        <div className={styles.headerActions}>{installButton}</div>
+      ) : (
+        <MarketplaceHeader
+          activeSection="plugins"
+          extra={
+            <div className={styles.headerActions}>
+              <Button
+                icon={<ExternalLink size={16} />}
+                onClick={() =>
+                  openExternalLink("https://platform.agentscope.io/plugins")
+                }
+              >
+                {t("pluginManager.publishBtn")}
+              </Button>
+              {installButton}
+            </div>
+          }
+        />
+      )}
 
       <div className={styles.content}>
         <Tabs

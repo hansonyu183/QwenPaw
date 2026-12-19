@@ -654,15 +654,14 @@ def apply_personal_template(app) -> None:
     if templates.get("draft"):
         app.state.template_draft = True
         profile = load_agent_config("default")
-        resources = json.loads(
-            (WORKING_DIR / "draft.json").read_text(encoding="utf-8"),
-        )
         apply_capabilities(
             app,
             config,
             profile,
             Path(config.agents.profiles["default"].workspace_dir),
-            resources,
+            json.loads(
+                (WORKING_DIR / "draft.json").read_text(encoding="utf-8"),
+            ),
         )
         save_config(config)
         save_agent_config("default", profile)
@@ -675,13 +674,16 @@ def apply_personal_template(app) -> None:
     for agent_id, template in templates.items():
         items = install_managed_agent(app, config, agent_id, template)
         for key, item in items.items():
-            if key.startswith("plugin/") and (
-                key not in plugins or item["enabled"]
-            ):
+            if key.startswith("plugin/") and item["enabled"]:
+                if (
+                    key in plugins
+                    and plugins[key]["archive"] != item["archive"]
+                ):
+                    raise ValueError("Conflicting platform plugin: " + key)
                 plugins[key] = item
     app.state.blocked_plugins = apply_plugins(config, plugins)
-    app.state.loaded_plugin_keys = {
-        key for key, item in plugins.items() if item["enabled"]
+    app.state.loaded_plugins = {
+        key: item["archive"] for key, item in plugins.items()
     }
     save_config(config)
 
@@ -694,9 +696,11 @@ def install_managed_agent(app, config, agent_id, template):
 
     set_current_agent_id(agent_id)
     items = runtime_directory("capabilities")
-    loaded = getattr(app.state, "loaded_plugin_keys", None)
+    loaded = getattr(app.state, "loaded_plugins", None)
     if loaded is not None and any(
-        key.startswith("plugin/") and item["enabled"] and key not in loaded
+        key.startswith("plugin/")
+        and item["enabled"]
+        and loaded.get(key) != item["archive"]
         for key, item in items.items()
     ):
         # Plugin installation and discovery belong to process startup.

@@ -24,6 +24,7 @@ from ..driver_config_service import DriverConfigService
 from ..utils import schedule_agent_reload
 
 router = APIRouter(prefix="/tools", tags=["tools"])
+assignments_router = APIRouter(prefix="/tools", tags=["tools"])
 
 
 class ToolConfigFieldType(str, Enum):
@@ -248,12 +249,13 @@ def template_resources(request: Request):
     return export_resources()
 
 
-@router.put("/assignments")
+@assignments_router.put("/assignments")
 async def reconcile_agent(request: Request, template: dict = Body(...)):
     """Change one native workspace without interrupting its siblings."""
     from ...config.utils import load_config, save_config
     from ...utils.io_utils import run_sync_io
     from ..migration import install_managed_agent
+    from ..resource_grants import installed
 
     state = request.app.state
     if not hasattr(state, "managed_capabilities"):
@@ -279,6 +281,7 @@ async def reconcile_agent(request: Request, template: dict = Body(...)):
             await manager.stop_agent(agent_id)
         state.template_receipts.pop(agent_id, None)
         state.managed_capabilities.pop(agent_id, None)
+        installed.pop(agent_id, None)
         if template:
             items = await run_sync_io(
                 install_managed_agent,
@@ -293,7 +296,7 @@ async def reconcile_agent(request: Request, template: dict = Body(...)):
             await manager.get_agent(agent_id)
 
 
-@router.patch("/assignments")
+@assignments_router.patch("/assignments")
 async def refresh_template(
     request: Request,
     previous: str = Body(...),
@@ -309,7 +312,7 @@ async def refresh_template(
     )
 
 
-@router.get("/assignments")
+@assignments_router.get("/assignments")
 def assignments(request: Request):
     """Report applied switches to the Hub."""
     from ..managed_capabilities import read_assignments
@@ -368,9 +371,6 @@ async def toggle_tool(
     Raises:
         HTTPException: If tool not found
     """
-    from ..managed_capabilities import require_unmanaged
-
-    require_unmanaged(request)
     from ..agent_context import get_agent_for_request
     from ...config.config import load_agent_config, save_agent_config
 

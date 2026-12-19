@@ -4163,6 +4163,25 @@
     "sandboxEnabled": "Proteção de sandbox"
   },
   "hub": {
+    "resources": {
+      "pluginDraft": "A instalação, atualização, ativação, desativação ou remoção de plugins altera apenas este rascunho. Salve para aplicar as alterações à plataforma e às instâncias afetadas.",
+      "channels": "Canais",
+      "skills": "Habilidades",
+      "tools": "Ferramentas",
+      "mcp": "Serviços MCP",
+      "impact": "Referências e impacto",
+      "upgrade": "Atualizar",
+      "publicConfig": "Configurações públicas (JSON)",
+      "parameters": "Parâmetros que os modelos podem alterar",
+      "noSecrets": "Não inclua segredos nas configurações públicas. Reconfigure as credenciais após alterar o endereço ou o método de autenticação.",
+      "none": "Sem autenticação",
+      "platform": "Credenciais compartilhadas",
+      "user": "Credenciais por usuário",
+      "dependencies": "Dependências",
+      "missing": "Faltam recursos ou credenciais",
+      "credentials": "Credenciais pessoais",
+      "rotate": "Salvar substitui todas as credenciais deste recurso e reinicia as instâncias ativas afetadas."
+    },
     "capabilities": {
       "models": "Modelos disponíveis (herda as permissões da organização se não definido)",
       "defaultModel": "Modelo padrão do template",
@@ -4821,6 +4840,13 @@
       }
     },
     "environment": {
+      "global": "Padrões globais",
+      "user": "Valor do usuário",
+      "builtin": "Padrão integrado",
+      "browser": "Usar o novo mecanismo de navegador (desative para usar o anterior)",
+      "preview": "Salvar reiniciará {{count}} instâncias",
+      "inherit": "Restaurar herança",
+      "globalImpact": "Somente instâncias ativas com valores efetivos alterados serão reiniciadas. Confira a lista antes de salvar. Instâncias paradas aplicarão as alterações ao iniciar.",
       "restart": "Reiniciar",
       "impact": "Todos os Agents deste usuário compartilham as variáveis. Salvar reinicia instâncias ativas e interrompe tarefas. Instâncias paradas carregam as mudanças ao iniciar.",
       "conflict": "Há valores diferentes ou privados de uma instância. Escolha a origem para compartilhar ou exclua a variável."

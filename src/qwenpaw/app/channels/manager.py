@@ -1270,6 +1270,21 @@ class ChannelManager:  # pylint: disable=too-many-public-methods
             payload,
         )
 
+    async def _require_channel(self, channel):
+        if channel == "console":
+            return
+        from ...providers.hub_managed import hub_mode, runtime_directory
+        from ...utils.io_utils import run_sync_io
+
+        if hub_mode():
+            grants = await run_sync_io(
+                runtime_directory,
+                "grants",
+                agent_id=self._workspace.agent_id,
+            )
+            if "channel/" + channel not in grants:
+                raise PermissionError("Channel authorization changed")
+
     async def _consume_queue(
         self,
         queue: asyncio.Queue,
@@ -1341,6 +1356,7 @@ class ChannelManager:  # pylint: disable=too-many-public-methods
                 # Process batch (with merge logic). A shared-session
                 # group chat can put several senders in one queue key, so
                 # never merge across ACL identities.
+                await self._require_channel(channel_id)
                 if not await _complete_queue_batch(ch, batch):
                     logger.debug(
                         f"Cancelled queue batch: channel={channel_id} "
@@ -3313,6 +3329,7 @@ class ChannelManager:  # pylint: disable=too-many-public-methods
         meta: Optional[Dict[str, Any]] = None,
         dispatched: Optional[Dict[str, Any]] = None,
     ) -> None:
+        await self._require_channel(channel)
         ch = await self.get_channel(channel)
         if not ch:
             raise KeyError(f"channel not found: {channel}")
@@ -3354,6 +3371,7 @@ class ChannelManager:  # pylint: disable=too-many-public-methods
         """Send plain text to a specific channel
         (used for scheduled jobs like task_type='text').
         """
+        await self._require_channel(channel.lower())
         ch = await self.get_channel(channel.lower())
         if not ch:
             raise KeyError(f"channel not found: {channel}")

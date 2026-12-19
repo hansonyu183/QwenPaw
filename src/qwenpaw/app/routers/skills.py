@@ -1327,7 +1327,18 @@ def _list_workspace_skill_names(workspace_dir: Path) -> list[str]:
 @router.get("")
 async def list_skills(request: Request) -> list[SkillSpec]:
     workspace_dir = await _request_workspace_dir(request)
-    return _build_workspace_skill_specs(workspace_dir)
+    specs = _build_workspace_skill_specs(workspace_dir)
+    if hasattr(request.app.state, "managed_capabilities"):
+        from ...agents.skill_system import resolve_effective_skills
+        from ...utils.io_utils import run_sync_io
+
+        effective = await run_sync_io(
+            resolve_effective_skills,
+            workspace_dir,
+            "console",
+        )
+        return [s for s in specs if s.name in effective]
+    return specs
 
 
 @router.post("/refresh")
@@ -2432,9 +2443,6 @@ async def disable_skill(
     request: Request,
     skill_name: str,
 ) -> dict[str, Any]:
-    from ..managed_capabilities import require_unmanaged
-
-    require_unmanaged(request)
     from ..agent_context import get_agent_for_request
 
     workspace = await get_agent_for_request(request)
@@ -2452,9 +2460,6 @@ async def enable_skill(
     skill_name: str,
 ) -> dict[str, Any]:
     """Enable one workspace skill after a fresh scan."""
-    from ..managed_capabilities import require_unmanaged
-
-    require_unmanaged(request)
     from ..agent_context import get_agent_for_request
 
     workspace = await get_agent_for_request(request)

@@ -9,6 +9,7 @@ import httpx
 from fastapi import HTTPException
 
 from .models import RuntimeState
+from .user_environment import browser_experimental
 from .personal_access import native_agent_id
 from .capabilities import assignments, resource_digest
 
@@ -105,6 +106,11 @@ class MemberSync:
             models = client.get("models/hub-status").raise_for_status().json()
             with self.store.connect() as db:
                 db.execute("BEGIN")
+                if health.get("browser_experimental") != browser_experimental(
+                    db,
+                    record.owner_user_id,
+                ):
+                    raise ValueError("Runtime browser mismatch")
                 policy = self.store.agent_policy(
                     db,
                     record.owner_user_id,

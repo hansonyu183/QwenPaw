@@ -5,6 +5,7 @@ import hashlib
 import importlib
 import json
 import logging
+import os
 import re
 import threading
 from dataclasses import dataclass
@@ -3392,6 +3393,18 @@ class BrowserConfig(BaseModel):
             )
             return "auto"
         return value
+
+    @model_validator(mode="after")
+    def _managed_browser_track(self) -> "BrowserConfig":
+        # The process registers browser tools during imports, before workspaces load.
+        if (
+            os.environ.get("QWENPAW_RUNTIME_ID")
+            and "QWENPAW_HUB_BROWSER_EXPERIMENTAL" in os.environ
+        ):
+            self.experimental = (
+                os.environ["QWENPAW_HUB_BROWSER_EXPERIMENTAL"] == "1"
+            )
+        return self
 
     @model_validator(mode="after")
     def _require_cdp_url_for_connection(self) -> "BrowserConfig":

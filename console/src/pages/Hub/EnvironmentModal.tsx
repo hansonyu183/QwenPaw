@@ -1,5 +1,15 @@
 import { useEffect, useState } from "react";
-import { Alert, App, Button, Flex, Input, Modal, Select, Tag } from "antd";
+import {
+  Alert,
+  App,
+  Button,
+  Flex,
+  Input,
+  Modal,
+  Select,
+  Switch,
+  Tag,
+} from "antd";
 import { useTranslation } from "react-i18next";
 import {
   hubApi,
@@ -14,12 +24,7 @@ import {
 type Row = { key: string; value?: string | null; added?: boolean };
 
 function rowsFor(data: UserEnvironment) {
-  return [
-    ...new Set([
-      ...data.keys,
-      ...data.catalog.filter((s) => s.editable).map((s) => s.key),
-    ]),
-  ]
+  return [...new Set([...data.keys, ...Object.keys(data.effective)])]
     .filter((key) => !Object.prototype.hasOwnProperty.call(data.conflicts, key))
     .map((key) => ({ key }));
 }
@@ -32,8 +37,9 @@ export default function EnvironmentModal({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const { message } = App.useApp();
-  const [uid, setUid] = useState(initialUser);
+  const { message, modal } = App.useApp();
+  const [uid, setUid] = useState<string | undefined>(initialUser || undefined);
+  const [browser, setBrowser] = useState<boolean>();
   const [query, setQuery] = useState("");
   const [users, setUsers] = useState<HubUser[]>([]);
   const [data, setData] = useState<UserEnvironment>();
@@ -43,6 +49,7 @@ export default function EnvironmentModal({
   const [error, setError] = useState("");
   function display(next: UserEnvironment) {
     setData(next);
+    setBrowser(next.browser_experimental);
     setRows(rowsFor(next));
     setChoices({});
     setError("");
@@ -51,18 +58,19 @@ export default function EnvironmentModal({
     let active = true;
     const timer = setTimeout(
       () => {
-        const request = uid
-          ? hubApi.environment(uid).then((result) => {
-              if (active) display(result);
-            })
-          : hubApi.listUsers({ query, pageSize: 100 }).then((page) => {
-              if (active) setUsers(page.items);
-            });
+        const request =
+          uid !== undefined
+            ? hubApi.environment(uid).then((result) => {
+                if (active) display(result);
+              })
+            : hubApi.listUsers({ query, pageSize: 100 }).then((page) => {
+                if (active) setUsers(page.items);
+              });
         request.catch((e) => {
           if (active) setError(e.message);
         });
       },
-      uid ? 0 : 200,
+      uid !== undefined ? 0 : 200,
     );
     return () => {
       active = false;
@@ -70,10 +78,11 @@ export default function EnvironmentModal({
     };
   }, [uid, query]);
   const dirty =
+    browser !== data?.browser_experimental ||
     rows.some((r) => r.added || r.value !== undefined) ||
     Object.keys(choices).length > 0;
   const save = async () => {
-    if (!data) return;
+    if (!data || uid === undefined) return;
     const seen = new Set<string>();
     const changes = new Map<string, string | null>();
     for (const row of rows) {
@@ -86,13 +95,36 @@ export default function EnvironmentModal({
       if (row.value !== undefined || row.added)
         changes.set(key, row.value === undefined ? "" : row.value);
     }
-    await apply(() =>
-      hubApi.saveEnvironment(uid, {
-        revision: data.revision,
-        changes: Object.fromEntries(changes),
-        choices,
+    const body = {
+      revision: data.revision,
+      changes: Object.fromEntries(changes),
+      choices,
+      ...(browser !== data.browser_experimental && {
+        browser_experimental: browser,
       }),
-    );
+    };
+    const submit = () => apply(() => hubApi.saveEnvironment(uid, body));
+    if (uid) return submit();
+    setBusy(true);
+    try {
+      const targets = await hubApi.previewEnvironment(body);
+      modal.confirm({
+        title: t("hub.environment.preview", { count: targets.length }),
+        content: (
+          <div style={{ maxHeight: "45dvh", overflowY: "auto" }}>
+            {targets.map((id) => (
+              <div key={id}>{id}</div>
+            ))}
+          </div>
+        ),
+        okText: t("common.confirm"),
+        onOk: submit,
+        onCancel: () => setBusy(false),
+      });
+    } catch (e) {
+      setBusy(false);
+      setError(e instanceof Error ? e.message : t("environments.saveFailed"));
+    }
   };
   const apply = async (request: () => Promise<UserEnvironment>) => {
     setBusy(true);
@@ -137,53 +169,79 @@ export default function EnvironmentModal({
     >
       <Flex vertical gap={12}>
         {error && <Alert type="error" message={error} />}
-        {!uid && (
-          <Select
-            showSearch
-            filterOption={false}
-            onSearch={setQuery}
-            onChange={setUid}
-            placeholder={t("hub.table.searchUsers")}
-            options={users.map((u) => ({
-              label: u.username + " · " + u.user_id,
-              value: u.user_id,
-            }))}
-          />
+        {uid === undefined && (
+          <>
+            <Button onClick={() => setUid("")}>
+              {t("hub.environment.global")}
+            </Button>
+            <Select
+              showSearch
+              filterOption={false}
+              onSearch={setQuery}
+              onChange={setUid}
+              placeholder={t("hub.table.searchUsers")}
+              options={users.map((u) => ({
+                label: u.username + " · " + u.user_id,
+                value: u.user_id,
+              }))}
+            />
+          </>
         )}
         {data && (
           <>
             <strong>
-              {data.username} · {uid}
+              {uid ? `${data.username} · ${uid}` : t("hub.environment.global")}
             </strong>
             <Alert
               type="warning"
               showIcon
-              message={t("hub.environment.impact")}
+              message={t(
+                uid ? "hub.environment.impact" : "hub.environment.globalImpact",
+              )}
             />
-            {data.agents.map((a) => (
-              <Flex align="center" wrap gap={6} key={a.agent_id}>
-                <span>
-                  {a.name} · {a.template} · {a.agent_id}
-                </span>
-                <Tag>{t("hub.runtimeStates." + (a.state ?? "created"))}</Tag>
-                <Tag color={a.sync === "failed" ? "error" : "default"}>
-                  {t("hub.templates." + a.sync)}
-                </Tag>
-                {a.reason && <small role="alert">{a.reason}</small>}
-                {a.sync === "failed" && (
-                  <Button
-                    danger
-                    size="small"
-                    disabled={busy || dirty}
-                    onClick={() =>
-                      void apply(() => hubApi.restartRuntime(uid, a.runtime_id))
-                    }
-                  >
-                    {t("environments.retry")}
-                  </Button>
-                )}
+            {uid && (
+              <Flex align="center" gap={8}>
+                <Switch
+                  aria-label={t("hub.environment.browser")}
+                  checked={browser}
+                  onChange={setBrowser}
+                  disabled={busy}
+                />
+                {t("hub.environment.browser")}
               </Flex>
-            ))}
+            )}
+            {data.agents
+              .filter((a) => uid || a.sync === "failed")
+              .map((a) => (
+                <Flex align="center" wrap gap={6} key={a.agent_id}>
+                  <span>
+                    {a.name} · {a.template} · {a.agent_id}
+                  </span>
+                  <Tag>{t("hub.runtimeStates." + (a.state ?? "created"))}</Tag>
+                  <Tag color={a.sync === "failed" ? "error" : "default"}>
+                    {t("hub.templates." + a.sync)}
+                  </Tag>
+                  {a.reason && <small role="alert">{a.reason}</small>}
+                  {a.sync === "failed" && (
+                    <Button
+                      danger
+                      size="small"
+                      disabled={busy || dirty}
+                      onClick={() =>
+                        void apply(async () => {
+                          const updated = await hubApi.restartRuntime(
+                            a.user_id,
+                            a.runtime_id,
+                          );
+                          return uid ? updated : hubApi.environment("");
+                        })
+                      }
+                    >
+                      {t("environments.retry")}
+                    </Button>
+                  )}
+                </Flex>
+              ))}
             {Object.keys(data.conflicts).length > 0 && (
               <Alert type="error" message={t("hub.environment.conflict")} />
             )}
@@ -211,6 +269,12 @@ export default function EnvironmentModal({
               const spec =
                 !added && data.catalog.find((item) => item.key === key);
               const configured = data.keys.includes(key);
+              const current = added ? undefined : data.effective[key];
+              const globalDefault =
+                uid && Object.prototype.hasOwnProperty.call(data.defaults, key)
+                  ? data.defaults[key]
+                  : undefined;
+              const inherited = globalDefault ?? (spec && spec.default);
               const update = (patch: Partial<Row>) =>
                 setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
               return (
@@ -236,46 +300,64 @@ export default function EnvironmentModal({
                       />
                     )}
                   </div>
-                  {spec && (
-                    <Tag>
-                      {t("environments.source.default")}{" "}
-                      {(configured || value !== undefined) && spec.default}
-                    </Tag>
+                  {current && (
+                    <Flex vertical gap={3}>
+                      {spec && (
+                        <small>
+                          {t("environments.source.default")} {spec.default}
+                        </small>
+                      )}
+                      {globalDefault !== undefined && (
+                        <small>
+                          {t("hub.environment.global")} {globalDefault}
+                        </small>
+                      )}
+                      <Tag>{t("hub.environment." + current.source)}</Tag>
+                    </Flex>
                   )}
-                  {spec && !configured ? (
+                  {spec ? (
                     <Input
                       aria-label={key}
                       style={{ flex: 1 }}
-                      disabled={busy}
-                      value={value ?? spec.default}
+                      disabled={busy || value === null}
+                      value={
+                        value === null
+                          ? inherited || ""
+                          : value ?? current?.value ?? ""
+                      }
                       onChange={(event) =>
-                        update({
-                          value:
-                            event.target.value === spec.default
-                              ? undefined
-                              : event.target.value,
-                        })
+                        update({ value: event.target.value })
                       }
                     />
                   ) : (
-                    <Input.Password
-                      style={{ flex: 1 }}
-                      aria-label={key || t("environments.value")}
-                      autoComplete="new-password"
-                      disabled={busy || value === null}
-                      placeholder={
-                        value === null
-                          ? t("environments.deleteVariable")
-                          : configured
-                          ? "••••••••"
-                          : t("environments.valuePlaceholder")
-                      }
-                      value={value ?? ""}
-                      onChange={(e) => update({ value: e.target.value })}
-                    />
+                    <>
+                      <Input.Password
+                        style={{ flex: 1 }}
+                        aria-label={key || t("environments.value")}
+                        autoComplete="new-password"
+                        disabled={busy || value === null}
+                        placeholder={
+                          value === null
+                            ? inherited || t("environments.deleteVariable")
+                            : value === ""
+                            ? t("environments.emptyValue")
+                            : current
+                            ? current.value
+                            : t("environments.valuePlaceholder")
+                        }
+                        value={value ?? ""}
+                        onChange={(e) => update({ value: e.target.value })}
+                      />
+                      <Button
+                        disabled={busy || value === null}
+                        onClick={() => update({ value: "" })}
+                      >
+                        {t("environments.emptyValue")}
+                      </Button>
+                    </>
                   )}
                   <Button
-                    danger={!spec && value !== null}
+                    danger={!inherited && value !== null}
                     disabled={
                       busy || (!added && !configured && value === undefined)
                     }
@@ -291,8 +373,8 @@ export default function EnvironmentModal({
                     {t(
                       value === null
                         ? "common.cancel"
-                        : spec
-                        ? "confirmation.resetEnv"
+                        : inherited
+                        ? "hub.environment.inherit"
                         : "common.delete",
                     )}
                   </Button>

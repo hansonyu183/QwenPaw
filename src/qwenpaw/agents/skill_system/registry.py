@@ -406,6 +406,12 @@ def apply_skill_config_env_overrides(
     as environment variables.  The full config is always available as
     ``QWENPAW_SKILL_CONFIG_<SKILL_NAME>`` (JSON string).
     """
+    from ...providers.hub_managed import hub_mode
+
+    # Managed workspaces share the process. Apply only to a selected child.
+    if hub_mode():
+        yield
+        return
     manifest = read_skill_manifest(workspace_dir)
     entries = manifest.get("skills", {})
     active_keys: list[str] = []
@@ -1324,11 +1330,18 @@ def resolve_effective_skills(
     Unavailable skills keep their enabled state and are reconsidered on
     the next resolution.
     """
+    from ...app.resource_grants import managed_grants
+
+    grants = managed_grants(workspace_dir.name)
+    current = grants.current() if grants else None
     manifest = read_skill_manifest(workspace_dir)
     skills_dir = get_workspace_skills_dir(workspace_dir)
     resolved = []
     for skill_name, entry in sorted(manifest.get("skills", {}).items()):
         if not entry.get("enabled", False):
+            continue
+        key = "skill/" + skill_name
+        if current is not None and key not in current:
             continue
         channels = entry.get("channels") or ["all"]
         if "all" not in channels and channel_name not in channels:
@@ -1340,9 +1353,17 @@ def resolve_effective_skills(
             # The manifest retains valid fields but not declaration errors.
             post = load_skill_frontmatter_from_dir(skill_dir)
             requirements, errors = parse_skill_requirements(post)
+            if current is not None and any(
+                "mcp/" + name not in current
+                for name in requirements.require_mcps
+            ):
+                continue
             if not errors:
                 env = skill_dependency_environment(
-                    (os.environ,),
+                    (
+                        os.environ,
+                        grants.credentials.get(key, {}) if grants else {},
+                    ),
                     skill_name,
                     entry.get("config"),
                     requirements.require_envs,
@@ -1365,6 +1386,37 @@ def resolve_effective_skills(
             continue
         resolved.append(skill_name)
     return resolved
+
+
+def managed_skill_environment(
+    workspace_dir: Path,
+    cwd: Path,
+    channel: str,
+) -> dict[str, str]:
+    """Scope one Skill's declared variables to a child running in its directory."""
+    from ...app.resource_grants import managed_grants
+
+    root = get_workspace_skills_dir(workspace_dir).resolve()
+    if cwd == root or not cwd.is_relative_to(root):
+        return {}
+    name = cwd.relative_to(root).parts[0]
+    if name not in resolve_effective_skills(workspace_dir, channel):
+        raise PermissionError(
+            "Skill is unavailable for this workspace or channel",
+        )
+    entry = read_skill_manifest(workspace_dir)["skills"][name]
+    post = load_skill_frontmatter_from_dir(root / name)
+    requirements, _ = parse_skill_requirements(post)
+    declared = requirements.require_envs
+    values = _build_skill_config_env_overrides(
+        name,
+        entry.get("config") or {},
+        declared,
+    )
+    grants = managed_grants(workspace_dir.name)
+    credentials = grants.credentials.get("skill/" + name, {})
+    values.update({k: v for k, v in credentials.items() if k in declared})
+    return values
 
 
 def select_preload_skills(

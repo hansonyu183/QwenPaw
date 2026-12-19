@@ -640,6 +640,25 @@
     "sidebarPreview": "Entri terlihat"
   },
   "hub": {
+    "resources": {
+      "pluginDraft": "Pemasangan, pembaruan, pengaktifan, penonaktifan, dan penghapusan plugin hanya mengubah draf. Simpan untuk menerapkannya ke platform dan instans terkait.",
+      "channels": "Kelola saluran",
+      "skills": "Kelola keterampilan",
+      "tools": "Kelola alat",
+      "mcp": "Kelola MCP",
+      "impact": "Referensi dan dampak",
+      "upgrade": "Perbarui",
+      "publicConfig": "Pengaturan publik (JSON)",
+      "parameters": "Parameter yang bisa diubah di templat",
+      "noSecrets": "Jangan masukkan rahasia di pengaturan publik. Konfigurasi ulang kredensial setelah mengubah tujuan atau metode autentikasi.",
+      "none": "Tanpa autentikasi",
+      "platform": "Kredensial platform bersama",
+      "user": "Kredensial per pengguna",
+      "dependencies": "Dependensi",
+      "missing": "Sumber daya atau kredensial tidak tersedia",
+      "credentials": "Kredensial pribadi",
+      "rotate": "Menyimpan akan mengganti semua kredensial sumber daya ini dan memulai ulang instans aktif yang terdampak."
+    },
     "capabilities": {
       "models": "Model yang tersedia (mewarisi akses organisasi jika tidak diatur)",
       "defaultModel": "Model default templat",
@@ -1298,6 +1317,13 @@
       }
     },
     "environment": {
+      "global": "Default global",
+      "user": "Pengaturan pengguna",
+      "builtin": "Default bawaan",
+      "browser": "Gunakan mesin peramban baru (matikan untuk versi lama)",
+      "preview": "Menyimpan akan memulai ulang {{count}} instans",
+      "inherit": "Pulihkan pewarisan",
+      "globalImpact": "Hanya instans aktif yang nilai efektifnya berubah yang akan dimulai ulang. Periksa daftar sebelum menyimpan. Instans yang berhenti akan menerapkan perubahan saat dimulai.",
       "restart": "Mulai ulang",
       "impact": "Semua Agent pengguna ini berbagi variabel. Menyimpan akan memulai ulang instans aktif dan menghentikan tugas. Instans yang berhenti memuat perubahan saat dimulai kembali.",
       "conflict": "Nilai berbeda atau khusus untuk satu instans. Pilih sumber untuk dibagikan atau hapus variabel."

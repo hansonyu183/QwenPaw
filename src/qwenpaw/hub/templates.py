@@ -3,7 +3,6 @@
 
 import json
 import sqlite3
-from contextlib import nullcontext
 from hashlib import sha256
 from typing import Annotated
 from uuid import uuid4
@@ -14,6 +13,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 from ..constant import SUPPORTED_AGENT_LANGUAGES
 
 from .database import utc_now
+from .resources import catalog as inventory, validate_grants
 from .capabilities import store_resources
 from .model_service.api_models import StrictBody
 
@@ -43,7 +43,8 @@ def validate(db, policy):
 
 class Template(BaseModel):
     baseline: str | None = None
-    draft_id: str | None = None
+    source: str | None = None
+    grants: dict[str, dict] | None = None
     name: Annotated[
         str,
         StringConstraints(strip_whitespace=True, min_length=1, max_length=128),
@@ -98,6 +99,14 @@ def read_template(db, key, *, with_resources=False):
     return row
 
 
+def public_grants(data, rows):
+    return {
+        rid: {k: v for k, v in grant.items() if k != "preserve_local"}
+        for rid, grant in json.loads(data or "{}").items()
+        if not rows[rid]["key"].startswith("plugin/")
+    }
+
+
 def template_router(catalog, drafts, sync, require_admin):
     store = catalog.store
     router = APIRouter(
@@ -105,27 +114,33 @@ def template_router(catalog, drafts, sync, require_admin):
         dependencies=[Depends(require_admin)],
     )
 
-    def load(key):
-        with store.connect() as db:
-            row = read_template(db, key, with_resources=True)
-            return baseline(row), json.loads(row["resources"] or "{}")
-
-    drafts.register(router, require_admin, load)
+    drafts.register(router, require_admin, store)
 
     @router.get("")
     def templates():
         with store.connect() as db:
+            db.execute("BEGIN")
+            rows = inventory(db)
             return [
                 {
-                    **{k: v for k, v in dict(row).items() if k != "digest"},
+                    **{
+                        k: v
+                        for k, v in dict(row).items()
+                        if k not in {"digest", "resources"}
+                    },
                     "baseline": baseline(row),
+                    "grants": public_grants(row["resources"], rows),
+                    "restarts": json.loads(row["restarts"]),
                     "policy": json.loads(row["policy"] or "{}"),
                     "is_default": bool(row["is_default"]),
                     "user_ids": json.loads(row["user_ids"]),
                     "sync": json.loads(row["sync"]),
                 }
                 for row in db.execute(
-                    "SELECT t.*,p.policy,r.digest,"
+                    "SELECT t.*,p.policy,r.digest,r.resources,"
+                    "(SELECT json_group_array(DISTINCT u.runtime_id) FROM hub_agent_policies a "
+                    "JOIN hub_user_runtimes u USING(user_id) JOIN runtimes x USING(runtime_id) "
+                    "WHERE a.template_id=t.id AND a.enabled AND x.observed_state='running') AS restarts,"
                     "(SELECT count(*) FROM hub_agents WHERE template_id=t.id) AS agent_count, "
                     "(SELECT json_group_array(user_id) FROM hub_grants WHERE template_id=t.id) AS user_ids, "
                     "(SELECT json_group_object(agent_id,status) FROM hub_agents "
@@ -144,39 +159,26 @@ def template_router(catalog, drafts, sync, require_admin):
         return save(actor, body, template_id, create_new=False)
 
     def save(actor, body, key, *, create_new):
-        draft = drafts.get(body.draft_id, actor) if body.draft_id else None
-        with draft.lock if draft else nullcontext():
-            if draft and draft.closed:
-                raise HTTPException(409, "Draft already closed")
-            if create_new and draft and draft.source and body.is_default:
-                raise HTTPException(422, "A copy cannot be the default")
-            if (
-                draft
-                and not create_new
-                and (draft.source != key or draft.baseline != body.baseline)
-            ):
-                raise HTTPException(409, "Draft baseline changed")
-            resources = draft.export() if draft else None
-            receipts, refresh = publish(
-                actor,
-                body,
-                key,
-                create_new,
-                resources,
-                draft,
-            )
-            if draft:
-                drafts.discard(draft)
+        receipts, refresh = publish(actor, body, key, create_new)
         sync.deliver(actor, receipts, refresh=refresh)
         return {"id": key}
 
-    def publish(actor, body, key, create_new, resources, draft):
+    def publish(actor, body, key, create_new):
         with store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             old = None
-            if create_new and draft and draft.source:
-                if draft.baseline != baseline(read_template(db, draft.source)):
+            resources = body.grants
+            if body.source:
+                if not create_new or body.is_default:
+                    raise HTTPException(422, "A copy cannot be the default")
+                source = read_template(db, body.source, with_resources=True)
+                if body.baseline != baseline(source):
                     raise HTTPException(409, "Source template changed")
+                if resources is None:
+                    resources = public_grants(
+                        source["resources"],
+                        inventory(db),
+                    )
             if not create_new:
                 old = read_template(
                     db,
@@ -191,7 +193,7 @@ def template_router(catalog, drafts, sync, require_admin):
             validate(db, body.policy)
             policy = body.policy.model_dump(exclude_defaults=True)
             values = body.model_dump(
-                exclude={"policy", "baseline", "draft_id"},
+                exclude={"policy", "baseline", "source", "grants"},
             )
             fields = [k for k, v in values.items() if not old or old[k] != v]
             previous = json.loads(old["policy"] or "{}") if old else {}
@@ -221,8 +223,15 @@ def template_router(catalog, drafts, sync, require_admin):
             changed = set()
             if resources is not None:
                 prior = json.loads(old["resources"] or "{}") if old else {}
+                rows = inventory(db)
+                resources = validate_grants(rows, resources)
+                for rid, grant in resources.items():
+                    if prior.get(rid, {}).get("preserve_local") and grant.get(
+                        "config",
+                    ) == prior[rid].get("config"):
+                        grant["preserve_local"] = True
                 changed = {
-                    k
+                    rows[k]["key"]
                     for k in prior.keys() | resources.keys()
                     if prior.get(k) != resources.get(k)
                 }

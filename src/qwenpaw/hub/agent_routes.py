@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import Field, StringConstraints
 
+from .resources import project
 from .agent_channels import channel_router, configured_channels
 from .model_service.api_models import StrictBody
 from .personal_access import active_templates, native_agent_id, user_runtime_id
@@ -161,6 +162,16 @@ def agent_router(
                 "WHERE a.user_id=? ORDER BY a.rowid",
                 (uid,),
             ).fetchall()
+            missing = {}
+            if actor.is_admin:
+                for row in rows:
+                    missing[row["agent_id"]] = []
+                    project(
+                        db,
+                        row["agent_id"],
+                        versions=True,
+                        missing=missing[row["agent_id"]],
+                    )
         try:
             record = service.status(runtime_id)
             runtime_state = record.state.value
@@ -178,6 +189,7 @@ def agent_router(
                 authorized=bool(row["authorized"]),
             )
             rid = row["agent_id"]
+            item["missing_resources"] = missing.get(rid, [])
             item["runtime"] = (
                 runtime_state
                 if item["enabled"] and item["authorized"]

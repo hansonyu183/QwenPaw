@@ -60,7 +60,7 @@ async function reloadInstalledPluginRuntime(plugin: PluginInfo): Promise<void> {
   await reloadFrontendPlugin(plugin.id);
 }
 
-export function usePluginManager() {
+export function usePluginManager(draft = false) {
   const { t } = useTranslation();
   const { message } = useAppMessage();
   const [enablingId, setEnablingId] = useState<string | null>(null);
@@ -189,7 +189,7 @@ export function usePluginManager() {
           t,
         );
         if (result === null) return;
-        await reloadInstalledPluginRuntime(plugin);
+        if (!draft) await reloadInstalledPluginRuntime(plugin);
         message.success(t("pluginManager.updateSuccess"));
       } catch (err) {
         message.error(
@@ -200,7 +200,7 @@ export function usePluginManager() {
         setUpdatingId(null);
       }
     },
-    [message, refresh, t, updates, updatingAll, updatingId],
+    [draft, message, refresh, t, updates, updatingAll, updatingId],
   );
 
   const updateAll = useCallback(async () => {
@@ -223,7 +223,7 @@ export function usePluginManager() {
             cancelled = true;
             break;
           }
-          await reloadInstalledPluginRuntime(plugin);
+          if (!draft) await reloadInstalledPluginRuntime(plugin);
           completedIds.add(plugin.id);
           setUpdates((current) => {
             const next = new Map(current);
@@ -265,7 +265,7 @@ export function usePluginManager() {
         setUpdatingAll(false);
       }
     }
-  }, [message, plugins, refresh, t, updatingAll, updatingId, updates]);
+  }, [draft, message, plugins, refresh, t, updatingAll, updatingId, updates]);
 
   const changeActivation = useCallback(
     async (plugin: PluginInfo, action: "enable" | "repair" | "disable") => {
@@ -307,8 +307,10 @@ export function usePluginManager() {
               throw new Error(result.errors?.join("\n") || t(failureKey));
           }
         }
-        if (action === "disable") removePluginRuntime(plugin.id);
-        else await reloadInstalledPluginRuntime(plugin);
+        if (!draft) {
+          if (action === "disable") removePluginRuntime(plugin.id);
+          else await reloadInstalledPluginRuntime(plugin);
+        }
         message.success(
           t(
             action === "disable"
@@ -320,14 +322,14 @@ export function usePluginManager() {
         message.error(pluginErrorMessage(err, t(failureKey), t));
       } finally {
         try {
-          await refreshHarnessCatalog().catch(() => {});
+          if (!draft) await refreshHarnessCatalog().catch(() => {});
           await refresh();
         } finally {
           setEnablingId(null);
         }
       }
     },
-    [enablingId, message, refresh, t],
+    [draft, enablingId, message, refresh, t],
   );
   const enableOne = (plugin: PluginInfo) => changeActivation(plugin, "enable");
   const repairOne = (plugin: PluginInfo) => changeActivation(plugin, "repair");
@@ -351,10 +353,9 @@ export function usePluginManager() {
           setUninstallingId(plugin.id);
           try {
             await uninstallPlugin(plugin.id);
-            if (plugin.plugin_type === "app") {
-              removePluginAppState(plugin.id);
-            } else {
-              removePluginRuntime(plugin.id);
+            if (!draft) {
+              if (plugin.plugin_type === "app") removePluginAppState(plugin.id);
+              else removePluginRuntime(plugin.id);
             }
             message.success(t("pluginManager.uninstallSuccess"));
             await refresh();
@@ -368,7 +369,7 @@ export function usePluginManager() {
         },
       });
     },
-    [message, t, refresh],
+    [draft, message, t, refresh],
   );
 
   return {

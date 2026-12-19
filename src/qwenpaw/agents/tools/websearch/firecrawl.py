@@ -9,6 +9,7 @@ import logging
 
 import httpx
 
+from ....providers.hub_managed import hub_mode
 from .base import SearchProvider, _post
 from .credentials import read_optional_api_key
 
@@ -98,7 +99,11 @@ class FirecrawlProvider(SearchProvider):
             data = await self._request(payload, api_key)
         except httpx.HTTPStatusError as exc:
             status = exc.response.status_code
-            if not api_key or status not in _AUTH_FALLBACK_STATUS_CODES:
+            if (
+                hub_mode()
+                or not api_key
+                or status not in _AUTH_FALLBACK_STATUS_CODES
+            ):
                 raise ValueError(
                     _http_error_message(exc.response, bool(api_key)),
                 ) from exc

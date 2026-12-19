@@ -3,7 +3,9 @@
 
 import os
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+
+from ..managed_capabilities import require_unmanaged
 
 from .agents import router as agents_router
 from .config import router as config_router
@@ -17,7 +19,7 @@ from .envs import router as envs_router
 from .mcp import router as mcp_router
 from .mcp_oauth import router as mcp_oauth_router
 from .mcp_plugin import router as mcp_plugin_router
-from .tools import router as tools_router
+from .tools import assignments_router, router as tools_router
 from ..crons.api import router as cron_router
 from ..chats.api import router as runner_router
 from .console import router as console_router
@@ -45,7 +47,17 @@ from .community_report import router as community_report_router
 from .terminal import router as terminal_router
 from .remote_access import router as remote_access_router
 
+resource_router = APIRouter(dependencies=[Depends(require_unmanaged)])
+resource_router.include_router(mcp_oauth_router)
+resource_router.include_router(mcp_router)
+resource_router.include_router(mcp_plugin_router)
+resource_router.include_router(skills_router)
+resource_router.include_router(tools_router)
+resource_router.include_router(plugins_router)
+
 router = APIRouter()
+router.include_router(assignments_router)
+router.include_router(resource_router)
 router.include_router(community_router)
 router.include_router(community_connection_router)
 router.include_router(community_report_router)
@@ -56,16 +68,14 @@ router.include_router(config_router)
 router.include_router(console_router)
 router.include_router(fork_router)
 router.include_router(cron_router)
-router.include_router(mcp_oauth_router)
-router.include_router(mcp_router)
-router.include_router(mcp_plugin_router)
 router.include_router(messages_router)
 router.include_router(providers_router)
 router.include_router(runner_router)
-router.include_router(market_router)
-router.include_router(skills_router)
-router.include_router(skills_stream_router)
-router.include_router(tools_router)
+router.include_router(market_router, dependencies=[Depends(require_unmanaged)])
+router.include_router(
+    skills_stream_router,
+    dependencies=[Depends(require_unmanaged)],
+)
 router.include_router(workspace_router)
 if not os.environ.get("QWENPAW_RUNTIME_ID"):
     router.include_router(envs_router)
@@ -75,7 +85,6 @@ router.include_router(agent_stats_router)
 router.include_router(auth_router)
 router.include_router(files_router)
 router.include_router(settings_router)
-router.include_router(plugins_router)
 router.include_router(frontend_plugin_router)
 router.include_router(backup_router)
 router.include_router(git_router)

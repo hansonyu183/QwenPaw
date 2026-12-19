@@ -504,6 +504,12 @@ class PluginContext:  # pylint: disable=protected-access
             session_id=session_id,
             deadline=deadline,
         ) as context:
+            from ..app.resource_grants import managed_grants
+
+            grants = managed_grants(workspace_id)
+            key_name = "tool/" + spec.name
+            if grants:
+                await grants.require(key_name, "plugin/" + self.plugin_id)
             if spec.config_fields:
                 values = dict(self._api.config)
                 from ..utils.io_utils import run_sync_io
@@ -516,11 +522,18 @@ class PluginContext:  # pylint: disable=protected-access
                     )
                     or {}
                 )
+                if grants:
+                    settings = {
+                        **settings,
+                        **grants.credentials.get(key_name, {}),
+                    }
                 declared_secrets = list(
                     (self._api.manifest.get("sdk") or {}).get("secrets", []),
                 )
                 for field in spec.config_fields:
                     key = field["name"]
+                    if grants and field.get("type") == "password":
+                        values.pop(key, None)
                     if key in settings:
                         values[key] = settings[key]
                     elif "default" in field:

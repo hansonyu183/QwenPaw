@@ -116,6 +116,12 @@ class HarnessCapabilityResolver:
         self,
         request_context: dict[str, str],
     ) -> list[HarnessMCPServerDefinition]:
+        from ..providers.hub_managed import hub_mode
+
+        # External harnesses receive a raw endpoint and can bypass per-call
+        # checks. Managed MCP stays behind the workspace driver.
+        if hub_mode():
+            return []
         result: list[HarnessMCPServerDefinition] = []
         for card in await self._driver_config.list_cards(
             protocol=PROTOCOL_MCP,

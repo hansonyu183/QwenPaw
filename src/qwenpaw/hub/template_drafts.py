@@ -12,24 +12,28 @@ import httpx
 from fastapi import Depends, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 
-from .models import RuntimeRecord, RuntimeState
 from .model_service.api_models import StrictBody
-
-
-from .template_channels import CHANNEL_FIELDS, shared_channel
+from .models import RuntimeRecord, RuntimeState
 
 
 class OpenDraft(StrictBody):
-    source: str | None = None
+    plugins: bool = False
+
+
+def platform_plugins(db):
+    return {
+        key: dict(archive=archive, enabled=bool(enabled), revision=revision)
+        for key, archive, enabled, revision in db.execute(
+            "SELECT key,archive,enabled,revision FROM hub_resources WHERE key LIKE 'plugin/%'",
+        )
+    }
 
 
 class Draft:
-    def __init__(self, actor, source, baseline, resources, service):
+    def __init__(self, actor, service, plugins):
+        self.plugins = plugins
         self.id = uuid4().hex
         self.owner = actor.user_id
-        self.source = source
-        self.baseline = baseline
-        self.resources = resources
         self.service = service
         self.lock = threading.Lock()
         self.record = None
@@ -58,7 +62,7 @@ class Draft:
         )
         record.working_dir.mkdir()
         (record.working_dir / "draft.json").write_text(
-            json.dumps(self.resources),
+            json.dumps(self.plugins or {}),
             encoding="utf-8",
         )
         self.record = local.start(
@@ -105,19 +109,18 @@ class Draft:
             )
         return result.json()
 
-    def export(self):
+    def packages(self):
         if self.record is None:
-            return self.resources
-        # Native initialization seeds packaged defaults. Publish only edits
-        # made in this workspace, keeping unopened template resources intact.
+            return {}
         current = self.snapshot()
-        result = self.resources.copy()
-        for key in self.initial.keys() - current.keys():
-            result.pop(key, None)
-        for key, item in current.items():
-            if self.initial.get(key) != item:
-                result[key] = item
-        return result
+        prefix = "plugin/" if self.plugins is not None else "skill/"
+        return {
+            key: current.get(key)
+            for key in current.keys() | self.initial.keys()
+            if key.startswith(prefix)
+            and self.initial.get(key) != current.get(key)
+            and (key in current or key in (self.plugins or {}))
+        }
 
     def close(self):
         self.closed = True
@@ -150,15 +153,16 @@ class Drafts:
         for item in list(self.items.values()):
             self.discard(item)
 
-    def register(self, router, require_admin, load):
+    def register(self, router, require_admin, store):
         @router.post("/drafts")
         def create(body: OpenDraft, actor=Depends(require_admin)):
-            baseline, resources = (
-                load(body.source) if body.source else (None, {})
-            )
-            item = Draft(actor, body.source, baseline, resources, self.service)
+            plugins = None
+            if body.plugins:
+                with store.connect() as db:
+                    plugins = platform_plugins(db)
+            item = Draft(actor, self.service, plugins)
             self.items[item.id] = item
-            return {"id": item.id, "baseline": baseline}
+            return {"id": item.id}
 
         @router.delete("/drafts/{key}", status_code=204)
         def cancel(key: str, actor=Depends(require_admin)):
@@ -178,42 +182,24 @@ class Drafts:
         ):
             item = self.get(key, actor)
             parts = path.split("/")
-            channels = parts[:2] == ["config", "channels"]
-            if channels and request.method == "PUT" and len(parts) == 3:
-                fields = shared_channel(await request.json())
-
-                def update():
-                    with item.lock:
-                        item.resources["channel/" + parts[2]] = fields
-                        return fields
-
-                return await run_in_threadpool(update)
-            metadata = (
-                channels
-                and request.method == "GET"
-                and path
-                in {
-                    "config/channels",
-                    "config/channels/types",
-                    "config/channels/schemas",
-                }
+            plugin_mode = item.plugins is not None
+            allowed = (
+                {"plugins"}
+                if plugin_mode
+                else {"skills", "skill-pool", "market", "marketplace"}
+            )
+            metadata = request.method == "GET" and (
+                path == "version"
+                or (
+                    not plugin_mode
+                    and path
+                    in {"config/channels/types", "config/channels/schemas"}
+                )
             )
             if (
-                not metadata
-                and parts[0]
-                not in {
-                    "mcp-plugin",
-                    "tools",
-                    "skills",
-                    "skill-pool",
-                    "plugins",
-                    "mcp",
-                    "market",
-                    "marketplace",
-                }
+                (not metadata and parts[0] not in allowed)
                 or any(p in {".", ".."} for p in parts)
                 or any(x in path for x in "%?#\\")
-                or path == "tools/template-resources"
             ):
                 raise HTTPException(403, "Not a template resource")
             data = await request.body()
@@ -232,18 +218,6 @@ class Drafts:
                             ),
                         },
                     )
-                    if path == "config/channels" and result.is_success:
-                        return {
-                            k: {
-                                **{
-                                    f: v
-                                    for f, v in data.items()
-                                    if f in CHANNEL_FIELDS or f == "isBuiltin"
-                                },
-                                **item.resources.get("channel/" + k, {}),
-                            }
-                            for k, data in result.json().items()
-                        }
                     return Response(
                         result.content,
                         result.status_code,

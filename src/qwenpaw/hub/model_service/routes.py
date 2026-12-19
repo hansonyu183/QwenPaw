@@ -310,10 +310,19 @@ def runtime_model_router(catalog, gateway):
 
     @router.get("/model-runtime/capabilities")
     def runtime_capabilities(identity=Depends(require_runtime)):
-        from ..capabilities import assignments
+        from ..resources import project
 
         with catalog.store.connect() as db:
-            return assignments(db, identity["agent_id"])
+            db.execute("BEGIN")
+            return project(db, identity["agent_id"], vault=catalog.vault)
+
+    @router.get("/model-runtime/grants")
+    def runtime_grants(identity=Depends(require_runtime)):
+        from ..resources import project
+
+        with catalog.store.connect() as db:
+            db.execute("BEGIN")
+            return project(db, identity["agent_id"], versions=True)
 
     @router.get("/model-runtime/catalog")
     def runtime_catalog(identity=Depends(require_runtime)):

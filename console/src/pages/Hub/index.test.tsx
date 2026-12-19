@@ -88,6 +88,7 @@ vi.mock("../../api/modules/hub", async () => {
       listUsers: vi.fn(),
       environment: vi.fn(),
       saveEnvironment: vi.fn(),
+      previewEnvironment: vi.fn(),
       listAuditEvents: vi.fn(),
       startRuntime: vi.fn(),
       stopRuntime: vi.fn(),
@@ -172,6 +173,26 @@ describe("HubPage", () => {
     );
   });
 
+  it("opens resource management from each admin menu", async () => {
+    renderHubPage();
+    await screen.findByText("hub.overview.title");
+    const models = screen.getByRole("button", {
+      name: "hub.governance.models.title",
+    });
+    const plugins = screen.getByRole("button", { name: "nav.pluginManager" });
+    expect(models.nextElementSibling).toBe(plugins);
+    fireEvent.click(plugins);
+    expect(
+      await screen.findByRole("heading", { name: "nav.pluginManager" }),
+    ).toBeInTheDocument();
+    for (const section of ["channels", "skills", "tools", "mcp"]) {
+      const label = "hub.resources." + section;
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(
+        await screen.findByRole("heading", { name: label }),
+      ).toBeInTheDocument();
+    }
+  });
   it("loads the real operations overview for administrators", async () => {
     renderHubPage();
 
@@ -450,6 +471,15 @@ describe("HubPage", () => {
     const data = {
       username: "owner",
       keys: ["APP_KEY", "KEEP"],
+      browser_experimental: true,
+      defaults: { APP_KEY: "••••••••" },
+      effective: {
+        APP_KEY: { source: "user" as const, value: "••••••••" },
+        QWENPAW_LLM_STREAM_IDLE_TIMEOUT: {
+          source: "builtin" as const,
+          value: "30",
+        },
+      },
       revision: "v1",
       catalog: [
         {
@@ -468,6 +498,7 @@ describe("HubPage", () => {
       conflicts: {},
       agents: ["Sales", "Support"].map((name) => ({
         agent_id: name,
+        user_id: "user-a",
         runtime_id: "personal-a",
         name,
         template: "Office",
@@ -491,6 +522,10 @@ describe("HubPage", () => {
     expect(
       screen.getByText("environments.source.default 3"),
     ).toBeInTheDocument();
+    expect(screen.getByText("hub.environment.user")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("switch", { name: "hub.environment.browser" }),
+    );
     const input = screen.getByLabelText("APP_KEY");
     expect(input).toHaveAttribute("type", "password");
     fireEvent.change(input, { target: { value: "replacement" } });
@@ -499,6 +534,40 @@ describe("HubPage", () => {
       expect(hubApi.saveEnvironment).toHaveBeenCalledWith("user-a", {
         revision: "v1",
         changes: { APP_KEY: "replacement" },
+        browser_experimental: false,
+        choices: {},
+      }),
+    );
+  });
+
+  it("previews affected instances before changing global defaults", async () => {
+    const data = {
+      keys: ["TOKEN"],
+      defaults: { TOKEN: "••••••••" },
+      effective: { TOKEN: { source: "global" as const, value: "••••••••" } },
+      catalog: [],
+      agents: [],
+      conflicts: {},
+      revision: "g1",
+    };
+    vi.mocked(hubApi.environment).mockResolvedValue(data);
+    vi.mocked(hubApi.saveEnvironment).mockResolvedValue(data);
+    vi.mocked(hubApi.previewEnvironment).mockResolvedValue(["personal-a"]);
+    renderHubPage();
+    fireEvent.click(await screen.findByText("hub.navigation.runtimes"));
+    fireEvent.click(await screen.findByText("nav.environments"));
+    fireEvent.click(await screen.findByText("hub.environment.global"));
+    fireEvent.change(await screen.findByLabelText("TOKEN"), {
+      target: { value: "updated" },
+    });
+    fireEvent.click(screen.getByText("common.save"));
+    expect(await screen.findByText("personal-a")).toBeInTheDocument();
+    expect(hubApi.saveEnvironment).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("common.confirm"));
+    await waitFor(() =>
+      expect(hubApi.saveEnvironment).toHaveBeenCalledWith("", {
+        revision: "g1",
+        changes: { TOKEN: "updated" },
         choices: {},
       }),
     );
@@ -508,6 +577,8 @@ describe("HubPage", () => {
     const data = {
       username: "alice",
       keys: [],
+      defaults: {},
+      effective: {},
       catalog: [],
       agents: [],
       conflicts: {},
@@ -653,6 +724,9 @@ describe("HubPage", () => {
 
     expect(row).not.toBeNull();
     expect(within(row!).queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByText("nav.pluginManager")).toBeNull();
+    for (const section of ["channels", "skills", "tools", "mcp"])
+      expect(screen.queryByText("hub.resources." + section)).toBeNull();
   });
 
   it("locks the current administrator role and account status", async () => {

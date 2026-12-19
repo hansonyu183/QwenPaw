@@ -49,13 +49,20 @@ const original = {
   is_default: true,
   baseline: "initial",
 };
-it("searches by description, cancels native edits and copies only reusable settings", async () => {
-  request.mockImplementation(async (path, method) => {
-    if (path === "admin/templates/drafts")
-      return { id: "draft1", baseline: "initial" };
-    if (method === "DELETE") return;
-    return [original];
-  });
+const erp = {
+  id: "r1",
+  key: "mcp/erp",
+  enabled: true,
+  revision: "r2",
+  definition: { tools: ["query", "write"] },
+};
+it("edits grants locally and copies only saved grants with their baseline", async () => {
+  const grants = {
+    r1: { revision: "r2", enabled: true, allowed_tools: ["query"] },
+  };
+  request.mockImplementation(async (path) =>
+    path === "admin/resources" ? [erp] : [{ ...original, grants }],
+  );
   render(
     <App>
       <TemplateList />
@@ -68,29 +75,16 @@ it("searches by description, cancels native edits and copies only reusable setti
   fireEvent.change(search, { target: { value: "team" } });
   fireEvent.click(screen.getByText("hub.templates.edit"));
   const edit = within(await screen.findByRole("dialog"));
-  fireEvent.click(edit.getByText("nav.tools"));
-  const frame = edit.getByTitle("nav.tools");
-  const src = frame.getAttribute("src");
-  expect(src).toContain("draft1");
-  for (const tab of [
-    "nav.skills",
-    "hub.templates.prompt",
-    "nav.mcp",
-    "nav.channels",
-  ]) {
-    fireEvent.click(edit.getByRole("menuitem", { name: tab }));
-    expect(frame).toBeInTheDocument();
-    expect(frame).toHaveAttribute("title", tab);
-    expect(frame.getAttribute("src")).toBe(src);
-    expect(frame.getAttribute("data-pane")).toBe(tab.split(".").pop());
-  }
+  fireEvent.click(edit.getByText("nav.mcp"));
+  expect(await edit.findByRole("checkbox", { name: "query" })).toBeChecked();
+  const write = edit.getByRole("checkbox", { name: "write" });
+  expect(write).not.toBeChecked();
+  fireEvent.click(write);
+  fireEvent.click(edit.getByText("nav.skills"));
+  fireEvent.click(edit.getByText("nav.mcp"));
+  expect(edit.getByRole("checkbox", { name: "write" })).toBeChecked();
   fireEvent.click(edit.getByText("Cancel"));
-  await waitFor(() =>
-    expect(request).toHaveBeenCalledWith(
-      "admin/templates/drafts/draft1",
-      "DELETE",
-    ),
-  );
+  expect(request.mock.calls.every(([, method]) => !method)).toBe(true);
   fireEvent.click(screen.getByText("hub.templates.copy"));
   const modal = within(await screen.findByRole("dialog"));
   fireEvent.click(modal.getByText("OK"));
@@ -99,7 +93,9 @@ it("searches by description, cancels native edits and copies only reusable setti
       "admin/templates",
       "POST",
       expect.objectContaining({
-        draft_id: "draft1",
+        source: "office",
+        baseline: "initial",
+        grants,
         name: "Office hub.templates.copy",
         policy: original.policy,
         is_default: false,
@@ -204,5 +200,72 @@ it("grants a template to two users in one operation", async () => {
       template_ids: ["sales"],
       user_ids: ["alice", "bob"],
     }),
+  );
+});
+
+it("keeps shared channel behavior and job parameters while switching sections", async () => {
+  const resources = [
+    { ...erp, id: "c", key: "channel/feishu", definition: {} },
+    { ...erp, id: "s", key: "skill/manual", definition: {} },
+    {
+      ...erp,
+      id: "t",
+      key: "tool/web_search",
+      definition: { parameters: ["provider"] },
+    },
+  ];
+  request
+    .mockReset()
+    .mockImplementation(async (p) =>
+      p === "admin/resources" ? resources : [original],
+    );
+  render(
+    <App>
+      <TemplateList />
+    </App>,
+  );
+  fireEvent.click(await screen.findByText("hub.templates.edit"));
+  const edit = within(await screen.findByRole("dialog"));
+  fireEvent.click(edit.getByText("nav.channels"));
+  fireEvent.click(await edit.findByText("channel/feishu"));
+  fireEvent.change(edit.getByPlaceholderText("@bot"), {
+    target: { value: "Office:" },
+  });
+  fireEvent.click(
+    edit.getByRole("switch", { name: /channels.streamingEnabled/ }),
+  );
+  expect(edit.queryByText("channels.fieldAppSecret")).toBeNull();
+  fireEvent.click(edit.getByText("nav.skills"));
+  fireEvent.click(edit.getByText("skill/manual"));
+  fireEvent.click(edit.getByText("skills.preload"));
+  fireEvent.click(edit.getByText("nav.tools"));
+  fireEvent.click(edit.getByText("tool/web_search"));
+  fireEvent.click(edit.getByText("tools.asyncExecution"));
+  fireEvent.change(edit.getByLabelText("provider"), {
+    target: { value: "tavily" },
+  });
+  fireEvent.click(edit.getByText("OK"));
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith(
+      "admin/templates/office",
+      "PUT",
+      expect.objectContaining({
+        grants: {
+          c: {
+            enabled: true,
+            revision: "r2",
+            bot_prefix: "Office:",
+            streaming_enabled: true,
+          },
+          s: { enabled: true, revision: "r2", preload: true },
+          t: {
+            enabled: true,
+            revision: "r2",
+            async_execution: true,
+            config: { provider: "tavily" },
+          },
+        },
+      }),
+    ),
   );
 });

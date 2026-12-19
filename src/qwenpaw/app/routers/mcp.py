@@ -8,7 +8,6 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Body, HTTPException, Path, Request
 from pydantic import BaseModel, Field
 
-from ..managed_capabilities import require_unmanaged
 from ..mcp.config_service import MCPConfigService
 from ..mcp.schemas import (
     MCPAccessPolicy,
@@ -187,7 +186,6 @@ async def toggle_mcp_client(
 ) -> MCPClientInfo:
     """Toggle the enabled status of an MCP client."""
     agent = await _agent_for_request(request)
-    require_unmanaged(request)
     return await _mcp_service(agent).toggle_client(client_key)
 
 
@@ -224,7 +222,6 @@ async def update_mcp_client(
     updates: MCPClientUpdateRequest = Body(...),
 ) -> MCPClientInfo:
     """Update an existing MCP client configuration."""
-    require_unmanaged(request)
     agent = await _agent_for_request(request)
     return await _mcp_service(agent).update_client(client_key, updates)
 

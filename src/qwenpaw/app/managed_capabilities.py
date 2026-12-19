@@ -4,7 +4,7 @@
 import tempfile
 from pathlib import Path
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 
 from ..agents.skill_system.registry import (
     reconcile_workspace_manifest,
@@ -22,7 +22,8 @@ from ..agents.skill_system.store import (
     staged_skill_dir,
 )
 from ..agents.skill_system.workspace_service import SkillService
-from ..config.config import ModelSlotConfig
+from ..config.config import ModelSlotConfig, BuiltinToolConfig
+from .resource_grants import WorkspaceGrants, installed
 from ..config.utils import get_plugins_dir
 from ..drivers.storage import card_path, dump_card, list_card_paths, load_card
 from ..hub.capabilities import (
@@ -42,7 +43,7 @@ from ..plugins.settings import clear_plugin_intent, is_plugin_enabled
 from ..providers.hub_managed import PROVIDER_ID, directory
 
 
-def require_unmanaged(request):
+async def require_unmanaged(request: Request):
     if hasattr(request.app.state, "managed_capabilities"):
         raise HTTPException(403, "Managed by ZAgent")
 
@@ -90,7 +91,7 @@ def apply_plugins(config, items):
     return blocked
 
 
-def apply_services(workspace, items):
+def apply_services(workspace, items, grants):
     from ..drivers.contracts import DriverCard
 
     directory = workspace / "drivers"
@@ -106,21 +107,25 @@ def apply_services(workspace, items):
         path = card_path(directory, name, "mcp")
         card = DriverCard(**item["card"])
         card.enabled = item["enabled"]
-        if old := existing.get(path):
+        if (
+            item.get("preserve_local")
+            and not item.get("credential")
+            and (old := existing.get(path))
+        ):
             private = (
                 "env"
                 if card.endpoint.get("transport") == "stdio"
                 else "headers"
             )
-            if all(
-                old.endpoint.get(k) == v
-                for k, v in card.endpoint.items()
-                if k != private
-            ):
+            if {k: v for k, v in old.endpoint.items() if k != private} == {
+                k: v for k, v in card.endpoint.items() if k != private
+            }:
                 if private in old.endpoint:
                     card.endpoint[private] = old.endpoint[private]
                 card.credentials = old.credentials
         dump_card(card, path)
+        if grants and card.enabled:
+            grants.services[name] = card
 
 
 def apply_capabilities(app, config, profile, workspace, items):
@@ -136,15 +141,21 @@ def apply_capabilities(app, config, profile, workspace, items):
         select_model(profile, directory())
         app.state.managed_capabilities[profile.id] = set(items)
         apply_channels(profile, items, workspace)
-    apply_services(workspace, items)
+    grants = None if draft else WorkspaceGrants(profile.id, items)
+    apply_services(workspace, items, grants)
+    for name, _ in definitions(items, "tool"):
+        profile.tools.builtin_tools.setdefault(
+            name,
+            BuiltinToolConfig(name=name),
+        )
     for name, tool in profile.tools.builtin_tools.items():
         item = items.get("tool/" + name, {})
         tool.enabled = item.get("enabled", False)
         tool.async_execution = item.get("async_execution", False)
         tool.config = item.get("config", {})
-        if name == "browser" and "experimental" in tool.config:
-            config.browser.experimental = tool.config["experimental"]
     apply_skills(workspace, items)
+    if grants:
+        installed[profile.id] = grants
 
 
 def apply_channels(profile, items, workspace=None):
@@ -271,55 +282,14 @@ def read_assignments(state, agent_id):
 
 
 def export_resources():
-    from dataclasses import asdict
-    from .routers.tools import _build_tool_info
-    from .mcp_plugin_migration import configured_mcp_card
-
-    config, profile, workspace = workspace_state()
-    items = {}
-    for name, tool in profile.tools.builtin_tools.items():
-        info = _build_tool_info(tool, name)
-        if any(
-            f.type == "password" and tool.config.get(f.name)
-            for f in info.config_fields or []
-        ):
-            raise HTTPException(422, "Private tool configuration")
-        if tool.enabled or tool.config or tool.async_execution:
-            items["tool/" + name] = tool.model_dump(
-                include={"enabled", "async_execution", "config"},
-            )
+    """Only transport package bytes from the isolated installer."""
+    config, _, workspace = workspace_state()
     root = get_workspace_skills_dir(workspace)
-    for name, entry in read_skill_manifest(workspace)["skills"].items():
+    items = {}
+    for name in read_skill_manifest(workspace)["skills"]:
         path = safe_skill_dir(root, name)
         if path.is_dir():
-            items["skill/" + name] = dict(
-                archive=package(path),
-                enabled=entry["enabled"],
-                channels=entry.get("channels", ["all"]),
-                preload=entry.get("preload", False),
-                tags=entry.get("tags", []),
-                config=entry.get("config", {}),
-            )
-    for path in list_card_paths(workspace / "drivers", protocols=["mcp"]):
-        card = load_card(path)
-        if not configured_mcp_card(card):
-            continue
-        from urllib.parse import urlsplit
-
-        url = urlsplit(card.endpoint.get("url", ""))
-        if (
-            url.username is not None
-            or url.query
-            or url.fragment
-            or card.credentials
-            or card.endpoint.get("env")
-            or card.endpoint.get("headers")
-        ):
-            raise HTTPException(422, "Private MCP configuration")
-        items["mcp/" + card.name] = dict(
-            card=asdict(card),
-            enabled=card.enabled,
-        )
+            items["skill/" + name] = dict(archive=package(path))
     for manifest, path in discover_plugins([get_plugins_dir()]).plugins:
         if (
             manifest.plugin_type in {PluginType.CHANNEL, PluginType.TOOL}
@@ -327,7 +297,7 @@ def export_resources():
         ):
             items["plugin/" + manifest.id] = dict(
                 archive=package(path),
-                enabled=is_plugin_enabled(config.plugins.get(manifest.id, {})),
+                enabled=is_plugin_enabled(config.plugins.get(manifest.id)),
             )
     return items
 

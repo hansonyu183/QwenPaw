@@ -107,6 +107,9 @@ def require_personal_route(
         "mcp-plugin",
         "drivers",
         "skill-pool",
+        "plugins",
+        "market",
+        "marketplace",
     }:
         raise HTTPException(403, "Managed by ZAgent")
     if (

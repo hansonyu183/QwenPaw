@@ -138,6 +138,16 @@ class PolicyGuardedTool:
                     from ..plugins._shell import function_call
 
                     sdk_methods["call"] = function_call
+            grants = kwargs.pop("workspace_grants", None)
+            keys = kwargs.pop("resource_keys", ())
+            if grants:
+                invoke = sdk_methods.get("call", FunctionTool.call)
+
+                async def guarded_call(tool, **arguments):
+                    await grants.require(*keys)
+                    return await invoke(tool, **arguments)
+
+                sdk_methods["call"] = guarded_call
             real_cls = type(
                 "PolicyGuardedTool",
                 (FunctionTool,),

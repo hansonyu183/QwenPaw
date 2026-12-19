@@ -15,12 +15,58 @@ export function MCPConnectionEditor({
   onChange: (value: string) => void;
 }) {
   const { t } = useTranslation();
-  const id = useId();
   const [advanced, setAdvanced] = useState(false);
   const config = readConnection(value);
   const error = connectionError(config);
   const set = (key: string, next: unknown) =>
     onChange(JSON.stringify({ ...config, [key]: next }, null, 2));
+  return (
+    <div className={styles.editor}>
+      <div className={styles.toolbar}>
+        <span>{String(config?.key ?? "")}</span>
+        <Button
+          data-settings-open={!advanced ? "mcp-json" : undefined}
+          type="text"
+          icon={
+            advanced ? <SlidersHorizontal size={16} /> : <Code2 size={16} />
+          }
+          onClick={() => setAdvanced(!advanced)}
+          disabled={advanced && !config}
+        >
+          {t(advanced ? "common.configure" : "common.advancedSettings")}
+        </Button>
+      </div>
+      {(advanced || !config) && (
+        <p className={styles.hint}>{t("mcp.maskedFieldHint")}</p>
+      )}
+      {advanced || !config ? (
+        <Input.TextArea
+          aria-label="JSON"
+          data-settings-target="settingsCenter.mcpJsonConfig"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          autoSize={{ minRows: 10, maxRows: 20 }}
+          className={styles.json}
+        />
+      ) : (
+        <MCPConnectionFields config={config} set={set} identity />
+      )}
+      {error && <Alert type="error" message={t(error)} />}
+    </div>
+  );
+}
+
+export function MCPConnectionFields({
+  config,
+  set,
+  identity = false,
+}: {
+  config: Record<string, unknown>;
+  set: (key: string, next: unknown) => void;
+  identity?: boolean;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
   const field = (key: string, label: string, multiline = false) => (
     <div
       className={styles.field}
@@ -54,65 +100,34 @@ export function MCPConnectionEditor({
     </div>
   );
   return (
-    <div className={styles.editor}>
-      <div className={styles.toolbar}>
-        <span>{String(config?.key ?? "")}</span>
-        <Button
-          data-settings-open={!advanced ? "mcp-json" : undefined}
-          type="text"
-          icon={
-            advanced ? <SlidersHorizontal size={16} /> : <Code2 size={16} />
-          }
-          onClick={() => setAdvanced(!advanced)}
-          disabled={advanced && !config}
-        >
-          {t(advanced ? "common.configure" : "common.advancedSettings")}
-        </Button>
-      </div>
-      {(advanced || !config) && (
-        <p className={styles.hint}>{t("mcp.maskedFieldHint")}</p>
-      )}
-      {advanced || !config ? (
-        <Input.TextArea
-          aria-label="JSON"
-          data-settings-target="settingsCenter.mcpJsonConfig"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          autoSize={{ minRows: 10, maxRows: 20 }}
-          className={styles.json}
+    <>
+      {identity && field("name", t("mcp.form.name"))}
+      <div className={styles.field}>
+        <label>{t("mcp.form.transport")}</label>
+        <Segmented
+          block
+          aria-label={t("mcp.form.transport")}
+          value={String(config.transport)}
+          options={[
+            { value: "stdio", label: "Stdio" },
+            {
+              value: "streamable_http",
+              label: <span title="Streamable HTTP">HTTP</span>,
+            },
+            { value: "sse", label: "SSE" },
+          ]}
+          onChange={(next) => set("transport", next)}
         />
-      ) : (
+      </div>
+      {config.transport === "stdio" ? (
         <>
-          {field("name", t("mcp.form.name"))}
-          <div className={styles.field}>
-            <label>{t("mcp.form.transport")}</label>
-            <Segmented
-              block
-              aria-label={t("mcp.form.transport")}
-              value={String(config.transport)}
-              options={[
-                { value: "stdio", label: "Stdio" },
-                {
-                  value: "streamable_http",
-                  label: <span title="Streamable HTTP">HTTP</span>,
-                },
-                { value: "sse", label: "SSE" },
-              ]}
-              onChange={(next) => set("transport", next)}
-            />
-          </div>
-          {config.transport === "stdio" ? (
-            <>
-              {field("command", t("mcp.form.command"))}
-              {field("args", `${t("acp.args")} · ${t("acp.argsHelp")}`, true)}
-            </>
-          ) : (
-            field("url", t("mcp.form.url"))
-          )}
-          {field("description", t("mcp.form.description"))}
+          {field("command", t("mcp.form.command"))}
+          {field("args", `${t("acp.args")} · ${t("acp.argsHelp")}`, true)}
         </>
+      ) : (
+        field("url", t("mcp.form.url"))
       )}
-      {error && <Alert type="error" message={t(error)} />}
-    </div>
+      {identity && field("description", t("mcp.form.description"))}
+    </>
   );
 }

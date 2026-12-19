@@ -1,6 +1,9 @@
 import type { HubRuntime } from "../../api/modules/hub";
 
+import type { ResourceSection } from "./governance/resources";
+
 export type Section =
+  | ResourceSection
   | "models"
   | "overview"
   | "runtimes"

@@ -14,6 +14,7 @@ import httpx
 from ....config.context import get_current_workspace_dir
 from ....drivers.credentials.store import AsyncCredentialStore
 from ....drivers.credentials.types import CredentialRecord
+from ....providers.hub_managed import hub_mode
 from .base import SearchProvider, _post
 from .credentials import read_optional_api_key
 
@@ -77,7 +78,7 @@ class AnySearchProvider(SearchProvider):
                 payload=payload,
             )
         except httpx.HTTPStatusError as exc:
-            if exc.response.status_code == 402:
+            if exc.response.status_code == 402 and not hub_mode():
                 data = await self._handle_quota_exceeded(
                     exc.response,
                     headers,

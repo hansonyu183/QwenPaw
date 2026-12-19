@@ -4774,6 +4774,25 @@
     }
   },
   "hub": {
+    "resources": {
+      "pluginDraft": "安装、升级、启停和卸载操作仅修改临时草稿。保存后才会应用到平台和受影响的运行实例。",
+      "channels": "频道管理",
+      "skills": "技能管理",
+      "tools": "工具管理",
+      "mcp": "MCP 管理",
+      "impact": "引用与变更影响",
+      "upgrade": "升级",
+      "publicConfig": "公共参数（JSON）",
+      "parameters": "模板可覆盖的参数名",
+      "noSecrets": "公共配置请勿填写密钥。连接目标或认证方式变更后，请重新配置凭证。",
+      "none": "无认证",
+      "platform": "平台统一认证",
+      "user": "用户独立认证",
+      "dependencies": "依赖",
+      "missing": "缺少资源或凭证",
+      "credentials": "个人凭证",
+      "rotate": "保存将替换此资源的全部凭证，并重启受影响的运行中实例。"
+    },
     "capabilities": {
       "models": "可用模型（未设置时沿用组织授权）",
       "defaultModel": "模板默认模型",
@@ -5432,6 +5451,13 @@
       }
     },
     "environment": {
+      "global": "全局默认值",
+      "user": "用户覆盖",
+      "builtin": "内置默认值",
+      "browser": "使用新版浏览器引擎（关闭后使用旧版）",
+      "preview": "保存将重启 {{count}} 个实例",
+      "inherit": "恢复继承",
+      "globalImpact": "仅重启生效值变化的运行实例。保存前会列出受影响的实例，已停止的实例下次启动时加载。",
       "restart": "重启",
       "impact": "该用户的所有 Agent 共享这些变量。保存会重启运行中的实例并中断当前任务，已停止的实例下次启动时加载。",
       "conflict": "旧变量存在不同值或仅限单个实例。请逐项选择要共享的来源，或删除该变量。"
