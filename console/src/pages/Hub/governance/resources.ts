@@ -31,6 +31,7 @@ export interface Resource {
   key: string;
   revision: string;
   enabled: boolean;
+  global_enabled: boolean;
   definition: Definition;
   templates: { id: string; name: string }[];
   user_count: number;

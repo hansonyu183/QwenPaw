@@ -31,6 +31,7 @@ import { useGovernanceSave } from "./useGovernanceSave";
 import { ChannelSettings } from "./ChannelSettings";
 import { CredentialEditor } from "./ResourceCredentials";
 import styles from "./governance.module.less";
+import dialogs from "../dialogs.module.less";
 
 function Impact({ item }: { item: Resource }) {
   const { t } = useTranslation();
@@ -104,11 +105,11 @@ function ResourceEditor({
   };
   return (
     <Modal
+      className={dialogs.editor}
       open
-      width={660}
+      width="min(860px, 92vw)"
       centered
       title={item?.key ?? t("common.create")}
-      styles={{ body: { maxHeight: "70dvh", overflowY: "auto" } }}
       onCancel={close}
       onOk={() => form.submit()}
       okText={t("common.save")}
@@ -272,9 +273,10 @@ function PackageImport({
   }, [message, close, plugins]);
   return (
     <Modal
+      className={dialogs.editor}
       open
       centered
-      width="90vw"
+      width="94vw"
       title={item?.key ?? t(plugins ? "nav.pluginManager" : "nav.import")}
       onCancel={() => !busy && close()}
       maskClosable={false}
@@ -319,6 +321,7 @@ export default function ResourceManagement({
   const { resources, load } = useResources();
   const [query, setQuery] = useState("");
   const kind = kinds[section];
+  const supportsGlobal = kind === "skill" || kind === "tool" || kind === "mcp";
   const [editing, setEditing] = useState<Resource | "new">();
   const [importing, setImporting] = useState<Resource | "new">();
   const stopImport = useCallback(() => setImporting(undefined), []);
@@ -345,7 +348,11 @@ export default function ResourceManagement({
             onChange={(e) => setQuery(e.target.value)}
           />
           {section === "mcp" && (
-            <Button type="primary" onClick={() => setEditing("new")}>
+            <Button
+              type="primary"
+              disabled={busy}
+              onClick={() => setEditing("new")}
+            >
               {t("common.create")}
             </Button>
           )}
@@ -357,6 +364,15 @@ export default function ResourceManagement({
           <Button onClick={load}>{t("common.refresh")}</Button>
         </Flex>
       </div>
+      {supportsGlobal && (
+        <Alert
+          type="info"
+          showIcon
+          message={
+            t("hub.resources.globalHint") + " " + t("hub.templates.restart")
+          }
+        />
+      )}
       <Table<Resource>
         rowKey="id"
         scroll={{ x: 650 }}
@@ -383,15 +399,55 @@ export default function ResourceManagement({
             ),
           },
           {
-            title: t("hub.resources.impact"),
-            render: (_, item) => <Impact item={item} />,
+            title: t("hub.resources.global"),
+            hidden: !supportsGlobal,
+            render: (_, item) => (
+              <Switch
+                aria-label={t("hub.resources.global") + " · " + item.key}
+                checked={item.global_enabled}
+                disabled={
+                  busy ||
+                  (kind === "mcp" &&
+                    !item.global_enabled &&
+                    !item.definition.tools?.length)
+                }
+                onChange={(global_enabled) =>
+                  submit(resourcesPath + "/" + item.id + "/global", "PUT", {
+                    revision: item.revision,
+                    global_enabled,
+                  })
+                }
+              />
+            ),
+          },
+          {
+            title: t(
+              supportsGlobal ? "hub.resources.usage" : "hub.resources.impact",
+            ),
+            render: (_, item) => (
+              <>
+                {supportsGlobal && item.enabled && (
+                  <strong>
+                    {t(
+                      item.global_enabled
+                        ? "hub.resources.allAgents"
+                        : "hub.resources.byTemplate",
+                    )}
+                  </strong>
+                )}
+                {kind === "mcp" && !item.definition.tools?.length && (
+                  <div>{t("mcp.noTools")}</div>
+                )}
+                <Impact item={item} />
+              </>
+            ),
           },
           {
             title: t("common.actions"),
             hidden: section === "plugins",
             render: (_, item) => (
               <Flex gap={6} wrap>
-                <Button onClick={() => setEditing(item)}>
+                <Button disabled={busy} onClick={() => setEditing(item)}>
                   {t("common.edit")}
                 </Button>
                 {section === "skills" && (
@@ -430,6 +486,7 @@ export default function ResourceManagement({
                       danger
                       disabled={
                         busy ||
+                        item.global_enabled ||
                         !!item.templates.length ||
                         item.key === "channel/console" ||
                         resources.some(

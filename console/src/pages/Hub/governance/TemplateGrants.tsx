@@ -83,6 +83,9 @@ export default function TemplateGrants({
   const channels = resources
     .filter((r) => r.enabled && r.key.startsWith("channel/"))
     .map((r) => r.key.slice(8));
+  const globalKeys = new Set(
+    resources.filter((item) => item.global_enabled).map((item) => item.key),
+  );
   const kind = kinds[section as ResourceSection];
   if (!kind) return null;
   return (
@@ -96,10 +99,14 @@ export default function TemplateGrants({
       />
       {resources
         .filter(
-          (item) => item.key.startsWith(kind + "/") && matches(item, query),
+          (item) =>
+            item.key.startsWith(kind + "/") &&
+            (item.global_enabled || !globalKeys.has(item.key)) &&
+            matches(item, query),
         )
         .map((item) => {
           const grant = value[item.id];
+          const editable = !item.global_enabled && !!grant;
           const { enabled, revision, ...behavior } = grant ?? {};
           function update(patch: Partial<Grant>) {
             onChange?.({ ...value, [item.id]: { ...grant, ...patch } });
@@ -107,25 +114,34 @@ export default function TemplateGrants({
           return (
             <div key={item.id} className={styles.card}>
               <Flex align="center" justify="space-between" wrap gap={8}>
-                <Checkbox
-                  checked={!!grant}
-                  disabled={!item.enabled && !grant}
-                  onChange={({ target }) => {
-                    const next = { ...value };
-                    if (target.checked)
-                      next[item.id] = {
-                        revision: item.revision,
-                        enabled: true,
-                        ...(kind === "mcp" && { allowed_tools: [] }),
-                      };
-                    else delete next[item.id];
-                    onChange?.(next);
-                  }}
-                >
-                  {item.key}
-                </Checkbox>
+                {item.global_enabled ? (
+                  <>
+                    <strong>{item.key}</strong>
+                    <Tag color={item.enabled ? "blue" : "default"}>
+                      {t("hub.resources.global")}
+                    </Tag>
+                  </>
+                ) : (
+                  <Checkbox
+                    checked={!!grant}
+                    disabled={!item.enabled && !grant}
+                    onChange={({ target }) => {
+                      const next = { ...value };
+                      if (target.checked)
+                        next[item.id] = {
+                          revision: item.revision,
+                          enabled: true,
+                          ...(kind === "mcp" && { allowed_tools: [] }),
+                        };
+                      else delete next[item.id];
+                      onChange?.(next);
+                    }}
+                  >
+                    {item.key}
+                  </Checkbox>
+                )}
                 {!item.enabled && <Tag>{t("common.disabled")}</Tag>}
-                {grant && (
+                {editable && (
                   <Switch
                     aria-label={t("common.enable")}
                     disabled={!item.enabled || item.key === "channel/console"}
@@ -139,7 +155,7 @@ export default function TemplateGrants({
                   .filter(Boolean)
                   .join(" · ")}
               </p>
-              {grant && item.enabled && (
+              {editable && item.enabled && (
                 <>
                   {kind === "mcp" && !item.definition.tools?.length && (
                     <p>{t("mcp.noTools")}</p>

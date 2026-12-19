@@ -6,6 +6,8 @@ Each user's Agents share one runtime. Open Plugin Management to install, upgrade
 
 Set a message prefix and tool display defaults under Channels. A role template can override individual fields or restore inheritance for the whole channel. Each Agent keeps its own account, access list and on/off preference. The official catalog lists compatible remote versions. Bundled plugins remain available offline.
 
+Turning on Global under Skills, Tools or MCP also enables the resource for all current and future Agents. Only platform administrators can configure it at the platform level. Existing role parameters and narrower MCP tool lists still apply. Turning Global off restores template grants and editing without changing the enabled state. Disabling a resource blocks all Agents. MCP requires an explicit tool list. Discovery never expands it. Personal credentials remain private to each user.
+
 ## Deployment
 
 QwenPaw Hub lets a team use QwenPaw on a shared server. Team members sign in at one address, but each person gets their own QwenPaw with separate workspaces, settings, credentials, and conversations.

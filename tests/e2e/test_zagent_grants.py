@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Observe Hub MCP admission at the model and an actual stdio peer."""
+"""Verify Hub resource grants against Local runtimes and actual MCP peers."""
 import os
 import sys
+from contextlib import contextmanager
 from uuid import uuid4
 
 import httpx
@@ -20,11 +21,15 @@ mcp = FastMCP("lab")
 @mcp.tool()
 def process_info() -> str:
     # Report an identity marker, never the credential.
-    return "peer:" + ("one" if os.getenv("LAB_KEY") == "first" else "two")
+    return "peer:" + {"first": "one", "second": "two"}.get(os.getenv("LAB_KEY"), "missing")
 
 @mcp.tool()
 def new_operation() -> str:
     return "new-operation"
+
+@mcp.tool()
+def future_operation() -> str:
+    return "undisclosed"
 
 mcp.run(transport="stdio")
 """
@@ -60,11 +65,9 @@ def runtime(tmp_path):
         yield owner, calls, hub
 
 
-def test_managed_mcp_credentials_and_scope(runtime):
-    owner, calls, _ = runtime
-    resources = "hub/admin/resources"
-    service = owner.call(
-        resources,
+def create_lab(owner, allowed):
+    return owner.call(
+        "hub/admin/resources",
         dict(
             key="mcp/lab",
             definition=dict(
@@ -74,10 +77,28 @@ def test_managed_mcp_credentials_and_scope(runtime):
                     command=sys.executable,
                     args=["-c", PEER],
                 ),
-                tools=["process_info"],
+                tools=allowed,
             ),
         ),
     )
+
+
+def set_lab_key(admin, service, member, key):
+    path = f"hub/admin/resources/{service['id']}/credentials/{member.uid}"
+    result = admin.call(
+        path,
+        dict(
+            revision=admin.call(path)["revision"],
+            values=None if key is None else dict(LAB_KEY=key),
+        ),
+        "PUT",
+    )
+    assert "LAB_KEY" not in str(result)
+
+
+def test_managed_mcp_credentials_and_scope(runtime):
+    owner, calls, _ = runtime
+    service = create_lab(owner, ["process_info"])
     templates = "hub/admin/templates"
     (template,) = owner.call(templates)
     owner.call(
@@ -95,24 +116,29 @@ def test_managed_mcp_credentials_and_scope(runtime):
         "PUT",
     )
 
-    def credential(values):
-        path = resources + "/" + service["id"] + "/credentials/" + owner.uid
-        result = owner.call(
-            path,
-            dict(revision=owner.call(path)["revision"], values=values),
-            "PUT",
-        )
-        assert "LAB_KEY" not in str(result)
-
     assert "lab__process_info" not in tools(owner.chat(calls, "Flash")[0])
     for value, marker in (("first", "one"), ("second", "two")):
-        credential(dict(LAB_KEY=value))
+        set_lab_key(owner, service, owner, value)
         observed = owner.chat(calls, "Flash", "CALL_PEER")
         assert "lab__process_info" in tools(observed[0])
         assert "lab__new_operation" not in tools(observed[0])
         assert "peer:" + marker in str(observed)
-    credential(None)
+    set_lab_key(owner, service, owner, None)
     assert "lab__process_info" not in tools(owner.chat(calls, "Flash")[0])
+
+
+@contextmanager
+def unavailable_sync(hub, monkeypatch):
+    submit = hub.state.runtime_service.submit
+
+    def fail_sync(operation, *args, **kwargs):
+        if operation == "sync":
+            raise OSError("restart unavailable")
+        return submit(operation, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(hub.state.runtime_service, "submit", fail_sync)
+        yield
 
 
 def test_skill_credentials_are_scoped_to_an_authorized_skill(
@@ -176,15 +202,7 @@ Use cwd skills/manual to run the manual.
         observed = owner.chat(calls, "Flash", request)
         assert marker in str(observed[-1]["messages"][-1])
         assert secret not in str(observed)
-    submit = hub.state.runtime_service.submit
-
-    def fail_sync(operation, *args, **kwargs):
-        if operation == "sync":
-            raise OSError("restart unavailable")
-        return submit(operation, *args, **kwargs)
-
-    with monkeypatch.context() as patch:
-        patch.setattr(hub.state.runtime_service, "submit", fail_sync)
+    with unavailable_sync(hub, monkeypatch):
         result = owner.client.put(
             "/api/" + path,
             headers=owner.headers,
@@ -286,3 +304,147 @@ async def test_http_peer_sessions_follow_agent_grants(
             "hub/runtimes/" + admin.runtime()["runtime_id"] + "/stop",
             {},
         )
+
+
+def set_global(admin, resource, enabled):
+    updated = admin.call(
+        f"hub/admin/resources/{resource['id']}/global",
+        dict(revision=resource["revision"], global_enabled=enabled),
+        "PUT",
+    )
+    assert updated["global_enabled"] is enabled
+    return updated
+
+
+def test_global_mcp_follows_user_credentials_and_role_scope(runtime):
+    admin, calls, _ = runtime
+
+    def lab_tools(observed):
+        return {t for t in tools(observed[0]) if t.startswith("lab__")}
+
+    lab = create_lab(admin, ["process_info", "new_operation"])
+    restricted = admin.call(
+        "hub/admin/templates",
+        dict(
+            name="Restricted",
+            language="en",
+            prompt="Team",
+            grants={
+                lab["id"]: dict(
+                    revision=lab["revision"],
+                    enabled=True,
+                    allowed_tools=["new_operation"],
+                ),
+            },
+        ),
+    )["id"]
+
+    set_lab_key(admin, lab, admin, "first")
+    lab = set_global(admin, lab, True)
+    observed = admin.chat(calls, "Flash", "CALL_PEER")
+    assert "peer:one" in str(observed)
+    assert lab_tools(observed) == {"lab__process_info", "lab__new_operation"}
+
+    login = dict(username="alice", password=uuid4().hex)
+    admin.call("hub/admin/users", login)
+    user = Member(
+        admin.client,
+        admin.client.post("/api/auth/login", json=login)
+        .raise_for_status()
+        .json(),
+    )
+    admin.environment(user, NO_PROXY="127.0.0.1,localhost")
+    assert not lab_tools(user.chat(calls, "Flash"))
+    set_lab_key(admin, lab, user, "second")
+    assert "peer:two" in str(user.chat(calls, "Flash", "CALL_PEER"))
+    other = admin.call(
+        "hub/agents",
+        dict(name="Future", template_id=restricted, grant=True),
+    )["agent_id"]
+    admin.headers["X-Hub-Agent-Id"] = other
+    denied = admin.chat(calls, "Flash", "CALL_PEER")
+    assert lab_tools(denied) == {"lab__new_operation"}
+    assert "peer:" not in str(denied)
+
+    set_global(admin, lab, False)
+    assert lab_tools(admin.chat(calls, "Flash")) == {"lab__new_operation"}
+    revoked = user.chat(calls, "Flash", "CALL_PEER")
+    assert not lab_tools(revoked)
+    assert "peer:" not in str(revoked)
+
+
+def test_global_resources_follow_shared_runtime_lifecycle(
+    runtime,
+    monkeypatch,
+):
+    admin, calls, hub = runtime
+    resources = "hub/admin/resources"
+    reader = next(
+        r for r in admin.call(resources) if r["key"] == "tool/read_file"
+    )
+    skill = admin.call(
+        resources,
+        dict(
+            key="skill/manual",
+            definition=dict(
+                content="---\nname: manual\ndescription: Team manual\n---\nHello",
+            ),
+        ),
+    )
+    first = admin.agent()
+    admin.call(
+        "hub/agents",
+        dict(name="Second", template_id=first["template_id"]),
+    )
+    assert "read_file" not in tools(admin.chat(calls, "Flash")[0])
+    shared = admin.runtime()
+    runtime_id = shared["runtime_id"]
+    service = hub.state.runtime_service
+    original = service.submit
+    restarts = []
+
+    def count(operation, target, **kwargs):
+        if operation == "sync":
+            restarts.append(target)
+        return original(operation, target, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(service, "submit", count)
+        reader = set_global(admin, reader, True)
+    assert restarts == [runtime_id]
+    assert admin.runtime()["pid"] != shared["pid"]
+    agents = admin.call("hub/agents")["agents"]
+    assert len(agents) == 2 and all(a["sync"] == "verified" for a in agents)
+    admin.headers["X-Hub-Agent-Id"] = agents[-1]["agent_id"]
+    marker = uuid4().hex
+    admin.call("workspace/files/PROFILE.md", dict(content=marker), "PUT")
+
+    def read_profile(allowed):
+        observed = admin.chat(calls, "Flash", "CALL_READ OTHER")
+        assert ("read_file" in tools(observed[0])) is allowed
+        outputs = [
+            m for c in observed for m in c["messages"] if m["role"] == "tool"
+        ]
+        assert (marker in str(outputs)) is allowed
+
+    read_profile(True)
+    before = admin.runtime()["pid"]
+    with unavailable_sync(hub, monkeypatch):
+        result = admin.client.put(
+            f"/api/{resources}/{reader['id']}/global",
+            headers=admin.headers,
+            json=dict(revision=reader["revision"], global_enabled=False),
+        )
+        assert result.status_code == 503 and result.json()["detail"]["saved"]
+    assert admin.runtime()["pid"] == before
+    read_profile(False)
+
+    path = f"hub/runtimes/{runtime_id}/"
+    admin.call(path + "stop", {})
+    skill = set_global(admin, skill, True)
+    assert admin.runtime()["state"] == "stopped"
+    admin.call(path + "start", {})
+    read_profile(False)
+    assert "manual" in [s["name"] for s in admin.call("console/skills")]
+    set_global(admin, skill, False)
+    assert "manual" not in [s["name"] for s in admin.call("console/skills")]

@@ -20,6 +20,7 @@ import {
   EnvironmentName,
   validVariableName,
 } from "../Settings/Environments/EnvironmentName";
+import dialogs from "./dialogs.module.less";
 
 type Row = { key: string; value?: string | null; added?: boolean };
 
@@ -111,7 +112,13 @@ export default function EnvironmentModal({
       modal.confirm({
         title: t("hub.environment.preview", { count: targets.length }),
         content: (
-          <div style={{ maxHeight: "45dvh", overflowY: "auto" }}>
+          <div
+            style={{
+              maxHeight: "45dvh",
+              overflowWrap: "anywhere",
+              overflowY: "auto",
+            }}
+          >
             {targets.map((id) => (
               <div key={id}>{id}</div>
             ))}
@@ -147,11 +154,11 @@ export default function EnvironmentModal({
   };
   return (
     <Modal
+      className={dialogs.editor}
       open
       title={t("nav.environments")}
-      width={860}
+      width="min(1200px, 92vw)"
       centered
-      styles={{ body: { maxHeight: "70dvh", overflowY: "auto" } }}
       onCancel={onClose}
       closable={!busy}
       keyboard={!busy}
@@ -246,10 +253,10 @@ export default function EnvironmentModal({
               <Alert type="error" message={t("hub.environment.conflict")} />
             )}
             {Object.entries(data.conflicts).map(([key, sources]) => (
-              <Flex key={key} align="center" gap={8}>
+              <Flex wrap key={key} align="center" gap={8}>
                 <code>{key}</code>
                 <Select
-                  style={{ flex: 1 }}
+                  style={{ flex: 1, minWidth: 180 }}
                   disabled={busy}
                   aria-label={key}
                   value={
@@ -278,10 +285,8 @@ export default function EnvironmentModal({
               const update = (patch: Partial<Row>) =>
                 setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
               return (
-                <Flex key={i} gap={8} align="center">
-                  <div
-                    style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}
-                  >
+                <div className={dialogs.variableRow} key={i}>
+                  <div className={dialogs.variableName}>
                     {added ? (
                       <Input
                         disabled={busy}
@@ -318,7 +323,7 @@ export default function EnvironmentModal({
                   {spec ? (
                     <Input
                       aria-label={key}
-                      style={{ flex: 1 }}
+                      className={dialogs.variableValue}
                       disabled={busy || value === null}
                       value={
                         value === null
@@ -330,55 +335,59 @@ export default function EnvironmentModal({
                       }
                     />
                   ) : (
-                    <>
-                      <Input.Password
-                        style={{ flex: 1 }}
-                        aria-label={key || t("environments.value")}
-                        autoComplete="new-password"
-                        disabled={busy || value === null}
-                        placeholder={
-                          value === null
-                            ? inherited || t("environments.deleteVariable")
-                            : value === ""
-                            ? t("environments.emptyValue")
-                            : current
-                            ? current.value
-                            : t("environments.valuePlaceholder")
-                        }
-                        value={value ?? ""}
-                        onChange={(e) => update({ value: e.target.value })}
-                      />
+                    <Input.Password
+                      className={dialogs.variableValue}
+                      aria-label={key || t("environments.value")}
+                      autoComplete="new-password"
+                      disabled={busy || value === null}
+                      placeholder={
+                        value === null
+                          ? inherited || t("environments.deleteVariable")
+                          : value === ""
+                          ? t("environments.emptyValue")
+                          : current
+                          ? current.value
+                          : t("environments.valuePlaceholder")
+                      }
+                      value={value ?? ""}
+                      onChange={(e) => update({ value: e.target.value })}
+                    />
+                  )}
+                  <Flex wrap gap={8} justify="end">
+                    {!spec && (
                       <Button
                         disabled={busy || value === null}
                         onClick={() => update({ value: "" })}
                       >
                         {t("environments.emptyValue")}
                       </Button>
-                    </>
-                  )}
-                  <Button
-                    danger={!inherited && value !== null}
-                    disabled={
-                      busy || (!added && !configured && value === undefined)
-                    }
-                    onClick={() =>
-                      added
-                        ? setRows(rows.filter((_, j) => i !== j))
-                        : update({
-                            value:
-                              value === null || !configured ? undefined : null,
-                          })
-                    }
-                  >
-                    {t(
-                      value === null
-                        ? "common.cancel"
-                        : inherited
-                        ? "hub.environment.inherit"
-                        : "common.delete",
                     )}
-                  </Button>
-                </Flex>
+                    <Button
+                      danger={!inherited && value !== null}
+                      disabled={
+                        busy || (!added && !configured && value === undefined)
+                      }
+                      onClick={() =>
+                        added
+                          ? setRows(rows.filter((_, j) => i !== j))
+                          : update({
+                              value:
+                                value === null || !configured
+                                  ? undefined
+                                  : null,
+                            })
+                      }
+                    >
+                      {t(
+                        value === null
+                          ? "common.cancel"
+                          : inherited
+                          ? "hub.environment.inherit"
+                          : "common.delete",
+                      )}
+                    </Button>
+                  </Flex>
+                </div>
               );
             })}
             <Button
@@ -391,16 +400,8 @@ export default function EnvironmentModal({
             {data.catalog
               .filter((s) => !s.editable)
               .map((spec) => (
-                <Flex
-                  key={spec.key}
-                  gap={8}
-                  wrap
-                  align="center"
-                  style={{ marginTop: 10 }}
-                >
-                  <code style={{ flex: 1, overflowWrap: "anywhere" }}>
-                    {spec.key}
-                  </code>
+                <div key={spec.key} className={dialogs.variableRow}>
+                  <code>{spec.key}</code>
                   <Tag>
                     {t("environments.source.default")} {spec.default}
                   </Tag>
@@ -410,7 +411,7 @@ export default function EnvironmentModal({
                         spec.readonly_reason_code,
                     )}
                   </small>
-                </Flex>
+                </div>
               ))}
           </>
         )}

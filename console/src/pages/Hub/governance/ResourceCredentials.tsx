@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { governanceRequest as request } from "@/api/modules/hubGovernance";
 import { resourcesPath, useResources, type Resource } from "./resources";
 import { useGovernanceSave } from "./useGovernanceSave";
+import dialogs from "../dialogs.module.less";
 
 export function CredentialEditor({
   item,
@@ -45,6 +46,9 @@ export function CredentialEditor({
     submit(path, "PUT", { revision: status?.revision, values });
   return (
     <Modal
+      centered
+      width="min(800px, 92vw)"
+      className={dialogs.editor}
       open
       title={item.key + " · " + uid}
       onCancel={() => !busy && close()}
@@ -96,7 +100,7 @@ export function CredentialEditor({
             {(fields, { add, remove }) => (
               <>
                 {fields.map(({ key, name }) => (
-                  <Flex gap={8} key={key}>
+                  <div className={dialogs.credentialRow} key={key}>
                     <Form.Item
                       name={[name, "name"]}
                       rules={[{ required: true, pattern: /^[\w.-]+$/ }]}
@@ -109,7 +113,6 @@ export function CredentialEditor({
                     <Form.Item
                       name={[name, "value"]}
                       rules={[{ required: true }]}
-                      style={{ flex: 1 }}
                     >
                       <Input.Password
                         autoComplete="new-password"
@@ -122,7 +125,7 @@ export function CredentialEditor({
                     >
                       {t("environments.deleteRow")}
                     </Button>
-                  </Flex>
+                  </div>
                 ))}
                 <Button onClick={() => add()}>
                   {t("environments.insertRowBelow")}
@@ -144,7 +147,16 @@ export function PersonalCredentials({ uid }: { uid: string }) {
     <Flex wrap gap={10}>
       {!personal.length && <Empty />}
       {personal.map((resource) => (
-        <Button key={resource.id} onClick={() => setItem(resource)}>
+        <Button
+          style={{
+            maxWidth: "100%",
+            whiteSpace: "normal",
+            overflowWrap: "anywhere",
+            height: "auto",
+          }}
+          key={resource.id}
+          onClick={() => setItem(resource)}
+        >
           <span>{resource.key}</span> · {resource.id.slice(0, 8)}
         </Button>
       ))}

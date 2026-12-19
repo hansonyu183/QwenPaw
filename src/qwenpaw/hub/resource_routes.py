@@ -20,6 +20,7 @@ from .resources import (
     check_parameters,
     digest,
     insert,
+    project,
     public_config,
     service_config,
 )
@@ -34,6 +35,11 @@ class Update(StrictBody):
     revision: str
     enabled: bool
     definition: dict
+
+
+class GlobalChange(StrictBody):
+    revision: str
+    global_enabled: bool
 
 
 class Import(StrictBody):
@@ -67,16 +73,16 @@ def inventory(db):
     ):
         rows[rid]["templates"].append(dict(id=tid, name=name))
     for rid, count in db.execute(
-        "SELECT j.key,count(DISTINCT user_id) FROM hub_grants JOIN hub_template_resources USING(template_id) "
-        "JOIN json_each(resources) j GROUP BY j.key",
+        "SELECT s.id,count(DISTINCT user_id) FROM hub_grants JOIN hub_resource_scope s USING(template_id) "
+        "GROUP BY s.id",
     ):
         rows[rid]["user_count"] = count
     for rid, count, restarts in db.execute(
-        "SELECT j.key,count(*),json_group_array(DISTINCT u.runtime_id) FILTER "
-        "(WHERE p.enabled AND r.observed_state='running' AND json_extract(j.value,'$.enabled')) "
-        "FROM hub_agents a JOIN hub_template_resources USING(template_id) JOIN json_each(resources) j "
+        "SELECT s.id,count(*),json_group_array(DISTINCT u.runtime_id) FILTER "
+        "(WHERE p.enabled AND r.observed_state='running' AND s.selected) "
+        "FROM hub_agents a JOIN hub_resource_scope s USING(template_id) "
         "LEFT JOIN hub_agent_policies p USING(agent_id) LEFT JOIN hub_user_runtimes u ON u.user_id=a.user_id "
-        "LEFT JOIN runtimes r ON u.runtime_id=r.runtime_id GROUP BY j.key",
+        "LEFT JOIN runtimes r ON u.runtime_id=r.runtime_id GROUP BY s.id",
     ):
         rows[rid].update(
             agent_count=count,
@@ -148,12 +154,20 @@ def targets(db, rid, owner=None):
     return [
         r[0]
         for r in db.execute(
-            "SELECT agent_id FROM hub_agent_policies JOIN hub_template_resources USING(template_id) "
-            "JOIN json_each(resources) j WHERE j.key=? AND json_extract(j.value,'$.enabled') AND enabled "
+            "SELECT agent_id FROM hub_agent_policies JOIN hub_resource_scope s USING(template_id) "
+            "WHERE s.id=? AND s.selected AND enabled "
             "AND (? IS NULL OR user_id=?)",
             (rid, owner, owner),
         )
     ]
+
+
+def check_global_scope(key, spec):
+    if key.startswith("mcp/") and (
+        not spec.get("tools")
+        or any(not name.strip() for name in spec["tools"])
+    ):
+        raise HTTPException(422, "Select available MCP tools")
 
 
 def update_resource(db, row, spec, enabled, archive=None):
@@ -254,7 +268,10 @@ def publish_plugin(db, key, item, agents):
         deps = [
             r["key"]
             for r in rows.values()
-            if (r in provided and r["id"] not in linked)
+            if (
+                r in provided
+                and (r["id"] not in linked or r["global_enabled"])
+            )
             or linked.intersection(r["definition"].get("dependencies", []))
         ]
         if refs or deps:
@@ -423,6 +440,67 @@ def resource_router(sync, drafts, require_admin):
         sync.deliver(actor, receipts)
         return imported
 
+    @router.put("/{rid}/global")
+    def change_global(
+        rid: str,
+        body: GlobalChange,
+        actor=Depends(require_admin),
+    ):
+        with store.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = catalog(db)
+            row = current(rows, rid, body.revision)
+            key = row["key"]
+            if not key.startswith(("skill/", "tool/", "mcp/")):
+                raise HTTPException(422, "Unsupported global resource")
+            if row["global_enabled"] == body.global_enabled:
+                return inventory(db)[rid]
+            if body.global_enabled:
+                check_global_scope(key, row["definition"])
+                if db.execute(
+                    "SELECT 1 FROM hub_resources r WHERE r.key=? AND r.id!=? AND (r.global_enabled OR "
+                    "EXISTS (SELECT 1 FROM hub_resource_scope s WHERE s.id=r.id))",
+                    (key, rid),
+                ).fetchone():
+                    raise HTTPException(409, "Conflicting resource: " + key)
+            before = {
+                agent: project(db, agent, versions=True)
+                for (agent,) in db.execute(
+                    "SELECT agent_id FROM hub_agent_policies WHERE enabled",
+                )
+            }
+            db.execute(
+                "UPDATE hub_resources SET global_enabled=? WHERE id=?",
+                (body.global_enabled, rid),
+            )
+            update_resource(
+                db,
+                row,
+                row["definition"],
+                body.global_enabled or row["enabled"],
+            )
+            receipts = sync.stage(
+                db,
+                (
+                    agent
+                    for agent, versions in before.items()
+                    if versions != project(db, agent, versions=True)
+                ),
+            )
+            sync.audit(
+                db,
+                actor,
+                "resource.global",
+                rid,
+                dict(
+                    global_enabled=body.global_enabled,
+                    agents=list(receipts),
+                ),
+            )
+            result = inventory(db)[rid]
+        sync.deliver(actor, receipts)
+        return result
+
     @router.put("/{rid}")
     def update(rid: str, body: Update, actor=Depends(require_admin)):
         with store.connect() as db:
@@ -437,6 +515,8 @@ def resource_router(sync, drafts, require_admin):
                 body.definition,
                 row["definition"],
             )
+            if row["global_enabled"]:
+                check_global_scope(row["key"], spec)
             if row["key"] == "channel/console" and not body.enabled:
                 raise HTTPException(422, "Console must remain available")
             agents = targets(db, rid)
@@ -486,7 +566,12 @@ def resource_router(sync, drafts, require_admin):
                 and row["definition"].get("dependencies")
             ):
                 raise HTTPException(409, "Use platform plugin management")
-            if refs or deps or row["key"] == "channel/console":
+            if (
+                row["global_enabled"]
+                or refs
+                or deps
+                or row["key"] == "channel/console"
+            ):
                 raise HTTPException(
                     409,
                     dict(
