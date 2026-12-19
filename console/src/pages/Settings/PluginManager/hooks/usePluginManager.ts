@@ -60,7 +60,7 @@ async function reloadInstalledPluginRuntime(plugin: PluginInfo): Promise<void> {
   await reloadFrontendPlugin(plugin.id);
 }
 
-export function usePluginManager() {
+export function usePluginManager(draft = false) {
   const { t } = useTranslation();
   const { message } = useAppMessage();
   const [enablingId, setEnablingId] = useState<string | null>(null);
@@ -82,91 +82,98 @@ export function usePluginManager() {
     onError: () => message.error(t("pluginManager.loadFailed")),
   });
 
-  const loadUpdates = useCallback(async (installed: PluginInfo[]) => {
-    updateRequestRef.current?.abort();
-    if (installed.length === 0) {
-      setUpdates(new Map());
-      return;
-    }
-
-    const controller = new AbortController();
-    updateRequestRef.current = controller;
-    setUpdatesLoading(true);
-    try {
-      const nextUpdates = new Map<string, PluginUpdateInfo>();
-      const catalog = await fetchPluginCatalog().catch(() => null);
-      if (controller.signal.aborted) return;
-
-      for (const entry of catalog?.plugins ?? []) {
-        const plugin = installed.find((item) => item.id === entry.plugin_id);
-        if (!plugin || !entry.upgrade_available) continue;
-        const currentUpdate = nextUpdates.get(plugin.id);
-        if (
-          currentUpdate &&
-          compareVersions(currentUpdate.version, entry.version) >= 0
-        ) {
-          continue;
-        }
-        nextUpdates.set(plugin.id, {
-          version: entry.version,
-          source: entry.install_url,
-          name: entry.name,
-        });
+  const loadUpdates = useCallback(
+    async (installed: PluginInfo[]) => {
+      updateRequestRef.current?.abort();
+      if (installed.length === 0) {
+        setUpdates(new Map());
+        return;
       }
 
-      let marketEntries = marketEntriesRef.current;
-      if (marketEntries === null) {
-        marketEntries = [];
-        const seenEntryIds = new Set<string>();
-        let page = 1;
-        let total = Number.POSITIVE_INFINITY;
-        try {
-          while (
-            !controller.signal.aborted &&
-            page <= MARKET_MAX_PAGES &&
-            marketEntries.length < total
+      const controller = new AbortController();
+      updateRequestRef.current = controller;
+      setUpdatesLoading(true);
+      try {
+        const nextUpdates = new Map<string, PluginUpdateInfo>();
+        const catalog = await fetchPluginCatalog().catch(() => null);
+        if (controller.signal.aborted) return;
+
+        for (const entry of catalog?.plugins ?? []) {
+          const plugin = installed.find((item) => item.id === entry.plugin_id);
+          if (!plugin || !entry.upgrade_available) continue;
+          const currentUpdate = nextUpdates.get(plugin.id);
+          if (
+            currentUpdate &&
+            compareVersions(currentUpdate.version, entry.version) >= 0
           ) {
-            const result = await fetchMarketPlugins(
-              {
-                page_number: page,
-                page_size: MARKET_PAGE_SIZE,
-                sort_by: "updated_time",
-              },
-              { signal: controller.signal },
-            );
-            total = result.total;
-            if (result.plugins.length === 0) break;
-
-            const previousSize = seenEntryIds.size;
-            for (const entry of result.plugins) {
-              if (seenEntryIds.has(entry.id)) continue;
-              seenEntryIds.add(entry.id);
-              marketEntries.push(entry);
-            }
-            if (seenEntryIds.size === previousSize) break;
-            page += 1;
+            continue;
           }
-          marketEntriesRef.current = marketEntries;
-        } catch (err) {
-          if (controller.signal.aborted) return;
-          console.warn("Failed to check community plugin updates", err);
+          nextUpdates.set(plugin.id, {
+            version: entry.version,
+            source: entry.install_url,
+            name: entry.name,
+          });
         }
-      }
 
-      if (controller.signal.aborted) return;
-      for (const plugin of installed) {
-        for (const entry of marketEntries) {
-          addMarketUpdate(nextUpdates, plugin, entry);
+        if (draft) {
+          setUpdates(nextUpdates);
+          return;
+        }
+        let marketEntries = marketEntriesRef.current;
+        if (marketEntries === null) {
+          marketEntries = [];
+          const seenEntryIds = new Set<string>();
+          let page = 1;
+          let total = Number.POSITIVE_INFINITY;
+          try {
+            while (
+              !controller.signal.aborted &&
+              page <= MARKET_MAX_PAGES &&
+              marketEntries.length < total
+            ) {
+              const result = await fetchMarketPlugins(
+                {
+                  page_number: page,
+                  page_size: MARKET_PAGE_SIZE,
+                  sort_by: "updated_time",
+                },
+                { signal: controller.signal },
+              );
+              total = result.total;
+              if (result.plugins.length === 0) break;
+
+              const previousSize = seenEntryIds.size;
+              for (const entry of result.plugins) {
+                if (seenEntryIds.has(entry.id)) continue;
+                seenEntryIds.add(entry.id);
+                marketEntries.push(entry);
+              }
+              if (seenEntryIds.size === previousSize) break;
+              page += 1;
+            }
+            marketEntriesRef.current = marketEntries;
+          } catch (err) {
+            if (controller.signal.aborted) return;
+            console.warn("Failed to check community plugin updates", err);
+          }
+        }
+
+        if (controller.signal.aborted) return;
+        for (const plugin of installed) {
+          for (const entry of marketEntries) {
+            addMarketUpdate(nextUpdates, plugin, entry);
+          }
+        }
+        setUpdates(nextUpdates);
+      } finally {
+        if (updateRequestRef.current === controller) {
+          updateRequestRef.current = null;
+          setUpdatesLoading(false);
         }
       }
-      setUpdates(nextUpdates);
-    } finally {
-      if (updateRequestRef.current === controller) {
-        updateRequestRef.current = null;
-        setUpdatesLoading(false);
-      }
-    }
-  }, []);
+    },
+    [draft],
+  );
 
   useEffect(() => {
     void loadUpdates(plugins ?? []);
@@ -189,7 +196,7 @@ export function usePluginManager() {
           t,
         );
         if (result === null) return;
-        await reloadInstalledPluginRuntime(plugin);
+        if (!draft) await reloadInstalledPluginRuntime(plugin);
         message.success(t("pluginManager.updateSuccess"));
       } catch (err) {
         message.error(
@@ -200,7 +207,7 @@ export function usePluginManager() {
         setUpdatingId(null);
       }
     },
-    [message, refresh, t, updates, updatingAll, updatingId],
+    [draft, message, refresh, t, updates, updatingAll, updatingId],
   );
 
   const updateAll = useCallback(async () => {
@@ -223,7 +230,7 @@ export function usePluginManager() {
             cancelled = true;
             break;
           }
-          await reloadInstalledPluginRuntime(plugin);
+          if (!draft) await reloadInstalledPluginRuntime(plugin);
           completedIds.add(plugin.id);
           setUpdates((current) => {
             const next = new Map(current);
@@ -265,7 +272,7 @@ export function usePluginManager() {
         setUpdatingAll(false);
       }
     }
-  }, [message, plugins, refresh, t, updatingAll, updatingId, updates]);
+  }, [draft, message, plugins, refresh, t, updatingAll, updatingId, updates]);
 
   const changeActivation = useCallback(
     async (plugin: PluginInfo, action: "enable" | "repair" | "disable") => {
@@ -307,8 +314,10 @@ export function usePluginManager() {
               throw new Error(result.errors?.join("\n") || t(failureKey));
           }
         }
-        if (action === "disable") removePluginRuntime(plugin.id);
-        else await reloadInstalledPluginRuntime(plugin);
+        if (!draft) {
+          if (action === "disable") removePluginRuntime(plugin.id);
+          else await reloadInstalledPluginRuntime(plugin);
+        }
         message.success(
           t(
             action === "disable"
@@ -320,14 +329,14 @@ export function usePluginManager() {
         message.error(pluginErrorMessage(err, t(failureKey), t));
       } finally {
         try {
-          await refreshHarnessCatalog().catch(() => {});
+          if (!draft) await refreshHarnessCatalog().catch(() => {});
           await refresh();
         } finally {
           setEnablingId(null);
         }
       }
     },
-    [enablingId, message, refresh, t],
+    [draft, enablingId, message, refresh, t],
   );
   const enableOne = (plugin: PluginInfo) => changeActivation(plugin, "enable");
   const repairOne = (plugin: PluginInfo) => changeActivation(plugin, "repair");
@@ -351,10 +360,9 @@ export function usePluginManager() {
           setUninstallingId(plugin.id);
           try {
             await uninstallPlugin(plugin.id);
-            if (plugin.plugin_type === "app") {
-              removePluginAppState(plugin.id);
-            } else {
-              removePluginRuntime(plugin.id);
+            if (!draft) {
+              if (plugin.plugin_type === "app") removePluginAppState(plugin.id);
+              else removePluginRuntime(plugin.id);
             }
             message.success(t("pluginManager.uninstallSuccess"));
             await refresh();
@@ -368,7 +376,7 @@ export function usePluginManager() {
         },
       });
     },
-    [message, t, refresh],
+    [draft, message, t, refresh],
   );
 
   return {

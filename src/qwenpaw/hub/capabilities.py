@@ -63,14 +63,6 @@ def store_resources(db, key, resources):
     )
 
 
-def assignments(db, agent_id):
-    row = db.execute(
-        "SELECT resources FROM hub_agents JOIN hub_template_resources USING(template_id) WHERE agent_id=?",
-        (agent_id,),
-    ).fetchone()
-    return json.loads(row[0]) if row else {}
-
-
 def package(root):
     import io
 

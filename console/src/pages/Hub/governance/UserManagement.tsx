@@ -25,6 +25,7 @@ import {
   type ManagedModel,
 } from "../../../api/modules/hubGovernance";
 import { useTemplates } from "./useTemplates";
+import { PersonalCredentials } from "./ResourceCredentials";
 import HubAgents from "./HubAgents";
 import Invitations from "./Invitations";
 import PasswordReset from "./PasswordReset";
@@ -445,6 +446,11 @@ export default function UserManagement(props: Props) {
                     }}
                   />
                 ),
+              },
+              {
+                key: "credentials",
+                label: t("hub.resources.credentials"),
+                children: <PersonalCredentials uid={user.user_id} />,
               },
               {
                 key: "models",

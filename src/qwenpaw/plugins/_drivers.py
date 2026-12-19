@@ -125,11 +125,25 @@ def _credential_error(alias, operation, error):
     return SDKError(f"Could not {operation} credential alias '{alias}'")
 
 
-def _source(card):
+def _source(card, credential=None):
+    endpoint = card.endpoint
+    if credential:
+        from ..drivers.adapters.mcp_binding import source_binding_from_split
+
+        section = "env" if endpoint["transport"] == "stdio" else "headers"
+        bindings = source_binding_from_split(
+            {},
+            {key: key for key in credential},
+            "hub",
+        )
+        endpoint = {
+            **endpoint,
+            section: {**endpoint.get(section, {}), **bindings},
+        }
     return DriverSource(
         card.name,
         card.protocol,
-        card.endpoint,
+        endpoint,
         card.config,
         card.enabled,
     )
@@ -204,7 +218,9 @@ class CredentialAccess:
         resources,
         runtime_locks,
         workspace_instance,
+        managed_credential=None,
     ):
+        self._managed_credential = managed_credential
         self._card, self._store, self._check = card, store, check
         self._guard, self._plugin = guard, plugin
         self._resources = resources
@@ -215,7 +231,11 @@ class CredentialAccess:
     @property
     def aliases(self):
         self._guard()
-        return tuple(self._card.credentials)
+        return (
+            ("hub",)
+            if self._managed_credential
+            else tuple(self._card.credentials)
+        )
 
     async def _ref(self, alias):
         await self._check()
@@ -248,6 +268,9 @@ class CredentialAccess:
         self._guard()
         with self._plugin._admission():
             try:
+                if self._managed_credential and alias == "hub":
+                    await self._check()
+                    return _freeze(self._managed_credential)
                 return await self._resolve_runtime(alias)
             except (SDKAccessError, StaleContextError):
                 raise
@@ -546,6 +569,22 @@ class SDKDriverHandler(DriverHandler):
         self.metadata_revision = 0
         self._prepare = prepare
         self._opening = False
+        from ..app.resource_grants import managed_grants
+
+        self._grants = (
+            managed_grants(workspace.agent_id)
+            if self.card.protocol == "mcp"
+            else None
+        )
+
+    async def _require_service(self):
+        if self._grants:
+            if self.card != self._grants.services.get(self.name):
+                raise StaleContextError("MCP configuration changed")
+            await self._grants.require(
+                "mcp/" + self.name,
+                "plugin/" + self.descriptor.plugin.plugin_id,
+            )
 
     def bind_source(self, manager, revision, session_scope):
         self.manager, self.revision, self.session_scope = (
@@ -656,6 +695,12 @@ class SDKDriverHandler(DriverHandler):
                 ),
             )
             self.scope._guard = self.guard
+            await self._require_service()
+            credential = (
+                self._grants.credentials.get("mcp/" + self.name)
+                if self._grants
+                else None
+            )
             context = DriverContext(
                 plugin.plugin_id,
                 plugin.generation,
@@ -663,7 +708,7 @@ class SDKDriverHandler(DriverHandler):
                 _instance_id(self.workspace),
                 self.name,
                 self.revision,
-                _source(self.card),
+                _source(self.card, credential),
                 self.scope,
                 plugin.logger,
                 CredentialAccess(
@@ -675,6 +720,7 @@ class SDKDriverHandler(DriverHandler):
                     self.scope,
                     self.descriptor.credential_locks,
                     _instance_id(self.workspace),
+                    credential,
                 ),
                 self.session_scope,
                 self.invalidate,
@@ -728,6 +774,7 @@ class SDKDriverHandler(DriverHandler):
         with self.admission():
             await self.check()
             revision = self.metadata_revision
+            await self._require_service()
             specs = await self.connection.discover(
                 self.request(request_context),
             )
@@ -758,6 +805,8 @@ class SDKDriverHandler(DriverHandler):
                 raise StaleContextError(
                     "Driver metadata changed during discovery",
                 )
+            if self._grants:
+                return [cap for cap in result if cap.enabled]
             return result
 
     def _invocation_target(self, invocation):
@@ -866,6 +915,7 @@ class SDKDriverHandler(DriverHandler):
                         "Driver policy changed during authorization",
                     )
                 stage = "execution"
+                await self._require_service()
                 result = await self.connection.invoke(
                     name,
                     arguments,

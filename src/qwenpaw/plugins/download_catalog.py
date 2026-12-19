@@ -293,7 +293,7 @@ def _build_remote_plugin_catalog() -> dict[str, Any]:
     return result
 
 
-def build_plugin_catalog() -> dict[str, Any]:
+def build_plugin_catalog(*, managed=False) -> dict[str, Any]:
     """Combine CDN releases with bundled plugins available for reinstall."""
     from ..market.builtin import get_builtin_hub_plugins_dir
     from .optional_mcp import (
@@ -305,26 +305,58 @@ def build_plugin_catalog() -> dict[str, Any]:
     from .sdk_version import validate_sdk
     from .errors import SDKCompatibilityError
 
-    result = _build_remote_plugin_catalog()
+    result = (
+        {"plugins": [], "updated_at": None}
+        if managed
+        else _build_remote_plugin_catalog()
+    )
     plugins = {
         (entry["plugin_id"], entry["version"]): entry
         for entry in result["plugins"]
     }
     installed = _installed_plugin_ids()
-    bundled_dir = Path(__file__).resolve().parent / "bundled"
-    manifests = list(
-        bundled_dir.glob("*/*/plugin.json")
-        if bundled_dir.is_dir()
-        else get_builtin_hub_plugins_dir().glob("*/plugin.json"),
-    )
-    from .local_model_legacy import bundled_local_source
+    manifests = []
+    if not managed:
+        bundled_dir = Path(__file__).resolve().parent / "bundled"
+        manifests = list(
+            bundled_dir.glob("*/*/plugin.json")
+            if bundled_dir.is_dir()
+            else get_builtin_hub_plugins_dir().glob("*/plugin.json"),
+        )
+        from .local_model_legacy import bundled_local_source
 
-    local_manifest = bundled_local_source() / "plugin.json"
-    if local_manifest.is_file():
-        manifests.append(local_manifest)
+        local_manifest = bundled_local_source() / "plugin.json"
+        if local_manifest.is_file():
+            manifests.append(local_manifest)
     mcp_manifest = get_optional_mcp_plugin_dir() / "plugin.json"
     if mcp_manifest.is_file():
         manifests.append(mcp_manifest)
+    if managed:
+        from .official_channels import (
+            bundled_channel_description,
+            bundled_channel_versions,
+        )
+
+        for pid, version in bundled_channel_versions().items():
+            info = bundled_channel_description(pid)
+            plugins[(pid, version)] = dict(
+                id=f"{pid}-{version}",
+                plugin_id=pid,
+                version=version,
+                name=info.name,
+                description=info.description,
+                author="QwenPaw",
+                kind="channel",
+                size="",
+                sha256="",
+                install_url="bundled:" + pid,
+                installed=pid in installed,
+                installed_version=installed.get(pid),
+                upgrade_available=_is_upgrade_available(
+                    installed.get(pid, ""),
+                    version,
+                ),
+            )
     for path in sorted(set(manifests)):
         if path == mcp_manifest:
             try:

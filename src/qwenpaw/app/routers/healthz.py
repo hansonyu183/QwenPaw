@@ -27,17 +27,16 @@ async def get_healthz(request: Request):
     agents = registry.list_loaded_agents() if registry else []
     start_time = getattr(state, "startup_time", None)
     uptime = round(time.time() - start_time, 2) if start_time else None
-    return {
+    result = {
         "status": "ok",
-        **(
-            {
-                "receipt": state.template_receipts.get(
-                    request.headers.get("X-Agent-Id", "default"),
-                ),
-            }
-            if getattr(state, "template_receipts", None)
-            else {}
-        ),
         "agents_loaded": agents,
         "uptime_seconds": uptime,
     }
+    if getattr(state, "template_receipts", None):
+        from ...agents.tools import browser_track_effective
+
+        result["browser_experimental"] = browser_track_effective()
+        result["receipt"] = state.template_receipts.get(
+            request.headers.get("X-Agent-Id", "default"),
+        )
+    return result

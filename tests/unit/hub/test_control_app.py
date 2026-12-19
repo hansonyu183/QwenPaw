@@ -456,6 +456,76 @@ def test_docker_image_management_is_admin_only(tmp_path: Path) -> None:
     assert member_response.status_code == 403
 
 
+def test_environment_inheritance_and_browser_scope(admin_client):
+    client, token = admin_client
+    user, member = _create_user(client, "member")
+    headers = _headers(token)
+    global_path = "/api/hub/admin/environment"
+    personal = f"/api/hub/admin/users/{user.user_id}/environment"
+
+    def read(path):
+        return client.get(path, headers=headers).raise_for_status().json()
+
+    def change(path, changes, **settings):
+        return (
+            client.put(
+                path,
+                headers=headers,
+                json=dict(
+                    revision=read(path)["revision"],
+                    changes=changes,
+                    **settings,
+                ),
+            )
+            .raise_for_status()
+            .json()
+        )
+
+    assert client.get(global_path, headers=_headers(member)).status_code == 403
+    stale = read(personal)
+    timeout = "QWENPAW_LLM_STREAM_IDLE_TIMEOUT"
+    assert stale["effective"][timeout] == {"source": "builtin", "value": "30"}
+    result = change(global_path, {"TOKEN": "private-global", timeout: "15"})
+    assert "private-global" not in str(result)
+    current = read(personal)
+    assert current["effective"]["TOKEN"] == {
+        "source": "global",
+        "value": "••••••••",
+    }
+    assert current["effective"][timeout] == {"source": "global", "value": "15"}
+    assert (
+        client.put(
+            personal,
+            headers=headers,
+            json=dict(revision=stale["revision"], changes={}),
+        ).status_code
+        == 409
+    )
+    current = change(personal, {"TOKEN": ""}, browser_experimental=False)
+    assert current["effective"]["TOKEN"]["source"] == "user"
+    assert current["browser_experimental"] is False
+    assert "browser_experimental" not in read(global_path)
+    for key in ("QWENPAW_WORKING_DIR", "token"):
+        assert (
+            client.put(
+                global_path,
+                headers=headers,
+                json=dict(
+                    revision=read(global_path)["revision"],
+                    changes={key: "secret"},
+                ),
+            ).status_code
+            == 400
+        )
+    assert (
+        change(personal, {"TOKEN": None})["effective"]["TOKEN"]["source"]
+        == "global"
+    )
+    result = change(global_path, {"TOKEN": None, timeout: None})
+    assert "TOKEN" not in result["effective"]
+    assert read(personal)["effective"][timeout]["source"] == "builtin"
+
+
 def test_admin_preconfigures_personal_environment(admin_client):
     client, token = admin_client
     user, member = _create_user(client, "member")
@@ -2605,11 +2675,6 @@ def test_template_sync_targets_changed_agents(admin_client):
     _create_user(client, "member")
     (current,) = client.get(url).json()
     assert current["agent_count"] == len(current["user_ids"]) == 2
-    draft = (
-        client.post(url + "/drafts", json={"source": current["id"]})
-        .raise_for_status()
-        .json()["id"]
-    )
     target = url + "/" + current["id"]
     client.put(
         target,
@@ -2624,12 +2689,11 @@ def test_template_sync_targets_changed_agents(admin_client):
                 **current,
                 "name": "Copy",
                 "is_default": False,
-                "draft_id": draft,
+                "source": current["id"],
             },
         ).status_code
         == 409
     )
-    client.delete(url + "/drafts/" + draft).raise_for_status()
     assert client.put(target, json=current).status_code == 409
     client.put(target, json={**edited, "prompt": "Revised"}).raise_for_status()
     (final,) = client.get(url).json()

@@ -1,7 +1,7 @@
 import { Modal } from "antd";
 import type { TFunction } from "i18next";
 import { buildAuthHeaders } from "@/api/authHeaders";
-import { getApiUrl } from "@/api/config";
+import { getApiUrl, templateDraft } from "@/api/config";
 import {
   applyDependencyUpgrade,
   cancelDependencyUpgrade,
@@ -49,6 +49,7 @@ function pendingIds(key: string): string[] {
 }
 
 function remember(key: string, id: string, keep: boolean) {
+  if (templateDraft) return;
   const ids = new Set(pendingIds(key));
   if (keep) ids.add(id);
   else ids.delete(id);

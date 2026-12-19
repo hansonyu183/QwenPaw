@@ -71,18 +71,13 @@ def create_agent_scoped_router() -> APIRouter:
     Returns:
         APIRouter with all sub-routers mounted under /{agentId}/
     """
+    from . import resource_router
     from .agent_status import router as agent_status_router
-    from .skills import router as skills_router
-    from .tools import router as tools_router
     from .config import router as config_router
-    from .mcp import router as mcp_router
-    from .mcp_oauth import router as mcp_oauth_router
-    from .mcp_plugin import router as mcp_plugin_router
     from .workspace import router as workspace_router
     from ..crons.api import router as cron_router
     from ..chats.api import router as chats_router
     from .console import router as console_router
-    from .plugins import router as plugins_router
     from .checkpoints import router as checkpoints_router
     from .portability_imports import portability_import_router
 
@@ -98,17 +93,12 @@ def create_agent_scoped_router() -> APIRouter:
     # /agents/{agentId}/tools/* -> tools_router
     # /agents/{agentId}/workspace/* -> workspace_router
     router.include_router(agent_status_router)
+    router.include_router(resource_router)
     router.include_router(chats_router)
     router.include_router(config_router)
     router.include_router(cron_router)
-    router.include_router(mcp_oauth_router)
-    router.include_router(mcp_router)
-    router.include_router(mcp_plugin_router)
-    router.include_router(skills_router)
-    router.include_router(tools_router)
     router.include_router(workspace_router)
     router.include_router(console_router)
-    router.include_router(plugins_router)
     router.include_router(checkpoints_router)
     router.include_router(portability_import_router)
 

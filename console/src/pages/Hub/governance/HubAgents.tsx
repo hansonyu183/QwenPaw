@@ -396,6 +396,12 @@ export default function HubAgents({
                     <Tag color={a.sync === "failed" ? "error" : "default"}>
                       {t("hub.templates." + a.sync)}
                     </Tag>
+                    {!!a.missing_resources?.length && (
+                      <small role="alert">
+                        {t("hub.resources.missing")}{" "}
+                        {a.missing_resources.join(", ")}
+                      </small>
+                    )}
                     {a.reason && <small role="alert">{a.reason}</small>}
                     {(a.authorized || a.reason?.startsWith("stop:")) &&
                       a.sync === "failed" && (

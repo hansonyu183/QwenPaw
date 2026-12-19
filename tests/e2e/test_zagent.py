@@ -128,17 +128,22 @@ def upstream(request, calls) -> httpx.Response:
         "model": body["model"],
     }
     delta: dict = {"role": "assistant", "content": "ok"}
-    tool = body["messages"][-1]["role"] == "user" and "CALL_PEER" in str(
-        body["messages"][-1],
-    )
-    read = body["messages"][-1]["role"] == "user" and "CALL_READ" in str(
-        body["messages"][-1],
-    )
-    if read:
-        tool = True
-        file = (
-            "PROFILE.md" if "OTHER" in str(body["messages"][-1]) else "SOUL.md"
-        )
+    last = body["messages"][-1]
+    message = str(last) if last["role"] == "user" else ""
+    tool, arguments = "", {}
+    if "CALL_PEER" in message:
+        tool = "lab__process_info"
+    elif "CALL_READ" in message:
+        tool = "read_file"
+        arguments = {
+            "file_path": "PROFILE.md" if "OTHER" in message else "SOUL.md",
+        }
+    elif "CALL_SKILL" in message:
+        tool = "execute_shell_command"
+        arguments = {
+            "command": 'if [ -n "$MANUAL_KEY" ]; then echo present; else echo absent; fi',
+            "cwd": "." if "OTHER" in message else "skills/manual",
+        }
     if tool:
         delta = {
             "role": "assistant",
@@ -148,10 +153,8 @@ def upstream(request, calls) -> httpx.Response:
                     "id": "call_lab",
                     "type": "function",
                     "function": {
-                        "name": "read_file" if read else "lab__process_info",
-                        "arguments": json.dumps({"file_path": file})
-                        if read
-                        else "{}",
+                        "name": tool,
+                        "arguments": json.dumps(arguments),
                     },
                 },
             ],
@@ -580,23 +583,20 @@ def test_native_template_draft(tmp_path, monkeypatch):
         url = "hub/admin/templates"
         models = configure_models(admin)
         (base,) = admin.call(url)
-        draft = (
-            url
-            + "/drafts/"
-            + admin.call(url + "/drafts", {"source": base["id"]})["id"]
-        )
-        available = admin.call(draft + "/api/tools")
-        tool = next(t for t in available if not t["enabled"])
+        draft = url + "/drafts/" + admin.call(url + "/drafts", {})["id"]
         admin.call(
-            draft + "/api/tools/" + tool["name"] + "/toggle",
-            {},
-            "PATCH",
+            draft + "/api/skills",
+            dict(
+                name="discarded",
+                content="---\nname: discarded\ndescription: Unpublished\n---\nDraft",
+            ),
         )
         admin.call(draft, method="DELETE")
         assert admin.call(url) == [base]
+        assert "skill/discarded" not in str(admin.call("hub/admin/resources"))
         assert (
             client.get(
-                "/api/" + draft + "/api/tools",
+                "/api/" + draft + "/api/skills",
                 headers=admin.headers,
             ).status_code
             == 404
@@ -618,10 +618,8 @@ def test_native_template_draft(tmp_path, monkeypatch):
             == 409
         )
         (current,) = admin.call(url)
-        key = admin.call(url + "/drafts", {"source": current["id"]})["id"]
+        key = admin.call(url + "/drafts", {})["id"]
         api = url + "/drafts/" + key + "/api/"
-        zagent_hub.install_peer(admin, api)
-        admin.call(api + "tools/get_current_time/toggle", method="PATCH")
         admin.call(
             api + "skills",
             dict(
@@ -630,22 +628,47 @@ def test_native_template_draft(tmp_path, monkeypatch):
             ),
         )
         admin.call(api + "skills/manual/enable", method="POST")
+        admin.call("hub/admin/resources/import", dict(draft_id=key))
+        import sys
+
         admin.call(
-            api + "config/channels/console",
-            dict(enabled=True, show_thinking=False),
-            "PUT",
+            "hub/admin/resources",
+            dict(
+                key="mcp/lab",
+                definition=dict(
+                    tools=["process_info"],
+                    service=dict(
+                        transport="stdio",
+                        command=sys.executable,
+                        args=["-c", zagent_hub.PEER],
+                    ),
+                ),
+            ),
         )
-        assert (
-            client.put(
-                "/api/" + api + "config/channels/telegram",
-                headers=admin.headers,
-                json={"token": "secret"},
-            ).status_code
-            == 422
-        )
+        resources = {r["key"]: r for r in admin.call("hub/admin/resources")}
+        grants = {
+            resources[k]["id"]: dict(
+                enabled=True,
+                revision=resources[k]["revision"],
+                **settings,
+            )
+            for k, settings in {
+                "channel/console": {"show_thinking": False},
+                "tool/get_current_time": {},
+                "skill/manual": {},
+                "mcp/lab": {"allowed_tools": ["process_info"]},
+            }.items()
+        }
         copy = admin.call(
             url,
-            dict(name="Copy", prompt="Test", language="en", draft_id=key),
+            dict(
+                name="Copy",
+                prompt="Test",
+                language="en",
+                source=current["id"],
+                baseline=current["baseline"],
+                grants=grants,
+            ),
         )["id"]
         copied = next(t for t in admin.call(url) if t["id"] == copy)
         assert (
@@ -696,18 +719,11 @@ def test_native_template_draft(tmp_path, monkeypatch):
         assert alice.runtime()["pid"] == running["pid"]
         assert alice.usage()["token_limit"] == 100000
         alice.chat(calls, "Pro")
-        key = admin.call(url + "/drafts", {"source": copy})["id"]
-        api = url + "/drafts/" + key + "/api/"
-        admin.call(api + "config/channels")
-        time.sleep(
-            2.1,
-        )  # Cross ZIP's timestamp granularity without editing files.
-        admin.call(
-            api + "config/channels/console",
-            dict(enabled=True, show_thinking=True),
-            "PUT",
-        )
-        admin.call(target, {**latest(), "draft_id": key}, "PUT")
+        edit = latest()
+        edit["grants"][resources["channel/console"]["id"]][
+            "show_thinking"
+        ] = True
+        admin.call(target, edit, "PUT")
         assert alice.runtime()["pid"] == running["pid"]
         assert alice.agent()["sync"] == "verified"
         admin.call(target, {**latest(), "prompt": "Updated"}, "PUT")
@@ -817,6 +833,8 @@ def test_upgrade_template_exceptions(tmp_path):
     with store.connect() as db:
         db.executescript(
             """
+        DROP TABLE hub_resource_credentials;
+        DROP TABLE hub_resources;
         DROP TABLE hub_template_resources;
         CREATE TABLE IF NOT EXISTS hub_capabilities(key TEXT PRIMARY KEY,definition TEXT);
         CREATE TABLE IF NOT EXISTS hub_member_exceptions(user_id TEXT PRIMARY KEY,delta TEXT);
@@ -882,13 +900,18 @@ def test_upgrade_template_exceptions(tmp_path):
             ] == [models["Pro"]]
             assert admin.usage()["token_limit"] == 10000
 
-            from qwenpaw.hub.capabilities import assignments
-
-            with store.connect() as db:
-                items = assignments(db, rid)
+            resources = {
+                r["key"]: r for r in admin.call("hub/admin/resources")
+            }
+            items = {
+                k: variant["grants"][r["id"]]
+                for k, r in resources.items()
+                if r["id"] in variant["grants"]
+            }
             assert items["channel/telegram"] == dict(
                 enabled=True,
                 bot_prefix="Team",
+                revision=resources["channel/telegram"]["revision"],
             )
             assert "private" not in str(items)
             assert admin.agent()["channels"] == ["telegram"]
@@ -981,11 +1004,36 @@ def test_user_environment_delivery(tmp_path, monkeypatch):
             second: "verified",
         }
         assert value(rid) == "private-value"
+        defaults = "hub/admin/environment"
+        owner_id = admin.agent()["agent_id"]
+        body = dict(
+            revision=admin.call(defaults)["revision"],
+            changes={"SHARED_TEST": "inherited"},
+        )
+        assert admin.call(defaults + "/preview", body) == [owner_id]
+        assert value(owner_id) is None
+        before = service.get(rid).pid
+        admin.call(defaults, body, "PUT")
+        assert value(owner_id) == "inherited"
+        assert service.get(rid).pid == before
+        assert value(rid) == "private-value"
         admin.call(f"hub/runtimes/{rid}/stop", {})
-        admin.environment(a, SHARED_TEST=None)
+        admin.call(
+            f"hub/admin/users/{a.uid}/environment",
+            dict(
+                revision=admin.environment(a)["revision"],
+                changes={"SHARED_TEST": None},
+                browser_experimental=False,
+            ),
+            "PUT",
+        )
         assert service.get(rid).pid is None
         admin.call(f"hub/runtimes/{rid}/start", {})
-        assert value(rid) is None
+        assert value(rid) == "inherited"
+        admin.environment(a, SHARED_TEST="")
+        assert value(rid) == ""
+        assert a.call("healthz")["browser_experimental"] is False
+        assert admin.call("healthz")["browser_experimental"] is True
         assert all(item["enabled"] for item in a.call("hub/agents")["agents"])
         assert "private-value" not in str(
             admin.call("hub/admin/audit?page_size=100"),
@@ -1016,18 +1064,23 @@ def test_agent_channels(tmp_path, wechat_peer):
         templates = "hub/admin/templates"
         admin.environment(admin, NO_PROXY="127.0.0.1,localhost")
         (base,) = admin.call(templates)
-        draft = admin.call(templates + "/drafts", {"source": base["id"]})["id"]
+        draft = admin.call(templates + "/drafts", {"plugins": True})["id"]
         api = f"{templates}/drafts/{draft}/api/"
         admin.call(api + "plugins/install", dict(source="bundled:wechat"))
-        admin.call(api + "config/channels/wechat", dict(enabled=True), "PUT")
-        admin.call(
-            f"{templates}/drafts/{draft}/api/config/channels/telegram",
-            dict(enabled=True, bot_prefix="shared"),
-            "PUT",
-        )
+        admin.call(api + "plugins/install", dict(source="bundled:telegram"))
+        admin.call("hub/admin/resources/import", dict(draft_id=draft))
+        resources = {r["key"]: r for r in admin.call("hub/admin/resources")}
+        grants = {
+            resources[k]["id"]: dict(
+                enabled=True,
+                revision=resources[k]["revision"],
+            )
+            for k in ["channel/wechat", "channel/telegram"]
+        }
+        grants[resources["channel/telegram"]["id"]]["bot_prefix"] = "shared"
         admin.call(
             templates + "/" + base["id"],
-            dict(base, draft_id=draft),
+            dict(base, grants=grants),
             "PUT",
         )
         rid = admin.agent()["agent_id"]
@@ -1122,23 +1175,31 @@ def test_agent_channels(tmp_path, wechat_peer):
             admin.call("agents/default?hub_agent_id=" + rid),
         )
 
+        service = hub.state.runtime_service
+        runtime_id = admin.runtime()["runtime_id"]
+        before = service.get(runtime_id).pid
+        channel = resources["channel/wechat"]
+        for enabled in (False, True):
+            channel = admin.call(
+                "hub/admin/resources/" + channel["id"],
+                dict(
+                    enabled=enabled,
+                    revision=channel["revision"],
+                    definition=channel["definition"],
+                ),
+                "PUT",
+            )
+            assert ("wechat" in admin.call(url)) == enabled
+            assert service.get(runtime_id).pid == before
+
         def toggle(enabled):
             current = next(
                 t for t in admin.call(templates) if t["id"] == base["id"]
             )
-            key = admin.call(templates + "/drafts", {"source": base["id"]})[
-                "id"
-            ]
-            admin.call(
-                f"{templates}/drafts/{key}/api/config/channels/wechat",
-                dict(enabled=enabled),
-                "PUT",
-            )
-            admin.call(
-                templates + "/" + base["id"],
-                dict(current, draft_id=key),
-                "PUT",
-            )
+            current["grants"][resources["channel/wechat"]["id"]][
+                "enabled"
+            ] = enabled
+            admin.call(templates + "/" + base["id"], current, "PUT")
 
         toggle(False)
         assert "wechat" not in admin.call(url)
@@ -1223,15 +1284,7 @@ def wechat_peer(monkeypatch):
 
     with ThreadingHTTPServer(("127.0.0.1", 0), Peer) as server:
         address = f"http://127.0.0.1:{server.server_port}"
-        from qwenpaw.hub.process_isolation import MacOSSeatbeltIsolator
-
-        profile = MacOSSeatbeltIsolator._profile
-        monkeypatch.setattr(
-            MacOSSeatbeltIsolator,
-            "_profile",
-            lambda self, record: profile(self, record)
-            + f'\n(allow network-outbound (remote ip "localhost:{server.server_port}"))',
-        )
+        zagent_hub.allow_test_peer(monkeypatch, server.server_port)
         thread = Thread(target=server.serve_forever)
         thread.start()
         try:
@@ -1283,6 +1336,8 @@ def test_upgrade_channel_ownership_and_retry(tmp_path):
             "default",
             {"channel/telegram": {"enabled": True, "dm_disabled": True}},
         )
+        db.execute("DROP TABLE hub_resource_credentials")
+        db.execute("DROP TABLE hub_resources")
         db.execute("DROP TABLE hub_migrations")
         db.execute("DELETE FROM hub_bindings")
         db.execute("UPDATE hub_agents SET enabled=0")
@@ -1311,16 +1366,22 @@ def test_upgrade_channel_ownership_and_retry(tmp_path):
                 )
             assert admin.agent()["authorized"]
             assert agent["channels"] == ["discord", "wechat"]
-            from qwenpaw.hub.capabilities import assignments
-
-            with store.connect() as db:
-                items = assignments(db, rid)
-                assert items["channel/wechat"] == {"enabled": True}
-                assert "private-wechat" not in str(items)
-                assert items["channel/telegram"] == {
-                    "enabled": True,
-                }
-            assert len(admin.call("hub/admin/templates")) == 2
+            assert not admin.agent()["enabled"]
+            templates = admin.call("hub/admin/templates")
+            assert len(templates) == 2
+            grants = next(
+                t for t in templates if t["id"] == agent["template_id"]
+            )["grants"]
+            assert "private-wechat" not in str(grants)
+            resources = {
+                r["key"]: r for r in admin.call("hub/admin/resources")
+            }
+            for key in ("channel/wechat", "channel/telegram"):
+                resource = resources[key]
+                assert grants[resource["id"]] == dict(
+                    enabled=True,
+                    revision=resource["revision"],
+                )
     (saved,) = tmp_path.glob(
         f"*.pre-channels-*.files/{rid}/workspaces/default/agent.json",
     )
@@ -1328,3 +1389,71 @@ def test_upgrade_channel_ownership_and_retry(tmp_path):
     assert (
         saved.parent / "wechat/wechat_bot_token"
     ).read_bytes() == token_file.read_bytes()
+
+
+def test_upgrade_browser_conflict_and_retry(tmp_path):
+    from qwenpaw.hub.capabilities import store_resources
+    from qwenpaw.hub.control_app import create_hub_app
+
+    hub = create_hub_app(root_dir=tmp_path)
+    path = "hub/admin/templates"
+    with TestClient(hub, client=("127.0.0.1", 1234)) as client:
+        login = (
+            client.post(
+                "/api/auth/register",
+                json=dict(username="owner", password=uuid4().hex),
+            )
+            .raise_for_status()
+            .json()
+        )
+        admin = Member(client, login)
+        first = admin.agent()["template_id"]
+        second = admin.call(
+            path,
+            dict(name="Finance", language="zh", prompt="Finance"),
+        )["id"]
+        admin.call(
+            "hub/admin/grants",
+            dict(user_ids=[admin.uid], template_ids=[second]),
+            "PUT",
+        )
+
+    def legacy_browser(experimental):
+        return {
+            "tool/browser": dict(
+                enabled=True,
+                config=dict(experimental=experimental),
+            ),
+        }
+
+    store = hub.state.model_catalog.store
+    with store.connect() as db:
+        db.executescript(
+            """
+            DROP TABLE hub_resource_credentials;
+            DROP TABLE hub_resources;
+            DELETE FROM hub_migrations WHERE name='shared-resources';
+            """,
+        )
+        store_resources(db, first, legacy_browser(False))
+        store_resources(db, second, legacy_browser(True))
+    with pytest.raises(ValueError, match="Conflicting browser settings"):
+        create_hub_app(root_dir=tmp_path)
+    assert list(tmp_path.glob("*.pre-resources-*.bak"))
+    with store.connect() as db:
+        store_resources(db, second, legacy_browser(False))
+
+    for _ in range(2):
+        with TestClient(
+            create_hub_app(root_dir=tmp_path),
+            client=("127.0.0.1", 1234),
+        ) as client:
+            admin = Member(client, login)
+            assert admin.environment(admin)["browser_experimental"] is False
+            templates = admin.call(path)
+            assert {t["id"] for t in templates} == {first, second}
+            for template in templates:
+                assert admin.uid in template["user_ids"]
+                (grant,) = template["grants"].values()
+                assert grant["enabled"]
+                assert "experimental" not in grant.get("config", {})

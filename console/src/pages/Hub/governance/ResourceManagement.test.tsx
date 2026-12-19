@@ -1,0 +1,188 @@
+import { expect, it, vi } from "vitest";
+import {
+  fireEvent,
+  render,
+  screen,
+  within,
+  waitFor,
+} from "@testing-library/react";
+import { App } from "antd";
+import ResourceManagement from "./ResourceManagement";
+
+const request = vi.hoisted(() => vi.fn());
+vi.mock("@/api/modules/hubGovernance", () => ({ governanceRequest: request }));
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
+
+const erp = {
+  id: "r1",
+  key: "mcp/erp",
+  enabled: true,
+  revision: "v1",
+  definition: {
+    service: { transport: "streamable_http", url: "https://erp.test/mcp" },
+    tools: ["read"],
+    auth: "user",
+  },
+  templates: [{ id: "t", name: "Finance" }],
+  user_count: 2,
+  agent_count: 3,
+  restarts: ["alice-rt"],
+};
+
+it("shows affected templates and runtimes, blocks deletion and submits the original revision", async () => {
+  request.mockResolvedValue([erp]);
+  render(
+    <App>
+      <ResourceManagement section="mcp" />
+    </App>,
+  );
+  await screen.findByText("Finance");
+  expect(screen.getByText(/alice-rt/)).toBeInTheDocument();
+  expect(screen.getByText("common.delete").closest("button")).toBeDisabled();
+  fireEvent.click(screen.getByText("common.edit"));
+  const modal = within(await screen.findByRole("dialog"));
+  fireEvent.change(modal.getByDisplayValue("https://erp.test/mcp"), {
+    target: { value: "https://v2.test/mcp" },
+  });
+  fireEvent.click(modal.getByRole("switch"));
+  fireEvent.click(modal.getByText("common.save"));
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith("admin/resources/r1", "PUT", {
+      revision: "v1",
+      enabled: false,
+      definition: {
+        ...erp.definition,
+        service: { transport: "streamable_http", url: "https://v2.test/mcp" },
+      },
+    }),
+  );
+});
+
+it("masks credentials and rotates only the selected user's binding", async () => {
+  const { PersonalCredentials } = await import("./ResourceCredentials");
+  const path = "admin/resources/r1/credentials/alice";
+  request
+    .mockReset()
+    .mockImplementation(async (p) =>
+      p === path ? { revision: "c1", configured: true } : [erp],
+    );
+  render(
+    <App>
+      <PersonalCredentials uid="alice" />
+    </App>,
+  );
+  fireEvent.click(await screen.findByText("mcp/erp"));
+  const modal = within(await screen.findByRole("dialog"));
+  await modal.findByText("tools.configured");
+  const value = modal.getByPlaceholderText("environments.value");
+  expect(value).toHaveAttribute("type", "password");
+  expect(value).toHaveValue("");
+  fireEvent.change(modal.getByPlaceholderText("environments.key"), {
+    target: { value: "Authorization" },
+  });
+  fireEvent.change(value, { target: { value: "test-only" } });
+  fireEvent.click(modal.getByText("common.save"));
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith(path, "PUT", {
+      revision: "c1",
+      values: { Authorization: "test-only" },
+    }),
+  );
+});
+
+it("discards an isolated import on cancel and pins upgrades to one resource", async () => {
+  const draft = "admin/templates/drafts";
+  const skill = { ...erp, key: "skill/handbook", definition: {} };
+  request
+    .mockReset()
+    .mockImplementation(async (p) => (p === draft ? { id: "one" } : [skill]));
+  render(
+    <App>
+      <ResourceManagement section="skills" />
+    </App>,
+  );
+  fireEvent.click(screen.getByText("nav.import"));
+  const modal = within(await screen.findByRole("dialog"));
+  expect(await modal.findByTitle("nav.skills")).toHaveAttribute(
+    "src",
+    expect.stringContaining("templateDraft=one"),
+  );
+  fireEvent.click(modal.getByText("Cancel"));
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith(draft + "/one", "DELETE"),
+  );
+  fireEvent.click(screen.getByText("hub.resources.upgrade"));
+  const update = within(await screen.findByRole("dialog"));
+  await update.findByTitle("nav.skills");
+  fireEvent.click(update.getByText("common.save"));
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith("admin/resources/import", "POST", {
+      draft_id: "one",
+      id: "r1",
+      revision: "v1",
+    }),
+  );
+});
+
+const provider = {
+  ...erp,
+  id: "p1",
+  key: "plugin/mail",
+  definition: { plugin_type: "channel" },
+};
+it.each([
+  ["channels", "channel/mail", "channel"],
+  ["tools", "tool/search", "tool"],
+  ["mcp", "mcp/erp", "protocol"],
+] as const)(
+  "keeps plugin operations out of %s",
+  async (section, key, plugin_type) => {
+    request.mockReset().mockResolvedValue([
+      { ...provider, definition: { plugin_type } },
+      { ...erp, key, definition: { dependencies: ["p1"] } },
+    ]);
+    render(
+      <App>
+        <ResourceManagement section={section} />
+      </App>,
+    );
+    await screen.findByText(key);
+    expect(screen.queryByText(provider.key)).toBeNull();
+    expect(screen.queryByText("nav.import")).toBeNull();
+    expect(screen.queryByText("hub.resources.upgrade")).toBeNull();
+    expect(!!screen.queryByText("common.delete")).toBe(section === "mcp");
+  },
+);
+
+it("opens the shared plugin inventory as a native draft and publishes its changes together", async () => {
+  request
+    .mockReset()
+    .mockImplementation(async (p) =>
+      p === "admin/templates/drafts" ? { id: "pDraft" } : [provider],
+    );
+  render(
+    <App>
+      <ResourceManagement section="plugins" />
+    </App>,
+  );
+  await screen.findByText("plugin/mail");
+  expect(screen.queryByText("common.delete")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "nav.pluginManager" }));
+  const modal = within(await screen.findByRole("dialog"));
+  expect(await modal.findByTitle("nav.plugins")).toHaveAttribute(
+    "src",
+    expect.stringContaining("templateDraft=pDraft&pane=plugins"),
+  );
+  expect(request).toHaveBeenCalledWith("admin/templates/drafts", "POST", {
+    plugins: true,
+  });
+  expect(modal.getByText("hub.resources.pluginDraft")).toBeInTheDocument();
+  fireEvent.click(modal.getByText("common.save"));
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith("admin/resources/import", "POST", {
+      draft_id: "pDraft",
+    }),
+  );
+});

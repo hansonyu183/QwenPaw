@@ -626,6 +626,25 @@
     "retry": "Thử lại"
   },
   "hub": {
+    "resources": {
+      "pluginDraft": "Cài đặt, nâng cấp, bật, tắt và gỡ plugin chỉ thay đổi bản nháp. Lưu để áp dụng cho nền tảng và các phiên bản liên quan.",
+      "channels": "Quản lý kênh",
+      "skills": "Quản lý kỹ năng",
+      "tools": "Quản lý công cụ",
+      "mcp": "Quản lý MCP",
+      "impact": "Tham chiếu và tác động",
+      "upgrade": "Nâng cấp",
+      "publicConfig": "Cấu hình công khai (JSON)",
+      "parameters": "Tham số mà mẫu được ghi đè",
+      "noSecrets": "Không nhập bí mật vào cấu hình công khai. Đặt lại thông tin xác thực khi đổi địa chỉ hoặc phương thức xác thực.",
+      "none": "Không xác thực",
+      "platform": "Xác thực chung",
+      "user": "Xác thực theo người dùng",
+      "dependencies": "Phụ thuộc",
+      "missing": "Thiếu tài nguyên hoặc thông tin xác thực",
+      "credentials": "Thông tin xác thực cá nhân",
+      "rotate": "Lưu sẽ thay thế mọi thông tin xác thực của tài nguyên này và khởi động lại các phiên bản đang chạy bị ảnh hưởng."
+    },
     "capabilities": {
       "models": "Mô hình khả dụng (mặc định kế thừa quyền của tổ chức)",
       "defaultModel": "Mô hình mặc định của mẫu",
@@ -1284,6 +1303,13 @@
       }
     },
     "environment": {
+      "global": "Mặc định chung",
+      "user": "Người dùng ghi đè",
+      "builtin": "Mặc định tích hợp",
+      "browser": "Dùng trình duyệt mới (tắt để dùng phiên bản cũ)",
+      "preview": "Khi lưu, {{count}} phiên sẽ khởi động lại",
+      "inherit": "Khôi phục kế thừa",
+      "globalImpact": "Chỉ các phiên đang chạy có giá trị hiệu lực thay đổi mới khởi động lại. Kiểm tra danh sách trước khi lưu. Các phiên đã dừng sẽ cập nhật khi khởi động.",
       "restart": "Khởi động lại",
       "impact": "Tất cả Agent của người dùng này dùng chung các biến. Khi lưu, các phiên đang chạy sẽ khởi động lại và tác vụ bị gián đoạn. Phiên đã dừng sẽ cập nhật khi khởi động.",
       "conflict": "Giá trị khác nhau hoặc thuộc riêng một phiên. Chọn nguồn để chia sẻ hoặc xóa biến."

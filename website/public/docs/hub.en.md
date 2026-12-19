@@ -1,5 +1,11 @@
 # QwenPaw Hub
 
+## Administration in the ZAgent fork
+
+Each user's Agents share one runtime. Open Plugin Management to install, upgrade or remove plugins in the native editor. Save to apply changes. Check references and restart impact under Channels, Skills, Tools and MCP. Select resources and explicit MCP tools in each role template. Manage credentials and Agent channel accounts under Users. In Runtime Environment, user overrides take precedence over global defaults. Remove an override to resume inheritance.
+
+## Deployment
+
 QwenPaw Hub lets a team use QwenPaw on a shared server. Team members sign in at one address, but each person gets their own QwenPaw with separate workspaces, settings, credentials, and conversations.
 
 If you only use QwenPaw on your own computer, keep using the desktop App. Deploy Hub only when you need to manage multiple users on a server.

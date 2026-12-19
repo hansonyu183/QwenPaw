@@ -1,0 +1,315 @@
+# -*- coding: utf-8 -*-
+"""Resource ownership through the public Hub API."""
+import os
+from uuid import uuid4
+import pytest
+from fastapi.testclient import TestClient
+
+from .test_zagent import Member
+
+
+@pytest.fixture
+def admin(tmp_path):
+    from qwenpaw.hub.control_app import create_hub_app
+
+    with TestClient(
+        create_hub_app(root_dir=tmp_path),
+        client=("127.0.0.1", 1234),
+    ) as client:
+        yield Member(
+            client,
+            client.post(
+                "/api/auth/register",
+                json=dict(username="owner", password=uuid4().hex),
+            )
+            .raise_for_status()
+            .json(),
+        )
+
+
+RESOURCES = "hub/admin/resources"
+TEMPLATES = "hub/admin/templates"
+
+
+def test_shared_resource(admin):
+    tool = next(
+        r for r in admin.call(RESOURCES) if r["key"] == "tool/web_search"
+    )
+    (base,) = admin.call(TEMPLATES)
+    grant = {
+        tool["id"]: dict(
+            enabled=True,
+            revision=tool["revision"],
+            config=dict(provider="tavily"),
+        ),
+    }
+    admin.call(TEMPLATES + "/" + base["id"], dict(base, grants=grant), "PUT")
+    (current,) = admin.call(TEMPLATES)
+    assert current["grants"] == grant
+    admin.call(
+        TEMPLATES,
+        dict(current, source=current["id"], name="Copy", is_default=False),
+    )
+    url = "/api/" + RESOURCES + "/" + tool["id"]
+    blocked = admin.client.delete(
+        url,
+        params={"revision": tool["revision"]},
+        headers=admin.headers,
+    )
+    assert blocked.status_code == 409 and "Copy" in blocked.text
+    changed = dict(
+        revision=tool["revision"],
+        definition=tool["definition"],
+        enabled=False,
+    )
+    admin.client.put(
+        url,
+        headers=admin.headers,
+        json=changed,
+    ).raise_for_status()
+    assert (
+        admin.client.put(url, headers=admin.headers, json=changed).status_code
+        == 409
+    )
+    assert (
+        admin.client.put(
+            "/api/" + TEMPLATES + "/" + base["id"],
+            headers=admin.headers,
+            json=current,
+        ).status_code
+        == 409
+    )
+
+    preserved = next(t for t in admin.call(TEMPLATES) if t["id"] == base["id"])
+    admin.call(
+        TEMPLATES + "/" + base["id"],
+        dict(preserved, description="Retained"),
+        "PUT",
+    )
+    assert admin.agent()["missing_resources"] == ["tool/web_search"]
+
+
+def test_credential_binding_and_scope(admin):
+    spec = dict(
+        auth="user",
+        service=dict(
+            transport="streamable_http",
+            url="https://one.example/api",
+        ),
+        tools=["read", "write"],
+    )
+    service = admin.call(RESOURCES, dict(key="mcp/ledger", definition=spec))
+    rid = service["id"]
+    path = RESOURCES + "/" + rid
+    url = path + "/credentials/" + admin.uid
+    stale = admin.call(url)
+    secret = uuid4().hex
+    change = dict(revision=stale["revision"], values={"Authorization": secret})
+    current = admin.call(url, change, "PUT")
+    assert current["configured"] and secret not in str(current)
+    assert (
+        admin.client.put(
+            "/api/" + url,
+            headers=admin.headers,
+            json=change,
+        ).status_code
+        == 409
+    )
+    assert (
+        admin.client.get(
+            "/api/" + path + "/credentials/platform",
+            headers=admin.headers,
+        ).status_code
+        == 422
+    )
+    (base,) = admin.call(TEMPLATES)
+    tpl = TEMPLATES + "/" + base["id"]
+    grant = dict(
+        revision=service["revision"],
+        enabled=True,
+        allowed_tools=["read"],
+    )
+    admin.call(tpl, dict(base, grants={rid: grant}), "PUT")
+    assert not admin.agent()["missing_resources"]
+    spec["service"]["http_timeout"] = 45
+    service = admin.call(
+        path,
+        dict(revision=service["revision"], enabled=True, definition=spec),
+        "PUT",
+    )
+    assert admin.call(url)["configured"]
+    spec["service"]["url"] = "https://two.example/api"
+    spec["tools"].append("new")
+    admin.call(
+        path,
+        dict(revision=service["revision"], enabled=True, definition=spec),
+        "PUT",
+    )
+    assert not admin.call(url)["configured"]
+    assert admin.agent()["missing_resources"] == ["mcp/ledger"]
+    (updated,) = admin.call(TEMPLATES)
+    assert updated["grants"][rid]["allowed_tools"] == ["read"]
+    assert secret not in str(
+        [updated, admin.call(RESOURCES), admin.call("hub/admin/audit")],
+    )
+    admin.call(
+        tpl,
+        dict(
+            updated,
+            grants={k: v for k, v in updated["grants"].items() if k != rid},
+        ),
+        "PUT",
+    )
+    assert admin.call(TEMPLATES)[0]["grants"] == {}
+
+
+def test_role_cannot_inject_instance_fields_or_secrets(admin):
+    resources = {r["key"]: r for r in admin.call(RESOURCES)}
+    for key, field in [
+        ("tool/browser", "experimental"),
+        ("tool/web_search", "api_key"),
+    ]:
+        row = resources[key]
+        result = admin.client.put(
+            "/api/" + RESOURCES + "/" + row["id"],
+            headers=admin.headers,
+            json=dict(
+                enabled=True,
+                revision=row["revision"],
+                definition=dict(parameters=[field]),
+            ),
+        )
+        assert result.status_code == 422
+    response = admin.client.post(
+        "/api/" + RESOURCES,
+        headers=admin.headers,
+        json=dict(
+            key="mcp/example",
+            definition=dict(
+                service=dict(
+                    transport="sse",
+                    url="https://user:private@example.com",
+                ),
+            ),
+        ),
+    )
+    assert response.status_code == 422 and "private" not in response.text
+
+
+@pytest.mark.skipif(
+    os.getenv("QWENPAW_LOCAL_RUNTIME_E2E") != "1",
+    reason="requires native Local sandbox",
+)
+def test_platform_plugin_lifecycle(admin):
+    def open_plugins():
+        draft = admin.call(TEMPLATES + "/drafts", {"plugins": True})["id"]
+        return draft, f"{TEMPLATES}/drafts/{draft}/api/plugins"
+
+    draft, api = open_plugins()
+    assert "qwenpaw-mcp" in {r["id"] for r in admin.call(api)}
+    official = {
+        r["plugin_id"]: r for r in admin.call(api + "/catalog")["plugins"]
+    }
+    assert official["qwenpaw-mcp"]["installed"]
+    admin.call(
+        api + "/install",
+        dict(source=official["wechat"]["install_url"]),
+    )
+    admin.call(RESOURCES + "/import", dict(draft_id=draft))
+    resources = {r["key"]: r for r in admin.call(RESOURCES)}
+    channel = resources["channel/wechat"]
+    assert (
+        resources["plugin/wechat"]["id"]
+        in channel["definition"]["dependencies"]
+    )
+    (base,) = admin.call(TEMPLATES)
+    tpl = TEMPLATES + "/" + base["id"]
+    admin.call(
+        tpl,
+        dict(
+            base,
+            grants={
+                channel["id"]: dict(
+                    enabled=True,
+                    revision=channel["revision"],
+                ),
+            },
+        ),
+        "PUT",
+    )
+    draft, api = open_plugins()
+    assert "wechat" in {r["id"] for r in admin.call(api)}
+    admin.call(api + "/wechat", method="DELETE")
+    response = admin.client.post(
+        "/api/" + RESOURCES + "/import",
+        headers=admin.headers,
+        json=dict(draft_id=draft),
+    )
+    assert response.status_code == 409 and base["name"] in response.text
+    admin.call(tpl, dict(admin.call(TEMPLATES)[0], grants={}), "PUT")
+    admin.call(RESOURCES + "/import", dict(draft_id=draft))
+    assert "plugin/wechat" not in {r["key"] for r in admin.call(RESOURCES)}
+    draft, api = open_plugins()
+    admin.call(api + "/qwenpaw-mcp", method="DELETE")
+    admin.call(RESOURCES + "/import", dict(draft_id=draft))
+    blocked = admin.client.post(
+        "/api/" + RESOURCES,
+        headers=admin.headers,
+        json=dict(
+            key="mcp/removed",
+            definition=dict(service=dict(transport="stdio", command="server")),
+        ),
+    )
+    assert blocked.status_code == 409
+    assert "plugin/qwenpaw-mcp" not in {
+        r["key"] for r in admin.call(RESOURCES)
+    }
+
+
+def test_plugin_upgrade_preserves_restricted_parameters(admin, tmp_path):
+    import json
+
+    from qwenpaw.hub.capabilities import package
+    from qwenpaw.hub.database import connect_hub_database
+    from qwenpaw.hub.resource_routes import publish_plugin
+
+    root = tmp_path / "reporting"
+    root.mkdir()
+
+    def publish(version, names, enabled):
+        fields = [dict(name=n, type="text") for n in names]
+        manifest = dict(
+            id="reporting",
+            version=version,
+            type="tool",
+            meta=dict(tools=[dict(name="reports", config_fields=fields)]),
+        )
+        (root / "plugin.json").write_text(json.dumps(manifest))
+        with connect_hub_database(tmp_path / "control.db") as db:
+            publish_plugin(
+                db,
+                "plugin/reporting",
+                dict(archive=package(root), enabled=enabled),
+                set(),
+            )
+        return next(
+            r for r in admin.call(RESOURCES) if r["key"] == "tool/reports"
+        )
+
+    tool = publish("1.0.0", ["format", "region", "limit"], True)
+    admin.call(
+        RESOURCES + "/" + tool["id"],
+        dict(
+            revision=tool["revision"],
+            enabled=True,
+            definition=dict(
+                tool["definition"],
+                parameters=["format", "limit"],
+            ),
+        ),
+        "PUT",
+    )
+    disabled = publish("1.0.0", ["format", "region", "limit"], False)
+    assert disabled["definition"]["parameters"] == ["format", "limit"]
+    upgraded = publish("2.0.0", ["format", "region", "order"], True)
+    assert upgraded["definition"]["parameters"] == ["format"]

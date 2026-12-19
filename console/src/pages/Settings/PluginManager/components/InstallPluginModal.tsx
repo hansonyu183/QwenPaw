@@ -9,6 +9,7 @@ const { Text } = Typography;
 type InstallModalProps = ReturnType<typeof useInstallModal>;
 
 export function InstallPluginModal({
+  draft = false,
   installOpen,
   closeModal,
   localInstalling,
@@ -25,7 +26,7 @@ export function InstallPluginModal({
   handleDrop,
   handleInstallLocal,
   handleInstallUrl,
-}: Omit<InstallModalProps, "openModal">) {
+}: Omit<InstallModalProps, "openModal"> & { draft?: boolean }) {
   const { t } = useTranslation();
 
   return (
@@ -105,43 +106,51 @@ export function InstallPluginModal({
               : t("pluginManager.installBtn")}
           </Button>
 
-          <Divider style={{ margin: "20px 0 16px" }}>
-            <Text type="secondary" style={{ fontSize: 12 }}>
-              {t("pluginManager.orFromUrl")}
-            </Text>
-          </Divider>
+          {!draft && (
+            <>
+              <Divider style={{ margin: "20px 0 16px" }}>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  {t("pluginManager.orFromUrl")}
+                </Text>
+              </Divider>
 
-          <Form form={form} layout="vertical">
-            <Form.Item
-              name="source"
-              style={{ marginBottom: 8 }}
-              rules={[{ required: true, message: " " }]}
-            >
-              <Input
-                prefix={
-                  <Link
-                    size={14}
-                    style={{ color: "var(--app-text-quaternary)" }}
+              <Form form={form} layout="vertical">
+                <Form.Item
+                  name="source"
+                  style={{ marginBottom: 8 }}
+                  rules={[{ required: true, message: " " }]}
+                >
+                  <Input
+                    prefix={
+                      <Link
+                        size={14}
+                        style={{ color: "var(--app-text-quaternary)" }}
+                      />
+                    }
+                    placeholder={t("pluginManager.urlPlaceholder")}
+                    allowClear
+                    onPressEnter={handleInstallUrl}
                   />
-                }
-                placeholder={t("pluginManager.urlPlaceholder")}
-                allowClear
-                onPressEnter={handleInstallUrl}
-              />
-            </Form.Item>
-            <Button block loading={urlInstalling} onClick={handleInstallUrl}>
-              {urlInstalling
-                ? t("pluginManager.installing")
-                : t("pluginManager.installFromUrl")}
-            </Button>
-          </Form>
+                </Form.Item>
+                <Button
+                  block
+                  loading={urlInstalling}
+                  onClick={handleInstallUrl}
+                >
+                  {urlInstalling
+                    ? t("pluginManager.installing")
+                    : t("pluginManager.installFromUrl")}
+                </Button>
+              </Form>
 
-          <Text
-            type="secondary"
-            style={{ fontSize: 11, display: "block", marginTop: 14 }}
-          >
-            {t("pluginManager.restartHint")}
-          </Text>
+              <Text
+                type="secondary"
+                style={{ fontSize: 11, display: "block", marginTop: 14 }}
+              >
+                {t("pluginManager.restartHint")}
+              </Text>
+            </>
+          )}
         </div>
       </Modal>
     </>

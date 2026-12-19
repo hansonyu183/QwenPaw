@@ -44,6 +44,9 @@ class QwenPawLocalWorkspace(AgentScopeLocalWorkspace):
     def __init__(self, tool_registry: ToolRegistry, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self._tool_registry = tool_registry
+        from ..resource_grants import managed_grants
+
+        self._grants = managed_grants(self.workspace_id)
         self._governor: Any = None
 
     async def initialize(self) -> None:
@@ -118,22 +121,36 @@ class QwenPawLocalWorkspace(AgentScopeLocalWorkspace):
             denied=denied,
         )
 
-        return [
-            PolicyGuardedTool(
-                d.func,
-                managed_parameters=(
-                    getattr(
-                        configs.get(d.name),
-                        "config",
-                        {},
-                    )
-                    or {}
-                ).get("managed_parameters"),
-                governor=self._governor,
-                request_context=request_context,
+        current = None
+        if self._grants:
+            from ...utils.io_utils import run_sync_io
+
+            current = await run_sync_io(self._grants.current)
+        result = []
+        for d in descs:
+            keys = ["tool/" + d.name]
+            if d.owner_plugin_id:
+                keys.append("plugin/" + d.owner_plugin_id)
+            if current is not None and not current.issuperset(keys):
+                continue
+            result.append(
+                PolicyGuardedTool(
+                    d.func,
+                    workspace_grants=self._grants,
+                    resource_keys=keys,
+                    managed_parameters=(
+                        getattr(
+                            configs.get(d.name),
+                            "config",
+                            {},
+                        )
+                        or {}
+                    ).get("managed_parameters"),
+                    governor=self._governor,
+                    request_context=request_context,
+                ),
             )
-            for d in descs
-        ]
+        return result
 
     # -------------------------------------------------------------- internal
 

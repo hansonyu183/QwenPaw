@@ -26,6 +26,7 @@ from ...config.context import (
     get_all_project_dir_paths,
     get_current_shell_command_executable,
     get_current_shell_command_timeout,
+    get_current_workspace_dir,
     get_tool_base_dir,
 )
 from ...runtime.tool_registry import tool_descriptor
@@ -1551,6 +1552,21 @@ async def execute_shell_command(
     env = _ensure_user_bins_on_path(os.environ.copy())
     env["PATH"] = shell_execution_path(env.get("PATH"))
 
+    from ...providers.hub_managed import hub_mode
+
+    skill_env = {}
+    if hub_mode() and (workspace := get_current_workspace_dir()):
+        from ...app.agent_context import get_current_channel
+        from ..skill_system.registry import managed_skill_environment
+
+        skill_env = await run_sync_io(
+            managed_skill_environment,
+            workspace,
+            working_dir,
+            get_current_channel() or "",
+        )
+        env.update(skill_env)
+
     if sandbox_config is not None and not isinstance(
         sandbox_config,
         SandboxConfig,
@@ -1571,6 +1587,7 @@ async def execute_shell_command(
             sandbox_config,
             shell_executable=shell_executable,
             timeout_seconds=int(timeout),
+            env_vars={**sandbox_config.env_vars, **skill_env},
         )
         try:
             # kill_deadline is armed inside _execute_in_sandbox after setup,

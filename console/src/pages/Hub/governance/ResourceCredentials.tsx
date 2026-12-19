@@ -1,0 +1,161 @@
+import { useEffect, useState } from "react";
+import {
+  Alert,
+  App,
+  Button,
+  Empty,
+  Flex,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Tag,
+} from "antd";
+import { useTranslation } from "react-i18next";
+import { governanceRequest as request } from "@/api/modules/hubGovernance";
+import { resourcesPath, useResources, type Resource } from "./resources";
+import { useGovernanceSave } from "./useGovernanceSave";
+
+export function CredentialEditor({
+  item,
+  uid,
+  close,
+  reload,
+}: {
+  item: Resource;
+  uid: string;
+  close: () => void;
+  reload: () => Promise<unknown>;
+}) {
+  const { t } = useTranslation();
+  const { message } = App.useApp();
+  const [form] = Form.useForm();
+  const [status, setStatus] = useState<{
+    configured: boolean;
+    revision: string;
+  }>();
+  const path = resourcesPath + "/" + item.id + "/credentials/" + uid;
+  const { busy, submit } = useGovernanceSave(close, reload);
+  useEffect(() => {
+    void request<{ configured: boolean; revision: string }>(path)
+      .then(setStatus)
+      .catch((e) => message.error(e.message));
+  }, [path, message]);
+  const save = (values: Record<string, string> | null) =>
+    submit(path, "PUT", { revision: status?.revision, values });
+  return (
+    <Modal
+      open
+      title={item.key + " · " + uid}
+      onCancel={() => !busy && close()}
+      confirmLoading={busy}
+      okButtonProps={{ disabled: !status }}
+      okText={t("common.save")}
+      onOk={() => form.submit()}
+    >
+      <Flex vertical gap={12}>
+        <Alert type="warning" message={t("hub.resources.rotate")} />
+        {status && (
+          <Flex align="center" justify="space-between">
+            <Tag>
+              {t(
+                status.configured ? "tools.configured" : "tools.requiresConfig",
+              )}
+            </Tag>
+            {status.configured && (
+              <Popconfirm
+                title={t("common.delete") + "?"}
+                onConfirm={() => save(null)}
+              >
+                <Button danger disabled={busy}>
+                  {t("common.delete")}
+                </Button>
+              </Popconfirm>
+            )}
+          </Flex>
+        )}
+        <Form
+          form={form}
+          initialValues={{ pairs: [{}] }}
+          onFinish={({
+            pairs,
+          }: {
+            pairs: { name: string; value: string }[];
+          }) => {
+            const values = Object.fromEntries(
+              pairs.map(({ name, value }) => [name, value]),
+            );
+            if (Object.keys(values).length !== pairs.length)
+              return message.error(
+                t("environments.duplicateKey", { name: item.key }),
+              );
+            void save(values);
+          }}
+        >
+          <Form.List name="pairs">
+            {(fields, { add, remove }) => (
+              <>
+                {fields.map(({ key, name }) => (
+                  <Flex gap={8} key={key}>
+                    <Form.Item
+                      name={[name, "name"]}
+                      rules={[{ required: true, pattern: /^[\w.-]+$/ }]}
+                    >
+                      <Input
+                        autoComplete="off"
+                        placeholder={t("environments.key")}
+                      />
+                    </Form.Item>
+                    <Form.Item
+                      name={[name, "value"]}
+                      rules={[{ required: true }]}
+                      style={{ flex: 1 }}
+                    >
+                      <Input.Password
+                        autoComplete="new-password"
+                        placeholder={t("environments.value")}
+                      />
+                    </Form.Item>
+                    <Button
+                      disabled={fields.length === 1}
+                      onClick={() => remove(name)}
+                    >
+                      {t("environments.deleteRow")}
+                    </Button>
+                  </Flex>
+                ))}
+                <Button onClick={() => add()}>
+                  {t("environments.insertRowBelow")}
+                </Button>
+              </>
+            )}
+          </Form.List>
+        </Form>
+      </Flex>
+    </Modal>
+  );
+}
+
+export function PersonalCredentials({ uid }: { uid: string }) {
+  const { resources, load } = useResources();
+  const [item, setItem] = useState<Resource>();
+  const personal = resources.filter((r) => r.definition.auth === "user");
+  return (
+    <Flex wrap gap={10}>
+      {!personal.length && <Empty />}
+      {personal.map((resource) => (
+        <Button key={resource.id} onClick={() => setItem(resource)}>
+          <span>{resource.key}</span> · {resource.id.slice(0, 8)}
+        </Button>
+      ))}
+      {item && (
+        <CredentialEditor
+          item={item}
+          uid={uid}
+          close={() => setItem(undefined)}
+          reload={load}
+        />
+      )}
+    </Flex>
+  );
+}

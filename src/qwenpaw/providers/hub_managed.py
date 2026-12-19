@@ -25,10 +25,14 @@ def hub_mode() -> bool:
     return bool(os.environ.get("QWENPAW_HUB_MODEL_TOKEN"))
 
 
-def _agent_token() -> str:
+def _agent_token(agent_id=None) -> str:
     from ..app.agent_context import get_current_agent_id
 
-    return os.environ["QWENPAW_HUB_MODEL_TOKEN"] + ":" + get_current_agent_id()
+    return (
+        os.environ["QWENPAW_HUB_MODEL_TOKEN"]
+        + ":"
+        + (agent_id or get_current_agent_id())
+    )
 
 
 def directory() -> dict:
@@ -36,9 +40,9 @@ def directory() -> dict:
     return runtime_directory("catalog")
 
 
-def runtime_directory(resource: str) -> dict:
+def runtime_directory(resource: str, *, agent_id=None) -> dict:
     endpoint = os.environ.get("QWENPAW_HUB_MODEL_URL", "")
-    token = _agent_token()
+    token = _agent_token(agent_id)
     try:
         with httpx.Client(timeout=10, trust_env=False) as client:
             response = client.get(

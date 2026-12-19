@@ -348,6 +348,10 @@ def _write_tool_config(
     )
     from .provision import apply_tool_factory, merge_tool_factory
 
+    from ..providers.hub_managed import hub_mode
+
+    if hub_mode():
+        return
     agent_ids = _agent_ids_for_tool_write()
     if not agent_ids:
         logger.warning(

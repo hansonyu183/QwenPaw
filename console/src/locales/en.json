@@ -4949,6 +4949,25 @@
     }
   },
   "hub": {
+    "resources": {
+      "pluginDraft": "Installing, updating, enabling, disabling or removing plugins changes only this draft. Save to apply changes to the platform and affected runtimes.",
+      "channels": "Channels",
+      "skills": "Skills",
+      "tools": "Tools",
+      "mcp": "MCP services",
+      "impact": "References and impact",
+      "upgrade": "Upgrade",
+      "publicConfig": "Public settings (JSON)",
+      "parameters": "Parameters templates can override",
+      "noSecrets": "Keep secrets out of public settings. Reconfigure credentials after changing the endpoint or authentication method.",
+      "none": "No authentication",
+      "platform": "Shared platform credentials",
+      "user": "Per-user credentials",
+      "dependencies": "Dependencies",
+      "missing": "Missing resources or credentials",
+      "credentials": "Personal credentials",
+      "rotate": "Saving replaces all credentials for this resource and restarts affected running instances."
+    },
     "capabilities": {
       "models": "Available models (inherits organization grants if unset)",
       "defaultModel": "Template default model",
@@ -5607,6 +5626,13 @@
       }
     },
     "environment": {
+      "global": "Global defaults",
+      "user": "User override",
+      "builtin": "Built-in default",
+      "browser": "Use the unified browser engine (turn off for the legacy engine)",
+      "preview": "Saving will restart {{count}} instances",
+      "inherit": "Restore inheritance",
+      "globalImpact": "Only running instances whose effective values change will restart. Review the list before saving. Stopped instances will apply changes at startup.",
       "restart": "Restart",
       "impact": "All Agents of this user share these variables. Saving restarts running instances and interrupts active tasks. Stopped instances load changes on their next start.",
       "conflict": "Some existing values differ or belong to a single instance. Choose a source to share or delete each variable."

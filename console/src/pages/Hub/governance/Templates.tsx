@@ -20,6 +20,7 @@ import {
 } from "../../../api/modules/hubGovernance";
 
 import { useGovernanceSave } from "./useGovernanceSave";
+import TemplateGrants from "./TemplateGrants";
 import { ModelFields } from "./ModelFields";
 import {
   endpoint,
@@ -59,64 +60,33 @@ export function TemplateManagement() {
 
 export default function Templates({
   members,
-
   catalog,
 }: {
   catalog: ReturnType<typeof useTemplates>;
-
   members: Pick<UsageReport["members"][number], "user_id" | "username">[];
 }) {
   const { t } = useTranslation();
   const { templates, load } = catalog;
   const [editing, setEditing] = useState<Partial<Template>>();
-  const [draft, setDraft] = useState<string>();
+  const [models, setModels] = useState(false);
+  const [source, setSource] = useState<string>();
   const [section, setSection] = useState("basic");
   const [query, setQuery] = useState("");
-  const { message } = App.useApp();
-  const [opening, setOpening] = useState(false);
-  const open = async (item?: Template, copy = false) => {
-    setOpening(true);
-    try {
-      const result = await request<{ id: string; baseline?: string }>(
-        endpoint + "/drafts",
-        "POST",
-        { source: item?.id },
-      );
-      if (item && result.baseline !== item.baseline) {
-        await request(endpoint + "/drafts/" + result.id, "DELETE");
-        await load();
-        message.warning(t("hub.templates.changed"));
-        return;
-      }
-      form.resetFields();
-      setDraft(result.id);
-      setSection("basic");
-      setEditing(
-        copy && item
-          ? {
-              ...item,
-              id: undefined,
-              baseline: undefined,
-              is_default: false,
-              name: item.name + " " + t("hub.templates.copy"),
-            }
-          : item ?? { language: "zh" },
-      );
-    } catch (e) {
-      message.error((e as Error).message);
-    } finally {
-      setOpening(false);
-    }
-  };
-  const cancel = async () => {
-    if (busy) return;
-    try {
-      if (draft) await request(endpoint + "/drafts/" + draft, "DELETE");
-      setDraft(undefined);
-      setEditing(undefined);
-    } catch (e) {
-      message.error((e as Error).message);
-    }
+  const open = (item?: Template, copy = false) => {
+    form.resetFields();
+    setSource(copy ? item?.id : undefined);
+    setModels(false);
+    setSection("basic");
+    setEditing(
+      copy && item
+        ? {
+            ...item,
+            id: undefined,
+            is_default: false,
+            name: item.name + " " + t("hub.templates.copy"),
+          }
+        : item ?? { language: "zh" },
+    );
   };
   const tabs = ["basic", "prompt", "channels", "skills", "tools", "mcp"];
   const label = (key: string) =>
@@ -126,7 +96,6 @@ export default function Templates({
   const [users, setUsers] = useState<string[]>([]);
   const [form] = Form.useForm<Partial<Fields>>();
   const { busy, submit } = useGovernanceSave(() => {
-    setDraft(undefined);
     setEditing(undefined);
     setTarget(undefined);
   }, load);
@@ -141,7 +110,7 @@ export default function Templates({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <Button type="primary" disabled={opening} onClick={() => open()}>
+        <Button type="primary" onClick={() => open()}>
           {t("hub.templates.create")}
         </Button>
       </Space>
@@ -183,18 +152,19 @@ export default function Templates({
                 >
                   {t("hub.templates.assign")}
                 </Button>
-                <Button disabled={opening} onClick={() => open(item)}>
+                <Button onClick={() => open(item)}>
                   {t("hub.templates.edit")}
                 </Button>
                 <Button
                   onClick={() => {
                     form.resetFields();
+                    setModels(true);
                     setEditing(item);
                   }}
                 >
                   {t("hub.templates.models")}
                 </Button>
-                <Button disabled={opening} onClick={() => open(item, true)}>
+                <Button onClick={() => open(item, true)}>
                   {t("hub.templates.copy")}
                 </Button>
                 <Button
@@ -225,10 +195,10 @@ export default function Templates({
         destroyOnHidden
         open={!!editing}
         centered
-        width={draft ? "90vw" : 560}
-        onCancel={cancel}
+        width={models ? 560 : "90vw"}
+        onCancel={() => !busy && setEditing(undefined)}
         title={t(
-          !draft
+          models
             ? "hub.templates.models"
             : editing?.id
             ? "hub.templates.edit"
@@ -256,7 +226,7 @@ export default function Templates({
                 baseline: editing?.baseline,
                 policy: editing?.policy,
                 ...values,
-                draft_id: draft,
+                ...(!models && { source }),
               },
             )
           }
@@ -266,7 +236,7 @@ export default function Templates({
             )
           }
         >
-          {!draft ? (
+          {models ? (
             <ModelFields />
           ) : (
             <div
@@ -315,22 +285,17 @@ export default function Templates({
                     <Input.TextArea rows={6} maxLength={16000} />
                   </Form.Item>
                 </div>
-                <iframe
-                  data-pane={section}
-                  hidden={!tabs.slice(2).includes(section)}
-                  title={label(section)}
-                  style={{
-                    border: 0,
-                    width: "100%",
-                    height: "100%",
-                    verticalAlign: "top",
-                  }}
-                  src={window.location.pathname + "?templateDraft=" + draft}
-                />
+                <Form.Item noStyle name="grants">
+                  <TemplateGrants section={section} />
+                </Form.Item>
               </div>
             </div>
           )}
-          {editing?.id && <p>{t("hub.templates.restart")}</p>}
+          {!models && editing?.id && !!editing.restarts?.length && (
+            <p>
+              {t("hub.templates.restart")} {editing.restarts.join(", ")}
+            </p>
+          )}
         </Form>
       </Modal>
       <Modal

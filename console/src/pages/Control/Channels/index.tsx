@@ -1,4 +1,4 @@
-import { channelScope, templateDraft } from "@/api/config";
+import { channelScope } from "@/api/config";
 import { useAgentStore } from "@/stores/agentStore";
 import { useAppMessage } from "../../../hooks/useAppMessage";
 import { Cascade } from "@/components/interaction/Cascade";
@@ -97,7 +97,7 @@ function ChannelsPage() {
   }, []);
 
   useEffect(() => {
-    if (!templateDraft) void fetchPendingCount();
+    void fetchPendingCount();
   }, [agentId, fetchPendingCount]);
 
   const resetScope = useCallback(() => {
@@ -209,26 +209,7 @@ function ChannelsPage() {
     >[1];
 
     try {
-      if (templateDraft) {
-        for (const field of Object.keys(proposedConfig)) {
-          if (
-            ![
-              "enabled",
-              "bot_prefix",
-              "show_tool_calls",
-              "show_tool_results",
-              "show_thinking",
-              "tool_call_max_length",
-              "tool_result_max_length",
-              "no_text_debounce",
-              "streaming_enabled",
-              "ignore_mention_all",
-              "auto_collapse_thinking",
-            ].includes(field)
-          )
-            Reflect.deleteProperty(proposedConfig, field);
-        }
-      } else if (!channelScope && updatedChannel.enabled === true) {
+      if (!channelScope && updatedChannel.enabled === true) {
         try {
           const result = await api.checkChannelConflict(
             job.channel,
@@ -399,32 +380,30 @@ function ChannelsPage() {
           </div>
         }
         extra={
-          !templateDraft && (
-            <Space size={8} wrap>
-              <Badge dot={pendingCount > 0} offset={[-4, 4]}>
-                <Button
-                  icon={<AuditOutlined size="1em" />}
-                  disabled={!ready}
-                  onClick={() => {
-                    setPendingDrawerAgentId(agentId);
-                    setPendingDrawerOpen(true);
-                  }}
-                >
-                  {t("channels.pendingApprovals")}
-                </Button>
-              </Badge>
+          <Space size={8} wrap>
+            <Badge dot={pendingCount > 0} offset={[-4, 4]}>
               <Button
-                icon={<SafetyOutlined size="1em" />}
+                icon={<AuditOutlined size="1em" />}
                 disabled={!ready}
                 onClick={() => {
-                  setAclDrawerAgentId(agentId);
-                  setAclDrawerOpen(true);
+                  setPendingDrawerAgentId(agentId);
+                  setPendingDrawerOpen(true);
                 }}
               >
-                {t("channels.manageAccessControl")}
+                {t("channels.pendingApprovals")}
               </Button>
-            </Space>
-          )
+            </Badge>
+            <Button
+              icon={<SafetyOutlined size="1em" />}
+              disabled={!ready}
+              onClick={() => {
+                setAclDrawerAgentId(agentId);
+                setAclDrawerOpen(true);
+              }}
+            >
+              {t("channels.manageAccessControl")}
+            </Button>
+          </Space>
         }
       />
       <div className={styles.channelsContainer}>
@@ -548,7 +527,7 @@ function ChannelsPage() {
         onClose={() => {
           setPendingDrawerOpen(false);
           setPendingDrawerAgentId(null);
-          if (!templateDraft) void fetchPendingCount();
+          void fetchPendingCount();
         }}
       />
     </div>

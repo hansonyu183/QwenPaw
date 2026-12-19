@@ -9,6 +9,7 @@ import logging
 
 import httpx
 
+from ....providers.hub_managed import hub_mode
 from .base import SearchProvider, _post
 from .credentials import read_optional_api_key
 
@@ -65,7 +66,7 @@ class TavilyProvider(SearchProvider):
                 return list(data.get("results") or [])
             except httpx.HTTPStatusError as exc:
                 status = exc.response.status_code
-                if status not in _FALLBACK_STATUS_CODES:
+                if hub_mode() or status not in _FALLBACK_STATUS_CODES:
                     raise
                 logger.warning(
                     "Tavily authenticated search failed with HTTP %s; "

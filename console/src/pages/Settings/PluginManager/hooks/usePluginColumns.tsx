@@ -4,13 +4,13 @@ import { Tooltip, Button, Space, Typography } from "antd";
 import { Package, Trash2 } from "lucide-react";
 import type { PluginType, PluginInfo } from "@/api/modules/plugin";
 import { PluginTypeTag } from "../components/PluginTypeTag";
-import { CommunityFeedback } from "@/components/CommunityFeedback";
 import { PluginStatusTag } from "../components/PluginStatusTag";
 
 const { Text } = Typography;
 
 interface UsePluginColumnsOptions {
   uninstallingId: string | null;
+  renderFeedback: (record: PluginInfo) => ReactNode;
   renderActivation: (record: PluginInfo) => ReactNode;
   onUninstall: (record: PluginInfo) => void;
 }
@@ -18,6 +18,7 @@ interface UsePluginColumnsOptions {
 export function usePluginColumns({
   uninstallingId,
   renderActivation,
+  renderFeedback,
   onUninstall,
 }: UsePluginColumnsOptions) {
   const { t } = useTranslation();
@@ -30,13 +31,7 @@ export function usePluginColumns({
       render: (name: string, record: PluginInfo) => (
         <Space direction="vertical" size={2}>
           <Space size={8}>
-            <CommunityFeedback
-              origin={record.installation_origin}
-              installedPluginId={record.id}
-              installedVersion={record.version}
-              resourceName={name}
-              variant="inline"
-            />
+            {renderFeedback(record)}
             <Package size={16} style={{ flexShrink: 0 }} />
             <Text strong>{name}</Text>
           </Space>

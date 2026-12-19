@@ -18,7 +18,18 @@ async def read_optional_api_key(ref: str) -> str | None:
     or the secret is blank. Providers should not maintain their own
     plaintext key caches — the shared store owns that lifecycle.
     """
+    from ....app.resource_grants import managed_grants
+    from ....providers.hub_managed import hub_mode
+
     workspace_dir = get_current_workspace_dir()
+    if hub_mode():
+        if not workspace_dir:
+            raise PermissionError("Missing managed workspace")
+        grants = managed_grants(workspace_dir.name)
+        key = "tool/web_search"
+        await grants.require(key)
+        if key not in grants.local:
+            return grants.credentials.get(key, {}).get("api_key")
     if not workspace_dir:
         return None
 

@@ -26,6 +26,7 @@ import pageStyles from "../index.module.less";
 const { Text } = Typography;
 
 interface InstalledPluginListProps {
+  draft?: boolean;
   plugins?: PluginInfo[];
   initialSearch?: string;
   enablingId: string | null;
@@ -45,6 +46,7 @@ interface InstalledPluginListProps {
 }
 
 export function InstalledPluginList({
+  draft = false,
   plugins = [],
   initialSearch = "",
   enablingId,
@@ -89,7 +91,18 @@ export function InstalledPluginList({
         {t("common.disable")}
       </Button>
     );
+  const renderFeedback = (plugin: PluginInfo) =>
+    !draft && (
+      <CommunityFeedback
+        origin={plugin.installation_origin}
+        installedPluginId={plugin.id}
+        installedVersion={plugin.version}
+        resourceName={plugin.name}
+        variant="inline"
+      />
+    );
   const columns = usePluginColumns({
+    renderFeedback,
     uninstallingId,
     onUninstall,
     renderActivation,
@@ -194,13 +207,7 @@ export function InstalledPluginList({
                     <Package size={18} />
                   </div>
                   <div className={cardStyles.cardTopActions}>
-                    <CommunityFeedback
-                      origin={plugin.installation_origin}
-                      installedPluginId={plugin.id}
-                      installedVersion={plugin.version}
-                      resourceName={plugin.name}
-                      variant="inline"
-                    />
+                    {renderFeedback(plugin)}
                     <PluginStatusTag plugin={plugin} style={{ margin: 0 }} />
                   </div>
                 </div>
@@ -262,13 +269,7 @@ export function InstalledPluginList({
                   </div>
                   <div className={rowStyles.catalogInfo}>
                     <div className={rowStyles.catalogNameRow}>
-                      <CommunityFeedback
-                        origin={plugin.installation_origin}
-                        installedPluginId={plugin.id}
-                        installedVersion={plugin.version}
-                        resourceName={plugin.name}
-                        variant="inline"
-                      />
+                      {renderFeedback(plugin)}
                       <Text strong>{plugin.name}</Text>
                       <PluginTypeTag type={plugin.plugin_type ?? "general"} />
                       <PluginStatusTag plugin={plugin} style={{ margin: 0 }} />

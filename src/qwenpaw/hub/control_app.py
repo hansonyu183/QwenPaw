@@ -66,7 +66,7 @@ from .config import HubConfig, HubConfigStore
 from ..envs.store import environment_manifest
 from .environment_migration import migrate_environments
 from .workspace_migration import consolidate_workspaces
-from .user_environment import environment_router
+from .user_environment import environment_router, launch_environment
 from .credentials import TenantCredentialVault
 from .provisioner import (
     RuntimeModelNetwork,
@@ -103,6 +103,7 @@ from .static_files import (
 from .agent_routes import agent_router, user_summaries
 from .template_drafts import Drafts
 from .templates import template_router
+from .resource_routes import resource_router
 from .member_sync import MemberSync
 from .personal_access import (
     granted_agent,
@@ -241,7 +242,12 @@ def create_hub_app(  # pylint: disable=too-many-statements
         with governance.connect() as db:
             # The delivery receipt must describe the same committed environment.
             db.execute("BEGIN")
-            environment = credential_vault.environment(db, record.tenant_id)
+            environment, browser = launch_environment(
+                db,
+                credential_vault,
+                record,
+            )
+            values["QWENPAW_HUB_BROWSER_EXPERIMENTAL"] = str(int(browser))
             templates = active_templates(db, record.owner_user_id)
         if not templates:
             raise HTTPException(403, "No active Agent")
@@ -980,6 +986,7 @@ def create_hub_app(  # pylint: disable=too-many-statements
         return await runtime_payload(restarted)
 
     sync = MemberSync(model_catalog, runtime_service, operations, runtime_url)
+    app.include_router(resource_router(sync, drafts, require_admin))
     app.include_router(
         template_router(model_catalog, drafts, sync, require_admin),
     )

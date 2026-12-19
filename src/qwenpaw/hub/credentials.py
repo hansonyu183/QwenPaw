@@ -15,7 +15,6 @@ from ..envs.registry import (
     runtime_credential_name_allowed,
     validate_env_key,
     validate_env_value,
-    validate_unique_env_keys,
 )
 from .database import (
     connect_hub_database,
@@ -29,6 +28,7 @@ HUB_RUNTIME_KEYS = (
     "QWENPAW_HUB_MODEL_TOKEN",
     "QWENPAW_HUB_TEMPLATE",
     "QWENPAW_HUB_ENVIRONMENT",
+    "QWENPAW_HUB_BROWSER_EXPERIMENTAL",
 )
 
 _SYSTEM_TENANT_ID = "__qwenpaw_hub_system__"
@@ -180,24 +180,27 @@ class TenantCredentialVault:
             if runtime_credential_name_allowed(name)
         }
 
-    def change_environment(self, db, tenant_id, keys, changes):
-        current = set(keys)
+    def change_environment(self, db, tenant_id, current, changes, *, preview):
+        """Validate a layer and return its new state without re-reading secrets."""
+        updated = current.copy()
         for key, value in changes.items():
             validate_env_key(key)
             self._validate_runtime_credential_name(key)
             if value is None:
-                current.discard(key)
-                db.execute(
-                    "DELETE FROM tenant_credentials WHERE tenant_id=? AND scope='tenant' AND credential_name=?",
-                    (tenant_id, key),
-                )
+                updated.pop(key, None)
+                if not preview and key in current:
+                    db.execute(
+                        "DELETE FROM tenant_credentials WHERE tenant_id=? AND scope='tenant' AND credential_name=?",
+                        (tenant_id, key),
+                    )
                 continue
             validate_env_value(key, value)
             if len(key) > 128 or len(value) > 65536 or "\0" in value:
                 raise ValueError("Invalid environment variable")
-            self._store(db, tenant_id, "tenant", key, value)
-            current.add(key)
-        validate_unique_env_keys(current)
+            updated[key] = value
+            if not preview and current.get(key) != value:
+                self._store(db, tenant_id, "tenant", key, value)
+        return updated
 
     def get_or_create_system_secret(self, name: str) -> str:
         """Store control-plane keys in the encrypted system tenant scope."""

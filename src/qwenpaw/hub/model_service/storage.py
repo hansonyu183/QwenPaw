@@ -14,6 +14,21 @@ from ..database import (
 
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS hub_resources (
+    id TEXT PRIMARY KEY, key TEXT NOT NULL, definition TEXT NOT NULL,
+    archive TEXT, card TEXT, revision TEXT NOT NULL, enabled INTEGER NOT NULL, generation TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS hub_resource_credentials (
+    resource_id TEXT NOT NULL REFERENCES hub_resources(id) ON DELETE CASCADE,
+    owner TEXT NOT NULL, revision TEXT NOT NULL, cipher BLOB NOT NULL,
+    PRIMARY KEY(resource_id,owner)
+);
+
+CREATE TABLE IF NOT EXISTS hub_browser_settings (
+    user_id TEXT PRIMARY KEY REFERENCES hub_users(user_id) ON DELETE CASCADE,
+    experimental INTEGER NOT NULL CHECK(experimental IN (0,1))
+);
+
 CREATE TABLE IF NOT EXISTS hub_template_resources (
     template_id TEXT PRIMARY KEY REFERENCES hub_templates(id) ON DELETE CASCADE,
     resources TEXT NOT NULL,
@@ -146,6 +161,25 @@ class GovernanceStore:
 
                 migrate_templates(db, backup, catalog=bool(upgrade))
                 self.bump(db)
+            if (
+                db.execute(
+                    "INSERT OR IGNORE INTO hub_migrations VALUES('shared-resources')",
+                ).rowcount
+                or upgrade
+            ):
+                from ..resource_migration import migrate_resources
+
+                if db.execute(
+                    "SELECT 1 FROM hub_template_resources LIMIT 1",
+                ).fetchone():
+                    backup_database(database_path, "resources")
+                if db.execute(
+                    "SELECT 1 FROM hub_resources LIMIT 1",
+                ).fetchone():
+                    raise ValueError(
+                        "Inconsistent resource migration baseline",
+                    )
+                migrate_resources(db)
             db.execute(
                 "UPDATE hub_invites SET policy_json=json_set(policy_json, "
                 "'$.max_uses',1,'$.used',redeemed_by IS NOT NULL, "

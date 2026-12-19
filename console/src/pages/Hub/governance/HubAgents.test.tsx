@@ -32,6 +32,7 @@ const agent = {
   sync: "failed",
   reason: "readback failed",
   channels: ["Mail"],
+  missing_resources: ["mcp/erp"],
 };
 const directory = {
   templates: [office, support],
@@ -41,6 +42,7 @@ const directory = {
     {
       ...agent,
       name: "Second",
+      missing_resources: [],
       agent_id: "bot2",
       sync: "verified",
       reason: null,
@@ -89,6 +91,7 @@ it("locks the target user, warns about a new grant, and retries only the failed 
       />
     </App>,
   );
+  expect(await screen.findByText(/mcp\/erp/)).toBeInTheDocument();
   fireEvent.click(await screen.findByText("common.retry"));
   await waitFor(() =>
     expect(request).toHaveBeenCalledWith(

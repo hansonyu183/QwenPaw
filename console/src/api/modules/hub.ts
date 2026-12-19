@@ -13,6 +13,7 @@ export interface HubAgent {
   authorized: boolean;
   enabled: boolean;
   channels: string[];
+  missing_resources?:string[];
   runtime: string;
   sync: string;
   reason: string | null;
@@ -36,8 +37,25 @@ export interface HubUser {
   updated_at: string;
 }
 
+export interface EnvironmentChange {
+  revision: string;
+  changes: Record<string, string | null>;
+  choices: Record<string, string>;
+  browser_experimental?: boolean;
+}
+
+function environmentPath(uid: string) {
+  return uid ? `/hub/admin/users/${uid}/environment` : "/hub/admin/environment";
+}
+
 export interface UserEnvironment {
-  username: string;
+  username?: string;
+  browser_experimental?: boolean;
+  defaults: Record<string, string>;
+  effective: Record<
+    string,
+    { source: "builtin" | "global" | "user"; value: string }
+  >;
   revision: string;
   keys: string[];
   catalog: Pick<
@@ -46,6 +64,7 @@ export interface UserEnvironment {
   >[];
   conflicts: Record<string, string[]>;
   agents: {
+    user_id: string;
     agent_id: string;
     runtime_id: string;
     name: string;
@@ -373,17 +392,14 @@ export const hubApi = {
       method: "POST",
       body: JSON.stringify({ reference }),
     }),
-  environment: (uid: string) =>
-    request<UserEnvironment>(`/hub/admin/users/${uid}/environment`),
-  saveEnvironment: (
-    uid: string,
-    body: {
-      revision: string;
-      changes: Record<string, string | null>;
-      choices: Record<string, string>;
-    },
-  ) =>
-    request<UserEnvironment>(`/hub/admin/users/${uid}/environment`, {
+  environment: (uid: string) => request<UserEnvironment>(environmentPath(uid)),
+  previewEnvironment: (body: EnvironmentChange) =>
+    request<string[]>("/hub/admin/environment/preview", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  saveEnvironment: (uid: string, body: EnvironmentChange) =>
+    request<UserEnvironment>(environmentPath(uid), {
       method: "PUT",
       body: JSON.stringify(body),
     }),

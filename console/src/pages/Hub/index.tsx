@@ -21,6 +21,11 @@ import type { FormInstance } from "antd";
 import {
   Box,
   BrainCircuit,
+  MessageSquare,
+  BookOpen,
+  Wrench,
+  Plug,
+  Puzzle,
   Boxes,
   CircleStop,
   Gauge,
@@ -56,6 +61,7 @@ import {
   type HubUser,
 } from "../../api/modules/hub";
 import styles from "./index.module.less";
+import ResourceManagement from "./governance/ResourceManagement";
 import { TemplateField } from "./governance/Templates";
 import { TemplateManagement } from "./governance/Templates";
 import UserManagement from "./governance/UserManagement";
@@ -538,6 +544,27 @@ export default function HubPage() {
             label: t("hub.governance.models.title"),
             icon: BrainCircuit,
           },
+          {
+            id: "plugins" as const,
+            label: t("nav.pluginManager"),
+            icon: Puzzle,
+          },
+          {
+            id: "channels" as const,
+            label: t("hub.resources.channels"),
+            icon: MessageSquare,
+          },
+          {
+            id: "skills" as const,
+            label: t("hub.resources.skills"),
+            icon: BookOpen,
+          },
+          {
+            id: "tools" as const,
+            label: t("hub.resources.tools"),
+            icon: Wrench,
+          },
+          { id: "mcp" as const, label: t("hub.resources.mcp"), icon: Plug },
         ]
       : []),
     {
@@ -959,6 +986,14 @@ export default function HubPage() {
             {section === "models" && me?.role === "admin" && (
               <OrganizationModels initialModel={sectionTarget} />
             )}
+            {me?.role === "admin" &&
+              (section === "plugins" ||
+                section === "channels" ||
+                section === "skills" ||
+                section === "tools" ||
+                section === "mcp") && (
+                <ResourceManagement key={section} section={section} />
+              )}
             {section === "templates" && me?.role === "admin" && (
               <TemplateManagement />
             )}
