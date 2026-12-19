@@ -79,11 +79,6 @@ describe("LoginPage", () => {
     const disclaimer = screen.getByText("login.hubDisclaimerTitle")
       .parentElement?.parentElement;
     expect(disclaimer?.querySelector("a")).toBeNull();
-    expect(
-      screen.getByRole("navigation", { name: "login.hubLinks" }),
-    ).toContainElement(
-      screen.getByRole("button", { name: "login.switchLanguage" }),
-    );
     const submit = screen.getByRole("button", { name: "login.submit" });
     expect(submit).toBeEnabled();
 
@@ -120,9 +115,7 @@ describe("LoginPage", () => {
         name: "login.hubDisclaimerAccept",
       }),
     ).toBeChecked();
-    expect(
-      screen.queryByRole("link", { name: /GitHub|login.officialWebsite/ }),
-    ).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
     expect(
       screen.getByRole("button", { name: "login.switchLanguage" }),
     ).toBeVisible();

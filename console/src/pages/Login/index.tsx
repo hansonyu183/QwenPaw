@@ -310,7 +310,7 @@ export default function LoginPage() {
           </Button>
         )}
         {isHub && (
-          <nav className={styles.hubLinks} aria-label={t("login.hubLinks")}>
+          <div className={styles.hubLanguage}>
             <button
               type="button"
               aria-label={t("login.switchLanguage")}
@@ -319,7 +319,7 @@ export default function LoginPage() {
               <Languages size={14} strokeWidth={1.8} aria-hidden="true" />
               {isChinese ? "English" : "简体中文"}
             </button>
-          </nav>
+          </div>
         )}
       </div>
       {isHub && (
