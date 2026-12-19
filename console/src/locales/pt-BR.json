@@ -4494,6 +4494,16 @@
       }
     },
     "auditActions": {
+      "agent.create": "Criou agente",
+      "agent.edit": "Editou agente",
+      "agent.start": "Iniciou agente",
+      "agent.stop": "Parou agente",
+      "agent.delete": "Excluiu agente",
+      "agent.sync": "Sincronizou a configuração do agente",
+      "agent.retry": "Repetiu a sincronização do agente",
+      "agent.readback": "Releu a configuração do agente",
+      "grant.add": "Concedeu acesso ao modelo",
+      "grant.replace": "Atualizou o acesso ao modelo",
       "member.assign": "Atribuiu modelo",
       "member.exceptions": "Alterou exceções",
       "member.sync": "Sincronizou usuário",

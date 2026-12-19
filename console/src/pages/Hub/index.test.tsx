@@ -238,6 +238,43 @@ describe("HubPage", () => {
     );
   });
 
+  it("renders Agent, grant and historical member audits and filters by Agent action", async () => {
+    const events = ["agent.readback", "grant.replace", "member.retry"].map(
+      (action) => ({
+        event_id: action,
+        actor_user_id: "admin",
+        actor_username: "Admin",
+        action,
+        resource_type: action.split(".")[0],
+        resource_id: "agent-12",
+        outcome: "success",
+        detail: { status: action },
+        created_at: "2026-09-16T10:00:00Z",
+      }),
+    );
+    vi.mocked(hubApi.getOverview).mockResolvedValue(
+      hubOverview({ recent_events: events }),
+    );
+    vi.mocked(hubApi.listAuditEvents).mockResolvedValue(page(events));
+    renderHubPage();
+    for (const event of events)
+      expect(
+        await screen.findByText("hub.auditActions." + event.action),
+      ).toBeInTheDocument();
+    fireEvent.click(screen.getByText("hub.overview.viewAll"));
+    for (const event of events)
+      expect(
+        await screen.findByText(JSON.stringify(event.detail)),
+      ).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole("combobox"));
+    fireEvent.click(await screen.findByText("hub.auditActions.agent.create"));
+    await waitFor(() =>
+      expect(hubApi.listAuditEvents).toHaveBeenLastCalledWith(
+        expect.objectContaining({ action: "agent.create" }),
+      ),
+    );
+  });
+
   it("shows an empty runtime fleet without dividing by zero", async () => {
     vi.mocked(hubApi.getOverview).mockResolvedValue(
       hubOverview({

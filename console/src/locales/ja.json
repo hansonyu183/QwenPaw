@@ -4181,6 +4181,16 @@
       }
     },
     "auditActions": {
+      "agent.create": "エージェントを作成",
+      "agent.edit": "エージェントを編集",
+      "agent.start": "エージェントを起動",
+      "agent.stop": "エージェントを停止",
+      "agent.delete": "エージェントを削除",
+      "agent.sync": "エージェント設定を同期",
+      "agent.retry": "エージェントの同期を再試行",
+      "agent.readback": "エージェント設定を再取得",
+      "grant.add": "テンプレートの権限を付与",
+      "grant.replace": "テンプレートの権限を更新",
       "member.assign": "テンプレートを割り当て",
       "member.exceptions": "個別設定を変更",
       "member.sync": "ユーザー設定を同期",

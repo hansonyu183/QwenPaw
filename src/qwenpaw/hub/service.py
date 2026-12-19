@@ -291,7 +291,12 @@ class RuntimeService:
                 desired_state=RuntimeState.STOPPED,
                 start_policy=start_policy,
             )
-            stopped = self._provisioner(requested).stop(requested)
+            try:
+                stopped = self._provisioner(requested).stop(requested)
+            except Exception:
+                # Never restore a runtime whose stop has not yet succeeded.
+                self.registry.save(requested)
+                raise
             return self.registry.save(stopped)
 
     def restart(

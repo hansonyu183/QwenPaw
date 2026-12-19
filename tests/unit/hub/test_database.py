@@ -2,6 +2,7 @@
 """Tests for the stable QwenPaw Hub database shape."""
 
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -202,7 +203,10 @@ def test_agent_upgrade_is_atomic_and_does_not_regrant(tmp_path):
             assert not _columns(source, "hub_agents")
     with store.connect() as db:
         db.execute("DROP TRIGGER fail_upgrade")
-    initialize_hub_database(path)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(initialize_hub_database, [path, path]))
+    # One rollback snapshot and only one additional upgrade under contention.
+    assert len(list(path.parent.glob("*.pre-agents-*.bak"))) == 2
     with store.connect() as db:
         assert (
             db.execute(

@@ -1,3 +1,4 @@
+import { HUB_AGENT_KEY } from "../api/hubAgent";
 import { normalizeConsoleBasename } from "./consoleBasename";
 import { getRuntimeBasePath } from "./runtimeBasePath";
 import { consoleHost } from "../features/platform-web/context";
@@ -136,4 +137,9 @@ export function withOsPawAppHistoryState(
 /** Build the classic console entry URL while preserving an optional basename. */
 export function getConsoleRootHref(currentPathname: string): string {
   return addRouterBasename(currentPathname, "/chat");
+}
+
+export function switchHubAgent(id: string) {
+  sessionStorage.setItem(HUB_AGENT_KEY, id);
+  window.location.assign(getConsoleRootHref(window.location.pathname));
 }

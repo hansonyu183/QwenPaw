@@ -229,7 +229,7 @@ def create_hub_app(  # pylint: disable=too-many-statements
                 "SELECT language,prompt,receipt FROM hub_agents a "
                 "JOIN hub_templates t ON t.id=a.template_id "
                 "JOIN hub_grants USING(user_id,template_id) "
-                "LEFT JOIN hub_agent_sync USING(runtime_id) "
+                "JOIN hub_agent_sync USING(runtime_id) "
                 "WHERE a.runtime_id=? AND a.user_id=? AND a.enabled=1",
                 (record.runtime_id, record.owner_user_id),
             ).fetchone()
@@ -336,7 +336,7 @@ def create_hub_app(  # pylint: disable=too-many-statements
                 # Restore each previously running Agent through the same
                 # grant checks and capacity admission as a template restart.
                 records = await run_in_threadpool(
-                    runtime_service.registry.list
+                    runtime_service.registry.list,
                 )
                 await asyncio.gather(
                     *(
@@ -616,7 +616,10 @@ def create_hub_app(  # pylint: disable=too-many-statements
     ) -> RuntimeRecord:
         try:
             return await run_in_threadpool(
-                selected_runtime, user, runtime_id, resume=resume
+                selected_runtime,
+                user,
+                runtime_id,
+                resume=resume,
             )
         except RuntimeProvisionerUnavailableError as exc:
             raise HTTPException(503, str(exc)) from exc
@@ -937,7 +940,9 @@ def create_hub_app(  # pylint: disable=too-many-statements
         user: HubUser = Depends(require_user),
     ) -> dict[str, Any]:
         record = await personal_runtime(
-            user, selected_agent(request), resume=True
+            user,
+            selected_agent(request),
+            resume=True,
         )
         try:
             restarted = await runtime_service.execute(
@@ -972,7 +977,6 @@ def create_hub_app(  # pylint: disable=too-many-statements
     )
     app.include_router(
         agent_router(
-            model_catalog,
             sync,
             require_user,
             require_admin,
@@ -1363,7 +1367,9 @@ def create_hub_app(  # pylint: disable=too-many-statements
 
         try:
             await run_in_threadpool(
-                authorized_id, user.user_id, body.runtime_id
+                authorized_id,
+                user.user_id,
+                body.runtime_id,
             )
             record = await run_in_threadpool(
                 runtime_service.create,
@@ -1980,7 +1986,8 @@ def create_hub_app(  # pylint: disable=too-many-statements
             return
         try:
             record = await ensure_personal_runtime(
-                user, selected_agent(websocket)
+                user,
+                selected_agent(websocket),
             )
             track(record)
             target = runtime_url(

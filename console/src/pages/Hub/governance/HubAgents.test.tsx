@@ -180,3 +180,55 @@ it("keeps revoked agents visible without offering creation or access", async () 
   ).toBeDisabled();
   expect(screen.queryByText("agent.selectAgent")).toBeNull();
 });
+
+it("closes the form and reads back a saved Agent when its startup fails", async () => {
+  render(
+    <App>
+      <HubAgents />
+    </App>,
+  );
+  await screen.findByText("Second");
+  fireEvent.click(screen.getByText("agent.create"));
+  const modal = within(await screen.findByRole("dialog"));
+  fireEvent.change(modal.getByLabelText("agent.name"), {
+    target: { value: "New bot" },
+  });
+  request
+    .mockRejectedValueOnce(
+      Object.assign(new Error("Created but startup failed"), { saved: true }),
+    )
+    .mockResolvedValueOnce({
+      ...directory,
+      agents: [{ ...agent, name: "New bot", runtime: "failed" }],
+    });
+  fireEvent.click(modal.getByText("common.save"));
+  expect(await screen.findByText("Created but startup failed")).toBeTruthy();
+  expect(await screen.findByText("New bot")).toBeTruthy();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+it("allows an administrator to retry a failed stop after access is revoked", async () => {
+  request.mockResolvedValue({
+    ...directory,
+    templates: [support],
+    primary_template_id: "support",
+    agents: [{ ...agent, authorized: false, reason: "stop: TimeoutError" }],
+  });
+  render(
+    <App>
+      <HubAgents
+        owner={{
+          user_id: "alice",
+          username: "Alice",
+          templates: [office, support, sales],
+        }}
+      />
+    </App>,
+  );
+  fireEvent.click(await screen.findByText("common.retry"));
+  expect(request).toHaveBeenCalledWith(
+    "admin/templates/agents/bot1/retry",
+    "POST",
+    undefined,
+  );
+});

@@ -1,6 +1,6 @@
 import type { BaseUrlOption, ModelInfo } from "../types";
 import { getApiToken, getApiUrl } from "../config";
-import { responseErrorMessage } from "../error";
+import { formatApiError } from "../error";
 
 export async function governanceRequest<T>(
   path: string,
@@ -15,8 +15,13 @@ export async function governanceRequest<T>(
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (!response.ok)
-    throw new Error(await responseErrorMessage(response, "Hub request failed"));
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    const error = new Error(formatApiError(payload, "Hub request failed"));
+    if (response.status === 503 && payload?.detail?.saved === true)
+      throw Object.assign(error, { saved: true });
+    throw error;
+  }
   return response.status === 204 ? (undefined as T) : response.json();
 }
 

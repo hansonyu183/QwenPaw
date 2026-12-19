@@ -278,7 +278,8 @@ def test_websocket_proxy_relays_real_text_and_binary_frames(
                     ]:
                         assert (
                             client.post(
-                                path, headers=_headers(token)
+                                path,
+                                headers=_headers(token),
                             ).status_code
                             == 403
                         )
@@ -2829,3 +2830,65 @@ def test_runtime_gateway_uses_agent_models_and_shared_primary_limit(
             gateway.get(root + "catalog", headers=tokens[b]).status_code == 401
         )
         assert client.get("/api/hub/me/usage").json()["member"]["actual"] == 8
+
+
+def test_agent_lifecycle_retry_after_capacity_and_stop_failure(tmp_path):
+    with _client(tmp_path) as client:
+        token = _register(client, "owner")
+        client.headers.update(_headers(token))
+        service = client.app.state.runtime_service
+        service.hub_config.capacity.max_running_runtimes = 1
+        first = (
+            client.post("/api/hub/me/runtime/restart")
+            .raise_for_status()
+            .json()
+        )
+        agents = "/api/hub/agents"
+        response = client.post(
+            agents,
+            json=dict(name="Overflow", template_id="default"),
+        )
+        assert response.status_code == 503
+        detail = response.json()["detail"]
+        assert detail["saved"]
+        (rid,) = detail["restart_failed"]
+        retry = f"/api/hub/admin/templates/agents/{rid}/retry"
+        client.patch(
+            agents + "/" + first["runtime_id"],
+            json=dict(enabled=False),
+        ).raise_for_status()
+        client.post(retry).raise_for_status()
+        runtime = service.get(rid)
+        assert runtime.state == RuntimeState.RUNNING
+        config = runtime.working_dir / "workspaces/default/agent.json"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text(
+            json.dumps(
+                dict(
+                    channels=dict(feishu=dict(enabled=False, app_id="hidden")),
+                ),
+            ),
+        )
+        item = client.get(agents).json()["agents"][-1]
+        assert item["channels"] == ["feishu"]
+        assert "hidden" not in str(item)
+        with patch.object(
+            service.provisioners["local"],
+            "stop",
+            side_effect=OSError,
+        ):
+            response = client.put(
+                "/api/hub/admin/users/" + first["owner_user_id"] + "/grants",
+                json=dict(template_ids=[], confirm_count=2),
+            )
+            assert response.status_code == 503
+        assert service.get(rid).desired_state == RuntimeState.STOPPED
+        assert (
+            client.get(
+                "/api/agents",
+                params=dict(hub_agent_id=rid),
+            ).status_code
+            == 403
+        )
+        client.post(retry).raise_for_status()
+        assert service.get(rid).state == RuntimeState.STOPPED

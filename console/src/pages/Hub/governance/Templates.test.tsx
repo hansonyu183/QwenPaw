@@ -26,7 +26,16 @@ vi.mock("react-i18next", () => ({
 }));
 
 function TemplateList() {
-  return <Templates members={[]} catalog={useTemplates()} onChange={vi.fn()} />;
+  return (
+    <Templates
+      members={["alice", "bob"].map((username) => ({
+        username,
+        user_id: username,
+      }))}
+      catalog={useTemplates()}
+      onChange={vi.fn()}
+    />
+  );
 }
 
 it.each([true, false])(
@@ -164,5 +173,28 @@ it("edits member exceptions against the primary template", async () => {
         models: { pro: false },
       }),
     ),
+  );
+});
+
+it("grants a template to two users in one operation", async () => {
+  request
+    .mockReset()
+    .mockResolvedValue([{ id: "sales", name: "Sales", user_ids: [] }]);
+  render(
+    <App>
+      <TemplateList />
+    </App>,
+  );
+  fireEvent.click(await screen.findByText("hub.templates.assign"));
+  const modal = within(await screen.findByRole("dialog"));
+  fireEvent.mouseDown(modal.getByRole("combobox"));
+  fireEvent.click((await screen.findAllByText("alice")).pop()!);
+  fireEvent.click((await screen.findAllByText("bob")).pop()!);
+  fireEvent.click(modal.getByText("OK"));
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith("admin/grants", "PUT", {
+      template_ids: ["sales"],
+      user_ids: ["alice", "bob"],
+    }),
   );
 });

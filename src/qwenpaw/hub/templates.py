@@ -212,19 +212,6 @@ def template_router(catalog, budgets, sync, require_admin):
                 )
         sync.deliver(actor, receipts)
 
-    @router.post("/agents/{runtime_id}/retry", status_code=204)
-    def retry(runtime_id: str, actor=Depends(require_admin)):
-        with store.connect() as db:
-            db.execute("BEGIN IMMEDIATE")
-            if not db.execute(
-                "SELECT 1 FROM hub_agent_sync JOIN hub_agent_policies USING(runtime_id) "
-                "WHERE runtime_id=? AND status='failed'",
-                (runtime_id,),
-            ).fetchone():
-                raise HTTPException(409, "No failed sync for authorized agent")
-            receipts = sync.stage(db, [runtime_id])
-        sync.deliver(actor, receipts, retry=True)
-
     @router.get("")
     def templates():
         with store.connect() as db:

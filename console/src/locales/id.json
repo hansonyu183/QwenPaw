@@ -967,6 +967,16 @@
       }
     },
     "auditActions": {
+      "agent.create": "Membuat agen",
+      "agent.edit": "Mengedit agen",
+      "agent.start": "Memulai agen",
+      "agent.stop": "Menghentikan agen",
+      "agent.delete": "Menghapus agen",
+      "agent.sync": "Menyinkronkan konfigurasi agen",
+      "agent.retry": "Mencoba ulang sinkronisasi agen",
+      "agent.readback": "Membaca ulang konfigurasi agen",
+      "grant.add": "Memberikan akses templat",
+      "grant.replace": "Memperbarui akses templat",
       "member.assign": "Menetapkan templat",
       "member.exceptions": "Mengubah pengecualian",
       "member.sync": "Menyinkronkan pengguna",

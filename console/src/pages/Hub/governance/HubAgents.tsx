@@ -16,9 +16,9 @@ import {
 import { useTranslation } from "react-i18next";
 import type { HubAgent, HubDirectory } from "@/api/modules/hub";
 import { governanceRequest as request } from "@/api/modules/hubGovernance";
-import { switchHubAgent } from "@/api/hubAgent";
 import { clearAuthToken } from "@/api/config";
-import { addRouterBasename } from "@/utils/navigationMode";
+import { addRouterBasename, switchHubAgent } from "@/utils/navigationMode";
+import { useGovernanceSave } from "./useGovernanceSave";
 import styles from "./governance.module.less";
 
 type Owner = {
@@ -235,7 +235,6 @@ export default function HubAgents({
   const { t } = useTranslation();
   const { message } = App.useApp();
   const [directory, setDirectory] = useState<HubDirectory>();
-  const [busy, setBusy] = useState(false);
   const [editor, setEditor] = useState<Editor>();
   const scope = owner ? "?user_id=" + encodeURIComponent(owner.user_id) : "";
   const load = useCallback(async () => {
@@ -248,24 +247,12 @@ export default function HubAgents({
   useEffect(() => {
     void load();
   }, [load]);
-  const save: Save = async (path, method, body) => {
-    setBusy(true);
-    try {
-      await request(
-        path + (path.startsWith("agents") ? scope : ""),
-        method,
-        body,
-      );
-      setEditor(undefined);
-      message.success(t("hub.templates.saved"));
-      await load();
-      onChange?.();
-    } catch (e) {
-      message.error((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { busy, submit } = useGovernanceSave(() => {
+    setEditor(undefined);
+    onChange?.();
+  }, load);
+  const save: Save = (path, method, body) =>
+    submit(path + (path.startsWith("agents") ? scope : ""), method, body);
   const canCreate = !!(owner?.templates ?? directory?.templates)?.length;
   return (
     <section
@@ -368,19 +355,22 @@ export default function HubAgents({
                       {t("hub.templates." + a.sync)}
                     </Tag>
                     {a.reason && <small role="alert">{a.reason}</small>}
-                    {a.authorized && a.sync === "failed" && (
-                      <Button
-                        size="small"
-                        onClick={() =>
-                          save(
-                            "admin/templates/agents/" + a.runtime_id + "/retry",
-                            "POST",
-                          )
-                        }
-                      >
-                        {t("common.retry")}
-                      </Button>
-                    )}
+                    {(a.authorized || a.reason?.startsWith("stop:")) &&
+                      a.sync === "failed" && (
+                        <Button
+                          size="small"
+                          onClick={() =>
+                            save(
+                              "admin/templates/agents/" +
+                                a.runtime_id +
+                                "/retry",
+                              "POST",
+                            )
+                          }
+                        >
+                          {t("common.retry")}
+                        </Button>
+                      )}
                   </>
                 )}
               </Space>

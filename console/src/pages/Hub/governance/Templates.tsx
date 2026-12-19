@@ -1,7 +1,6 @@
 import { LANGUAGE_OPTIONS } from "@/constants/agentLanguages";
 import { useState } from "react";
 import {
-  App,
   Button,
   Checkbox,
   Form,
@@ -14,11 +13,9 @@ import {
   Tag,
 } from "antd";
 import { useTranslation } from "react-i18next";
-import {
-  governanceRequest as request,
-  type UsageReport,
-} from "../../../api/modules/hubGovernance";
+import { type UsageReport } from "../../../api/modules/hubGovernance";
 
+import { useGovernanceSave } from "./useGovernanceSave";
 import { PolicyFields } from "./Capabilities";
 import {
   endpoint,
@@ -51,31 +48,19 @@ export default function Templates({
 }: {
   catalog: ReturnType<typeof useTemplates>;
   onChange: () => void;
-  members: UsageReport["members"];
+  members: Pick<UsageReport["members"][number], "user_id" | "username">[];
 }) {
   const { t } = useTranslation();
-  const { message } = App.useApp();
   const { templates, load } = catalog;
   const [editing, setEditing] = useState<Partial<Template>>();
   const [target, setTarget] = useState<Template>();
   const [users, setUsers] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
   const [form] = Form.useForm<Fields>();
-  const submit = async (path: string, method: string, body?: unknown) => {
-    setBusy(true);
-    try {
-      await request(path, method, body);
-      if (target) onChange();
-      setEditing(undefined);
-      setTarget(undefined);
-      message.success(t("hub.templates.saved"));
-    } catch (e) {
-      message.error((e as Error).message);
-    } finally {
-      await load();
-      setBusy(false);
-    }
-  };
+  const { busy, submit } = useGovernanceSave(() => {
+    if (target) onChange();
+    setEditing(undefined);
+    setTarget(undefined);
+  }, load);
   const names = new Map(members.map((m) => [m.user_id, m.username]));
   return (
     <>

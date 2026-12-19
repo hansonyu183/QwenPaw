@@ -5105,6 +5105,16 @@
       }
     },
     "auditActions": {
+      "agent.create": "创建智能体",
+      "agent.edit": "编辑智能体",
+      "agent.start": "启动智能体",
+      "agent.stop": "停止智能体",
+      "agent.delete": "删除智能体",
+      "agent.sync": "同步智能体配置",
+      "agent.retry": "重试智能体同步",
+      "agent.readback": "回读智能体配置",
+      "grant.add": "新增模板授权",
+      "grant.replace": "调整模板授权",
       "member.assign": "分配模板",
       "member.exceptions": "调整用户差异配置",
       "member.sync": "同步用户配置",

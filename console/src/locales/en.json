@@ -5280,6 +5280,16 @@
       }
     },
     "auditActions": {
+      "agent.create": "Created agent",
+      "agent.edit": "Edited agent",
+      "agent.start": "Started agent",
+      "agent.stop": "Stopped agent",
+      "agent.delete": "Deleted agent",
+      "agent.sync": "Synced agent configuration",
+      "agent.retry": "Retried agent sync",
+      "agent.readback": "Read back agent configuration",
+      "grant.add": "Granted template access",
+      "grant.replace": "Updated template access",
       "member.assign": "Assigned template",
       "member.exceptions": "Changed member overrides",
       "member.sync": "Synced member",

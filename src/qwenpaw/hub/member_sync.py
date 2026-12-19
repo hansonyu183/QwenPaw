@@ -185,6 +185,10 @@ class MemberSync:
             )
             if saved and reason:
                 failures[runtime_id] = reason
+        self.raise_failures(failures)
+
+    @staticmethod
+    def raise_failures(failures):
         if failures:
             raise HTTPException(
                 503,

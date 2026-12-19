@@ -12,7 +12,7 @@
  * response is mapped onto an `Error`. Backend behaviour is out of scope.
  *
  * Note on the fallback message: the module passes "Hub request failed" to
- * `responseErrorMessage`, which reads the payload through `formatApiError`.
+ * `formatApiError`.
  * So the message that reaches the caller depends on the shape of `detail`
  * (string / validation array / object), and every one of those arms is pinned
  * below rather than assumed.
@@ -272,6 +272,25 @@ describe("governanceRequest - failure mapping", () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("distinguishes saved changes from a failed write when an instance cannot start", async () => {
+    fetchMock().mockResolvedValue(
+      mockResponse({
+        ok: false,
+        status: 503,
+        json: {
+          detail: {
+            saved: true,
+            message: "Created but startup failed",
+            restart_failed: { bot: "Capacity" },
+          },
+        },
+      }),
+    );
+    await expect(governanceRequest("agents", "POST", {})).rejects.toMatchObject(
+      { saved: true, message: "Created but startup failed" },
+    );
   });
 
   it("throws the module fallback when the error body is not JSON", async () => {

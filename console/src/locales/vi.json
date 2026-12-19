@@ -953,6 +953,16 @@
       }
     },
     "auditActions": {
+      "agent.create": "Đã tạo tác nhân",
+      "agent.edit": "Đã sửa tác nhân",
+      "agent.start": "Đã khởi động tác nhân",
+      "agent.stop": "Đã dừng tác nhân",
+      "agent.delete": "Đã xóa tác nhân",
+      "agent.sync": "Đã đồng bộ cấu hình tác nhân",
+      "agent.retry": "Đã thử lại đồng bộ tác nhân",
+      "agent.readback": "Đã đọc lại cấu hình tác nhân",
+      "grant.add": "Đã cấp quyền sử dụng mẫu",
+      "grant.replace": "Đã cập nhật quyền sử dụng mẫu",
       "member.assign": "Đã gán mẫu",
       "member.exceptions": "Đã đổi ngoại lệ",
       "member.sync": "Đã đồng bộ người dùng",

@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { HubDirectoryContext } from "@/contexts/HubModeContext";
 import { hubApi } from "@/api/modules/hub";
-import { hubAgentId, switchHubAgent } from "@/api/hubAgent";
+import { hubAgentId } from "@/api/hubAgent";
+import { switchHubAgent } from "@/utils/navigationMode";
 import { useAppMessage } from "@/hooks/useAppMessage";
 
 export default function HubAgentSelector({
