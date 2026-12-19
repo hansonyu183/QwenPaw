@@ -17,6 +17,7 @@ const managedEntries = new Set([
   "core.acp-alias",
   "core.agent-config",
   "core.models",
+  "core.environments",
   "core.backups",
   "core.debug",
   "core.security",

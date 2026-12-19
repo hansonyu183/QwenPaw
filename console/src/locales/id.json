@@ -47,7 +47,6 @@
     "createAndSwitchBranch": "Buat dan alihkan",
     "deleteAgent": "Hapus agen",
     "deleteClient": "Hapus klien",
-    "deleteCredential": "Hapus kredensial",
     "deleteDraft": "Hapus draf",
     "deleteGroup": "Hapus grup",
     "deleteIntegration": "Hapus integrasi",
@@ -708,7 +707,6 @@
       "overview": "Ikhtisar sistem",
       "runtimes": "Runtime",
       "users": "Pengguna",
-      "credentials": "Kredensial",
       "audit": "Catatan audit",
       "settings": "Pengaturan sistem"
     },
@@ -753,15 +751,13 @@
     "messages": {
       "runtimeCreated": "Runtime dibuat",
       "accountCreated": "Akun dibuat",
-      "credentialStored": "Kredensial disimpan",
       "settingsSaved": "Pengaturan hub disimpan",
       "imagePulled": "Tarikan gambar Docker selesai"
     },
     "validation": {
       "required": "Bidang ini wajib diisi",
       "runtimeIdInvalid": "Gunakan 1–64 huruf, angka, titik, garis bawah, atau tanda hubung, dimulai dengan huruf atau angka",
-      "passwordMin": "Kata sandi harus mengandung setidaknya delapan karakter",
-      "credentialNameInvalid": "Gunakan nama variabel lingkungan dengan huruf besar, seperti OPENAI_API_KEY"
+      "passwordMin": "Kata sandi harus mengandung setidaknya delapan karakter"
     },
     "runtimes": {
       "eyebrow": "Administrasi Hub",
@@ -810,18 +806,6 @@
       "currentAccountProtected": "Akun saat ini dilindungi",
       "empty": "Tidak ada pengguna yang cocok dengan filter ini"
     },
-    "credentials": {
-      "eyebrow": "Penyimpanan kredensial per tenant",
-      "title": "Kredensial",
-      "description": "Simpan kunci penyedia di dalam cakupan penyewa atau runtime eksplisit. Nilai rahasia dienkripsi dan tidak pernah dikembalikan oleh API.",
-      "storeCredential": "Simpan kredensial",
-      "updated": "Diperbarui {{date}}",
-      "deleteTitle": "Hapus {{name}}?",
-      "deleteDescription": "Runtime yang menggunakan kredensial ini mungkin berhenti berfungsi.",
-      "emptyTitle": "Belum ada kredensial",
-      "emptyDescription": "Simpan kunci API untuk tenant atau runtime tertentu.",
-      "encrypted": "Dienkripsi saat disimpan; nilai aslinya tidak dapat dibaca"
-    },
     "overview": {
       "eyebrow": "Status sistem",
       "title": "Ikhtisar sistem Hub",
@@ -847,14 +831,12 @@
     "table": {
       "searchRuntimes": "Cari runtime, pemilik, atau titik akhir",
       "searchUsers": "Cari nama pengguna atau ID pengguna",
-      "searchCredentials": "Cari nama atau cakupan kredensial",
       "searchAudit": "Cari aktor atau sumber daya",
       "allStates": "Semua status",
       "allOwners": "Semua pemilik",
       "allExecutions": "Semua jenis eksekusi",
       "allRoles": "Semua peran",
       "allUserStates": "Semua status pengguna",
-      "allScopes": "Semua cakupan",
       "allActions": "Semua tindakan",
       "runtime": "Runtime",
       "status": "Status",
@@ -865,8 +847,6 @@
       "user": "Pengguna",
       "role": "Peran",
       "created": "Dibuat",
-      "credential": "Kredensial",
-      "scope": "Cakupan",
       "event": "Peristiwa",
       "actor": "Aktor",
       "resource": "Sumber daya",
@@ -1021,7 +1001,8 @@
       "invitation.create": "Undangan dibuat",
       "invitation.revoke": "Undangan dicabut",
       "budget.update": "Anggaran token disesuaikan",
-      "user.password_reset": "Kata sandi pengguna direset"
+      "user.password_reset": "Kata sandi pengguna direset",
+      "environment.update": "Perbarui lingkungan pengguna"
     },
     "auditOutcomes": {
       "success": "Kesuksesan",
@@ -1041,15 +1022,6 @@
       "temporaryPassword": "Kata sandi sementara",
       "role": "Peran",
       "submit": "Buat akun"
-    },
-    "credentialForm": {
-      "title": "Simpan kredensial",
-      "hint": "Cakupan penyewa berlaku untuk semua waktu proses Anda. Lingkup waktu proses adalah penggantian pribadi untuk satu proses yang dipilih.",
-      "scope": "Cakupan",
-      "allRuntimes": "Semua runtime saya",
-      "environmentName": "Nama lingkungan",
-      "secretValue": "Nilai rahasia",
-      "submit": "Enkripsi dan simpan"
     },
     "governance": {
       "analytics": {
@@ -1338,6 +1310,11 @@
         "passwordMemberOnly": "Hanya kata sandi anggota biasa yang dapat direset di sini.",
         "connectionDisabled": "Penyedia dinonaktifkan. Aktifkan sakelar pada kartunya sebelum menguji atau menetapkan model default."
       }
+    },
+    "environment": {
+      "restart": "Mulai ulang",
+      "impact": "Semua Agent pengguna ini berbagi variabel. Menyimpan akan memulai ulang instans aktif dan menghentikan tugas. Instans yang berhenti memuat perubahan saat dimulai kembali.",
+      "conflict": "Nilai berbeda atau khusus untuk satu instans. Pilih sumber untuk dibagikan atau hapus variabel."
     }
   },
   "login": {

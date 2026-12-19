@@ -307,7 +307,6 @@ def create_lab(root, transport):
             return JSONResponse({"detail": exc.detail}, exc.status_code)
         allowed = {
             "console/chat/task",
-            "hub/credentials",
             "workspace/files/PROFILE.md",
             "workspace/files/MEMORY.md",
             "workspace/files/notes.md",

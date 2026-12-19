@@ -47,7 +47,6 @@
     "createAndSwitchBranch": "Tạo và chuyển nhánh",
     "deleteAgent": "Xóa tác nhân",
     "deleteClient": "Xóa máy khách",
-    "deleteCredential": "Xóa thông tin xác thực",
     "deleteDraft": "Xóa bản nháp",
     "deleteGroup": "Xóa nhóm",
     "deleteIntegration": "Xóa tích hợp",
@@ -694,7 +693,6 @@
       "overview": "Tổng quan hệ thống",
       "runtimes": "Môi trường chạy",
       "users": "Người dùng",
-      "credentials": "Thông tin xác thực",
       "audit": "Nhật ký kiểm tra",
       "settings": "Cài đặt hệ thống"
     },
@@ -739,15 +737,13 @@
     "messages": {
       "runtimeCreated": "Đã tạo môi trường chạy",
       "accountCreated": "Đã tạo tài khoản",
-      "credentialStored": "Đã lưu trữ thông tin xác thực",
       "settingsSaved": "Đã lưu cài đặt trung tâm",
       "imagePulled": "Quá trình kéo hình ảnh Docker đã hoàn tất"
     },
     "validation": {
       "required": "Trường này là bắt buộc",
       "runtimeIdInvalid": "Sử dụng 1–64 chữ cái, số, dấu chấm, dấu gạch dưới hoặc dấu gạch ngang, bắt đầu bằng một chữ cái hoặc số",
-      "passwordMin": "Mật khẩu phải chứa ít nhất tám ký tự",
-      "credentialNameInvalid": "Sử dụng tên biến môi trường viết hoa, chẳng hạn như OPENAI_API_KEY"
+      "passwordMin": "Mật khẩu phải chứa ít nhất tám ký tự"
     },
     "runtimes": {
       "eyebrow": "Quản trị Hub",
@@ -796,18 +792,6 @@
       "currentAccountProtected": "Tài khoản hiện tại được bảo vệ",
       "empty": "Không có người dùng nào phù hợp với các bộ lọc này"
     },
-    "credentials": {
-      "eyebrow": "Kho thông tin xác thực theo đối tượng thuê",
-      "title": "Thông tin xác thực",
-      "description": "Lưu trữ khóa của nhà cung cấp bên trong phạm vi thời gian chạy hoặc đối tượng thuê rõ ràng. Các giá trị bí mật được mã hóa và không bao giờ được API trả về.",
-      "storeCredential": "Lưu trữ thông tin xác thực",
-      "updated": "Đã cập nhật {{date}}",
-      "deleteTitle": "Xóa {{name}}?",
-      "deleteDescription": "Thời gian chạy sử dụng thông tin xác thực này có thể ngừng hoạt động.",
-      "emptyTitle": "Chưa có thông tin xác thực",
-      "emptyDescription": "Lưu trữ khóa API trong phạm vi thời gian chạy hoặc đối tượng thuê.",
-      "encrypted": "Được mã hóa khi lưu; không thể đọc bản rõ"
-    },
     "overview": {
       "eyebrow": "Trạng thái hệ thống",
       "title": "Tổng quan hệ thống Hub",
@@ -833,14 +817,12 @@
     "table": {
       "searchRuntimes": "Tìm kiếm thời gian chạy, chủ sở hữu hoặc điểm cuối",
       "searchUsers": "Tìm kiếm tên người dùng hoặc ID người dùng",
-      "searchCredentials": "Tìm kiếm tên hoặc phạm vi thông tin xác thực",
       "searchAudit": "Tìm kiếm diễn viên hoặc tài nguyên",
       "allStates": "Tất cả trạng thái",
       "allOwners": "Tất cả chủ sở hữu",
       "allExecutions": "Tất cả các kiểu thực thi",
       "allRoles": "Tất cả vai trò",
       "allUserStates": "Tất cả trạng thái người dùng",
-      "allScopes": "Tất cả phạm vi",
       "allActions": "Mọi hành động",
       "runtime": "Môi trường chạy",
       "status": "Trạng thái",
@@ -851,8 +833,6 @@
       "user": "Người dùng",
       "role": "Vai trò",
       "created": "Ngày tạo",
-      "credential": "Thông tin xác thực",
-      "scope": "Phạm vi",
       "event": "Sự kiện",
       "actor": "Người thực hiện",
       "resource": "Tài nguyên",
@@ -1007,7 +987,8 @@
       "invitation.create": "Đã tạo lời mời",
       "invitation.revoke": "Đã thu hồi lời mời",
       "budget.update": "Đã điều chỉnh ngân sách token",
-      "user.password_reset": "Đã đặt lại mật khẩu người dùng"
+      "user.password_reset": "Đã đặt lại mật khẩu người dùng",
+      "environment.update": "Cập nhật môi trường người dùng"
     },
     "auditOutcomes": {
       "success": "Thành công",
@@ -1027,15 +1008,6 @@
       "temporaryPassword": "Mật khẩu tạm thời",
       "role": "Vai trò",
       "submit": "Tạo tài khoản"
-    },
-    "credentialForm": {
-      "title": "Lưu trữ thông tin xác thực",
-      "hint": "Phạm vi đối tượng thuê áp dụng cho tất cả thời gian chạy của bạn. Phạm vi thời gian chạy là ghi đè riêng tư cho một quy trình đã chọn.",
-      "scope": "Phạm vi",
-      "allRuntimes": "Tất cả thời gian chạy của tôi",
-      "environmentName": "Tên môi trường",
-      "secretValue": "Giá trị bí mật",
-      "submit": "Mã hóa và lưu trữ"
     },
     "governance": {
       "analytics": {
@@ -1324,6 +1296,11 @@
         "passwordMemberOnly": "Chỉ có thể đặt lại mật khẩu thành viên thông thường tại đây.",
         "connectionDisabled": "Nhà cung cấp đã tắt. Bật công tắc trên thẻ trước khi kiểm tra hoặc đặt mô hình mặc định."
       }
+    },
+    "environment": {
+      "restart": "Khởi động lại",
+      "impact": "Tất cả Agent của người dùng này dùng chung các biến. Khi lưu, các phiên đang chạy sẽ khởi động lại và tác vụ bị gián đoạn. Phiên đã dừng sẽ cập nhật khi khởi động.",
+      "conflict": "Giá trị khác nhau hoặc thuộc riêng một phiên. Chọn nguồn để chia sẻ hoặc xóa biến."
     }
   },
   "login": {

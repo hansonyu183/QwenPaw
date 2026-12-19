@@ -86,7 +86,8 @@ vi.mock("../../api/modules/hub", async () => {
       updateSettings: vi.fn(),
       listRuntimes: vi.fn(),
       listUsers: vi.fn(),
-      listCredentials: vi.fn(),
+      environment: vi.fn(),
+      saveEnvironment: vi.fn(),
       listAuditEvents: vi.fn(),
       startRuntime: vi.fn(),
       stopRuntime: vi.fn(),
@@ -117,7 +118,7 @@ describe("HubPage", () => {
     vi.mocked(hubApi.getSettings).mockResolvedValue(hubSettings());
     vi.mocked(hubApi.getDockerImages).mockResolvedValue(dockerCatalog());
     vi.mocked(hubApi.listDockerImagePulls).mockResolvedValue([]);
-    vi.mocked(hubApi.listCredentials).mockResolvedValue(page());
+
     vi.mocked(hubApi.listAuditEvents).mockResolvedValue(page());
   });
 
@@ -440,6 +441,45 @@ describe("HubPage", () => {
     expect(alert).toHaveTextContent("hub.runtimes.unavailableUserDescription");
     expect(alert).not.toHaveTextContent("/var/run/docker.sock");
     expect(alert).not.toHaveTextContent('"provisioner":"local"');
+  });
+
+  it("edits one shared masked environment from a runtime", async () => {
+    vi.mocked(hubApi.listRuntimes).mockResolvedValue(
+      page([runtime({ agent_name: "Sales", template_name: "Office" })]),
+    );
+    const data = {
+      username: "owner",
+      keys: ["APP_KEY", "KEEP"],
+      revision: "v1",
+      catalog: [],
+      conflicts: {},
+      agents: ["Sales", "Support"].map((name) => ({
+        runtime_id: name,
+        name,
+        template: "Office",
+        state: "running",
+        sync: "verified",
+      })),
+    };
+    vi.mocked(hubApi.environment).mockResolvedValue(data);
+    vi.mocked(hubApi.saveEnvironment).mockResolvedValue(data);
+    renderHubPage();
+    fireEvent.click(await screen.findByText("hub.navigation.runtimes"));
+    expect(await screen.findByText("Sales")).toBeInTheDocument();
+    expect(screen.queryByText("hub.navigation.credentials")).toBeNull();
+    fireEvent.click(screen.getAllByText("nav.environments")[1]);
+    expect(await screen.findByText(/Support/)).toBeInTheDocument();
+    const input = screen.getByLabelText("APP_KEY");
+    expect(input).toHaveAttribute("type", "password");
+    fireEvent.change(input, { target: { value: "replacement" } });
+    fireEvent.click(screen.getByText("common.save"));
+    await waitFor(() =>
+      expect(hubApi.saveEnvironment).toHaveBeenCalledWith("user-a", {
+        revision: "v1",
+        changes: { APP_KEY: "replacement" },
+        choices: {},
+      }),
+    );
   });
 
   it("queries the server when runtime search changes", async () => {

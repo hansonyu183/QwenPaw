@@ -40,44 +40,10 @@ def test_same_credential_name_never_crosses_tenant_boundary(
 
     assert vault.resolve_environment(
         tenant_id="tenant-a",
-        runtime_id="runtime-a",
     ) == {"OPENAI_API_KEY": "key-a"}
     assert vault.resolve_environment(
         tenant_id="tenant-b",
-        runtime_id="runtime-b",
     ) == {"OPENAI_API_KEY": "key-b"}
-
-
-def test_runtime_scope_overrides_only_its_tenant_value(
-    vault: TenantCredentialVault,
-) -> None:
-    vault.put(
-        tenant_id="tenant-a",
-        scope="tenant",
-        name="OPENAI_API_KEY",
-        value="tenant-key",
-    )
-    vault.put(
-        tenant_id="tenant-a",
-        scope="runtime:runtime-a",
-        name="OPENAI_API_KEY",
-        value="runtime-key",
-    )
-
-    assert (
-        vault.resolve_environment(
-            tenant_id="tenant-a",
-            runtime_id="runtime-a",
-        )["OPENAI_API_KEY"]
-        == "runtime-key"
-    )
-    assert (
-        vault.resolve_environment(
-            tenant_id="tenant-a",
-            runtime_id="runtime-b",
-        )["OPENAI_API_KEY"]
-        == "tenant-key"
-    )
 
 
 def test_windows_runtime_redirects_user_profile(
@@ -145,7 +111,6 @@ def test_preexisting_control_credentials_are_not_resolved(
     assert (
         vault.resolve_environment(
             tenant_id="tenant-a",
-            runtime_id="runtime-a",
         )
         == {}
     )
@@ -222,36 +187,6 @@ def test_local_runtime_filters_untrusted_control_environment(
     assert environment["PATH"] == os.pathsep.join(
         [*expected, system_environment()["PATH"]],
     )
-
-
-def test_credential_metadata_pages_are_tenant_scoped_and_filterable(
-    vault: TenantCredentialVault,
-) -> None:
-    for index in range(5):
-        vault.put(
-            tenant_id="tenant-a",
-            scope="tenant" if index < 3 else "runtime:runtime-a",
-            name=f"API_KEY_{index}",
-            value=f"secret-{index}",
-        )
-    vault.put(
-        tenant_id="tenant-b",
-        scope="tenant",
-        name="API_KEY_OTHER",
-        value="other-secret",
-    )
-
-    items, total = vault.list_metadata_page(
-        tenant_id="tenant-a",
-        page=1,
-        page_size=2,
-        scope="runtime:runtime-a",
-    )
-
-    assert total == 2
-    assert len(items) == 2
-    assert {item["name"] for item in items} == {"API_KEY_3", "API_KEY_4"}
-    assert "secret" not in str(items)
 
 
 def test_user_runtime_does_not_inherit_host_environment(tmp_path, monkeypatch):

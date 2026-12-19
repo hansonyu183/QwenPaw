@@ -222,6 +222,8 @@ def _load_envs_unlocked(
     *,
     fail_on_os_error: bool = False,
 ) -> dict[str, str]:
+    if os.environ.get("QWENPAW_RUNTIME_ID"):
+        raise ValueError("Environment is managed by Hub")
     if path.exists() and not path.is_file():
         logger.error(
             "envs.json path exists but is not a regular file: %s",
@@ -261,6 +263,8 @@ def load_envs(
 
     Legacy plaintext values are detected and re-encrypted on disk.
     """
+    if os.environ.get("QWENPAW_RUNTIME_ID"):
+        return {}
     path, migrate_legacy = _resolve_envs_path(path)
     with get_sync_path_lock(path):
         if migrate_legacy:
@@ -294,8 +298,6 @@ def _save_envs_unlocked(
             # Preserve legacy data during unrelated edits without injecting it.
             if key not in old or old[key] != value:
                 raise ValueError(f"Environment variable is managed: {key}")
-        elif is_managed_control_key(key):
-            raise ValueError(f"Environment variable is managed: {key}")
     if path.exists() and not path.is_file():
         raise IsADirectoryError(
             f"envs.json path exists but is not a regular file: {path}",

@@ -45,7 +45,6 @@ export default function HubShell(props: Props) {
     "runtimes",
     "users",
     "models",
-    "credentials",
     "audit",
     "settings",
   ];

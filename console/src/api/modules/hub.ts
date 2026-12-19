@@ -35,7 +35,24 @@ export interface HubUser {
   updated_at: string;
 }
 
+export interface UserEnvironment {
+  username: string;
+  revision: string;
+  keys: string[];
+  catalog: string[];
+  conflicts: Record<string, string[]>;
+  agents: {
+    runtime_id: string;
+    name: string;
+    template: string;
+    state: string | null;
+    sync: string;
+  }[];
+}
+
 export interface HubRuntime {
+  agent_name?: string;
+  template_name?: string;
   runtime_id: string;
   tenant_id: string;
   owner_user_id: string;
@@ -65,13 +82,6 @@ export interface HubRuntime {
   updated_at: string;
 }
 
-export interface HubCredential {
-  scope: string;
-  name: string;
-  created_at: string;
-  updated_at: string;
-}
-
 export interface HubPage<T> {
   items: T[];
   page: number;
@@ -95,10 +105,6 @@ export interface HubRuntimeListParams extends HubListParams {
 export interface HubUserListParams extends HubListParams {
   role?: HubUser["role"];
   disabled?: boolean;
-}
-
-export interface HubCredentialListParams extends HubListParams {
-  scope?: string;
 }
 
 export interface HubAuditEvent {
@@ -361,19 +367,24 @@ export const hubApi = {
       method: "POST",
       body: JSON.stringify({ reference }),
     }),
-  listCredentials: (params: HubCredentialListParams = {}) =>
-    request<HubPage<HubCredential>>(listPath("/hub/credentials", params)),
-  putCredential: (scope: string, name: string, value: string) =>
-    request<void>("/hub/credentials", {
+  environment: (uid: string) =>
+    request<UserEnvironment>(`/hub/admin/users/${uid}/environment`),
+  saveEnvironment: (
+    uid: string,
+    body: {
+      revision: string;
+      changes: Record<string, string | null>;
+      choices: Record<string, string>;
+    },
+  ) =>
+    request<UserEnvironment>(`/hub/admin/users/${uid}/environment`, {
       method: "PUT",
-      body: JSON.stringify({ scope, name, value }),
+      body: JSON.stringify(body),
     }),
-  deleteCredential: (scope: string, name: string) =>
-    request<void>(
-      `/hub/credentials/${encodeURIComponent(scope)}/${encodeURIComponent(
-        name,
-      )}`,
-      { method: "DELETE" },
+  restartRuntime: (uid: string, rid: string) =>
+    request<UserEnvironment>(
+      `/hub/admin/users/${uid}/environment/${rid}/restart`,
+      { method: "POST" },
     ),
   getOverview: () => request<HubOverview>("/hub/admin/overview"),
   listAuditEvents: (params: HubListParams & { action?: string } = {}) =>

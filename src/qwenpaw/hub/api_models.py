@@ -61,11 +61,3 @@ class HubSettingsBody(BaseModel):
 
     revision: int = Field(ge=1)
     config: HubConfig
-
-
-class CredentialBody(BaseModel):
-    """Tenant-scoped credential write without a plaintext read endpoint."""
-
-    scope: str = "tenant"
-    name: str = Field(min_length=1, max_length=128)
-    value: str = Field(min_length=1, max_length=65536)

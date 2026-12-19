@@ -47,7 +47,6 @@
     "createAndSwitchBranch": "Criar e trocar",
     "deleteAgent": "Excluir agente",
     "deleteClient": "Excluir cliente",
-    "deleteCredential": "Excluir credencial",
     "deleteDraft": "Excluir rascunho",
     "deleteGroup": "Excluir grupo",
     "deleteIntegration": "Excluir integração",
@@ -4235,7 +4234,6 @@
       "overview": "Visão geral do sistema",
       "runtimes": "Tempos de execução",
       "users": "Usuários",
-      "credentials": "Credenciais",
       "audit": "Registro de auditoria",
       "settings": "Configurações do sistema"
     },
@@ -4280,15 +4278,13 @@
     "messages": {
       "runtimeCreated": "Tempo de execução criado",
       "accountCreated": "Conta criada",
-      "credentialStored": "Credencial armazenada",
       "settingsSaved": "Configurações do hub salvas",
       "imagePulled": "Extração de imagem Docker concluída"
     },
     "validation": {
       "required": "Este campo é obrigatório",
       "runtimeIdInvalid": "Use de 1 a 64 letras, números, pontos, sublinhados ou hifens, começando com uma letra ou número",
-      "passwordMin": "A senha deve conter pelo menos oito caracteres",
-      "credentialNameInvalid": "Use um nome de variável de ambiente em letras maiúsculas, como OPENAI_API_KEY"
+      "passwordMin": "A senha deve conter pelo menos oito caracteres"
     },
     "runtimes": {
       "eyebrow": "Administração do hub",
@@ -4337,18 +4333,6 @@
       "currentAccountProtected": "Conta atual protegida",
       "empty": "Nenhum usuário corresponde a esses filtros"
     },
-    "credentials": {
-      "eyebrow": "Cofre com escopo de locatário",
-      "title": "Credenciais",
-      "description": "Armazene chaves de provedor dentro de um locatário explícito ou escopo de tempo de execução. Os valores secretos são criptografados e nunca retornados pelo API.",
-      "storeCredential": "Salvar credencial",
-      "updated": "Atualizado em {{date}}",
-      "deleteTitle": "Excluir {{name}}?",
-      "deleteDescription": "Os tempos de execução que usam essa credencial podem parar de funcionar.",
-      "emptyTitle": "O cofre está vazio",
-      "emptyDescription": "Armazene uma chave API com escopo de locatário ou tempo de execução.",
-      "encrypted": "Criptografado em repouso; texto simples não pode ser lido"
-    },
     "overview": {
       "eyebrow": "Status do sistema",
       "title": "Visão geral do sistema Hub",
@@ -4374,14 +4358,12 @@
     "table": {
       "searchRuntimes": "Pesquise tempos de execução, proprietários ou endpoints",
       "searchUsers": "Pesquise nomes de usuário ou IDs de usuário",
-      "searchCredentials": "Pesquisar nomes de credenciais ou escopos",
       "searchAudit": "Pesquisar atores ou recursos",
       "allStates": "Todos os estados",
       "allOwners": "Todos os proprietários",
       "allExecutions": "Todos os tipos de execução",
       "allRoles": "Todas as funções",
       "allUserStates": "Todos os estados do usuário",
-      "allScopes": "Todos os escopos",
       "allActions": "Todas as ações",
       "runtime": "Tempo de execução",
       "status": "Status",
@@ -4392,8 +4374,6 @@
       "user": "Usuário",
       "role": "Função",
       "created": "Criado",
-      "credential": "Credencial",
-      "scope": "Escopo",
       "event": "Evento",
       "actor": "Ator",
       "resource": "Recurso",
@@ -4548,7 +4528,8 @@
       "invitation.create": "Convites criados",
       "invitation.revoke": "Convites revogados",
       "budget.update": "Orçamento de tokens ajustado",
-      "user.password_reset": "Senha do usuário redefinida"
+      "user.password_reset": "Senha do usuário redefinida",
+      "environment.update": "Atualizar ambiente do usuário"
     },
     "auditOutcomes": {
       "success": "Sucesso",
@@ -4568,15 +4549,6 @@
       "temporaryPassword": "Senha temporária",
       "role": "Papel",
       "submit": "Criar uma conta"
-    },
-    "credentialForm": {
-      "title": "Salvar credencial",
-      "hint": "O escopo do locatário se aplica a todos os seus tempos de execução. O escopo do tempo de execução é uma substituição privada para um processo selecionado.",
-      "scope": "Escopo",
-      "allRuntimes": "Todos os meus tempos de execução",
-      "environmentName": "Nome do ambiente",
-      "secretValue": "Valor secreto",
-      "submit": "Criptografar e armazenar"
     },
     "governance": {
       "analytics": {
@@ -4865,6 +4837,11 @@
         "passwordMemberOnly": "Aqui só é possível redefinir senhas de membros comuns.",
         "connectionDisabled": "O provedor está desativado. Ative o interruptor no cartão antes de testar ou definir um modelo padrão."
       }
+    },
+    "environment": {
+      "restart": "Reiniciar",
+      "impact": "Todos os Agents deste usuário compartilham as variáveis. Salvar reinicia instâncias ativas e interrompe tarefas. Instâncias paradas carregam as mudanças ao iniciar.",
+      "conflict": "Há valores diferentes ou privados de uma instância. Escolha a origem para compartilhar ou exclua a variável."
     }
   },
   "login": {

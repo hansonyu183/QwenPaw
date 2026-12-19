@@ -122,7 +122,6 @@ def _client(
     def runtime_environment(record: RuntimeRecord) -> dict[str, str]:
         environment = vault.resolve_environment(
             tenant_id=record.tenant_id,
-            runtime_id=record.runtime_id,
         )
         environment[
             "QWENPAW_RUNTIME_INTERNAL_TOKEN"
@@ -442,22 +441,42 @@ def test_docker_image_management_is_admin_only(tmp_path: Path) -> None:
     assert member_response.status_code == 403
 
 
-def test_credential_api_rejects_runtime_control_environment(
-    admin_client: tuple[TestClient, str],
-) -> None:
+def test_admin_preconfigures_personal_environment(admin_client):
     client, token = admin_client
-    response = client.put(
-        "/api/hub/credentials",
-        headers=_headers(token),
-        json={
-            "scope": "tenant",
-            "name": "PYTHONPATH",
-            "value": "/",
-        },
+    user, member = _create_user(client, "member")
+    path = f"/api/hub/admin/users/{user.user_id}/environment"
+    headers = _headers(token)
+    assert client.get(path, headers=_headers(member)).status_code == 403
+    initial = client.get(path, headers=headers).raise_for_status().json()
+    body = dict(
+        revision=initial["revision"],
+        changes={"API_TOKEN": "private-value"},
     )
-
-    assert response.status_code == 400
-    assert "reserved by the runtime" in response.json()["detail"]
+    saved = client.put(path, headers=headers, json=body)
+    assert saved.raise_for_status().json()["keys"] == ["API_TOKEN"]
+    assert "private-value" not in saved.text
+    assert client.put(path, headers=headers, json=body).status_code == 409
+    for key in ("PATH", "PYTHONPATH", "QWENPAW_RUNTIME_INTERNAL_TOKEN"):
+        response = client.put(
+            path,
+            headers=headers,
+            json=dict(
+                revision=saved.json()["revision"],
+                changes={key: "private-value"},
+            ),
+        )
+        assert response.status_code == 400
+        assert "private-value" not in response.text
+    for route in (
+        "envs",
+        "envs/catalog",
+        "hub/credentials",
+        "agents/default/envs",
+    ):
+        assert client.get(
+            "/api/" + route,
+            headers=_headers(member),
+        ).status_code in (403, 404)
 
 
 def test_runtime_create_rejects_backend_overrides(
@@ -890,29 +909,6 @@ def test_settings_return_422_for_non_finite_proxy_timeout(
         "request_idle_timeout_seconds",
     ]
     assert error["input"] == "NaN"
-
-
-def test_credential_api_never_returns_plaintext(tmp_path: Path) -> None:
-    with _client(tmp_path) as client:
-        token = _register(client, "owner")
-        response = client.put(
-            "/api/hub/credentials",
-            json={
-                "scope": "tenant",
-                "name": "OPENAI_API_KEY",
-                "value": "private-value",
-            },
-            headers=_headers(token),
-        )
-        assert response.status_code == 204
-
-        listed = client.get(
-            "/api/hub/credentials",
-            headers=_headers(token),
-        )
-        assert listed.status_code == 200
-        assert listed.json()["items"][0]["name"] == "OPENAI_API_KEY"
-        assert "private-value" not in listed.text
 
 
 def test_standard_api_proxies_to_personal_runtime(tmp_path: Path) -> None:
@@ -1659,14 +1655,16 @@ def test_operations_overview_and_audit_are_real_and_sanitized(
 ) -> None:
     with _client(tmp_path) as client:
         token = _register(client, "owner")
+        uid = client.app.state.auth_service.list_users()[0].user_id
+        path = f"/api/hub/admin/users/{uid}/environment"
+        revision = client.get(path, headers=_headers(token)).json()["revision"]
         stored = client.put(
-            "/api/hub/credentials",
-            json={
-                "scope": "tenant",
-                "name": "OPENAI_API_KEY",
-                "value": "must-never-be-audited",
-            },
+            path,
             headers=_headers(token),
+            json=dict(
+                revision=revision,
+                changes={"OPENAI_API_KEY": "must-never-be-audited"},
+            ),
         )
         created = client.post(
             "/api/hub/runtimes",
@@ -1683,7 +1681,7 @@ def test_operations_overview_and_audit_are_real_and_sanitized(
             headers=_headers(token),
         )
 
-        assert stored.status_code == 204
+        assert stored.status_code == 200
         assert created.status_code == 201
         assert overview.status_code == 200
         assert overview.json()["total_runtimes"] == 1
@@ -1706,7 +1704,7 @@ def test_operations_overview_and_audit_are_real_and_sanitized(
         assert "must-never-be-audited" not in audit.text
         assert {event["action"] for event in audit.json()["items"]} == {
             "auth.register",
-            "credential.store",
+            "environment.update",
             "runtime.create",
         }
 
@@ -2932,3 +2930,88 @@ def test_rebind_and_pause_keeps_agent_stopped(admin_client, revoked):
     assert agent["template_id"] == other and agent["authorized"]
     assert agent["sync"] == "pending"
     assert not agent["enabled"] and agent["runtime"] == "stopped"
+
+
+def test_environment_upgrade_requires_explicit_private_source(tmp_path):
+    import base64
+    from cryptography.fernet import Fernet
+
+    with _client(tmp_path) as client:
+        token = _register(client, "owner")
+        headers = _headers(token)
+        rid = _first_agent(client, token)
+        record = (
+            client.post(
+                "/api/hub/runtimes",
+                headers=headers,
+                json={"runtime_id": rid},
+            )
+            .raise_for_status()
+            .json()
+        )
+        uid = record["owner_user_id"]
+        vault = client.app.state.auth_service.credential_vault
+        for scope, value in (
+            ("tenant", "shared-value"),
+            ("runtime:" + rid, "override-value"),
+        ):
+            vault.put(
+                tenant_id=record["tenant_id"],
+                scope=scope,
+                name="APP_KEY",
+                value=value,
+                trusted=True,
+            )
+        secret = Path(record["secret_dir"])
+        fkey = Fernet.generate_key()
+        (secret / ".master_key").write_text(
+            base64.urlsafe_b64decode(fkey).hex(),
+        )
+        local = secret / "envs.json"
+        local.write_text(
+            json.dumps(
+                dict(
+                    APP_KEY="ENC:"
+                    + Fernet(fkey).encrypt(b"local-value").decode(),
+                    PRIVATE="private-value",
+                ),
+            ),
+        )
+    path = f"/api/hub/admin/users/{uid}/environment"
+    with _client(tmp_path) as client:
+        response = client.get(path, headers=headers).raise_for_status()
+        assert "-value" not in response.text
+        data = response.json()
+        assert set(data["conflicts"]) == {"APP_KEY", "PRIVATE"}
+        assert data["conflicts"]["APP_KEY"] == [
+            "tenant",
+            "runtime:" + rid,
+            "local:" + rid,
+        ]
+        assert client.post(
+            f"/api/hub/runtimes/{rid}/start",
+            headers=headers,
+        ).is_error
+        body = dict(
+            changes={},
+            revision=data["revision"],
+            choices={"APP_KEY": "local:" + rid, "PRIVATE": "delete"},
+        )
+        saved = (
+            client.put(path, headers=headers, json=body)
+            .raise_for_status()
+            .json()
+        )
+        assert not saved["conflicts"]
+        assert vault.resolve_environment(tenant_id=record["tenant_id"]) == {
+            "APP_KEY": "local-value",
+        }
+        assert not local.exists()
+        client.put(
+            path,
+            headers=headers,
+            json=dict(revision=saved["revision"], changes={"APP_KEY": None}),
+        ).raise_for_status()
+    with _client(tmp_path) as client:
+        assert client.get(path, headers=headers).json()["keys"] == []
+        assert len(list(tmp_path.glob("*.pre-environment-*.bak"))) == 1

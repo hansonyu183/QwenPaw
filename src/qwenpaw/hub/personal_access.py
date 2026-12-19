@@ -60,6 +60,8 @@ def require_personal_route(
         and parts[1] not in {"default", "backends", "memory"}
     ):
         raise HTTPException(403, "Unmanaged Agent")
+    if "envs" in parts or parts[:2] == ["hub", "credentials"]:
+        raise HTTPException(403, "Environment is managed by Hub")
     if method in {"GET", "HEAD", "OPTIONS"}:
         return
     if admin and parts[0] not in {"agents", "portability", "backups"}:
@@ -70,7 +72,7 @@ def require_personal_route(
             path = "/".join(parts)
             if admin and parts[0] not in {"copy", "toggle", "portability"}:
                 return
-        if parts[0] in {"console", "chats", "cron", "envs"}:
+        if parts[0] in {"console", "chats", "cron"}:
             return
         if parts[:2] == ["config", "channels"]:
             return

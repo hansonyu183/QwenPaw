@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   App,
@@ -25,7 +25,6 @@ import {
   CircleStop,
   Gauge,
   HardDrive,
-  KeyRound,
   ListFilter,
   Play,
   Plus,
@@ -41,13 +40,13 @@ import {
 } from "lucide-react";
 import { clearAuthToken } from "../../api/config";
 import { addRouterBasename } from "../../utils/navigationMode";
+import EnvironmentModal from "./EnvironmentModal";
 import HubShell from "./components/HubShell";
 import OverviewPanel from "./components/OverviewPanel";
 import { useTheme } from "../../contexts/ThemeContext";
 import {
   hubApi,
   type HubAuditEvent,
-  type HubCredential,
   type HubDockerImageCatalog,
   type HubDockerImagePull,
   type HubHealth,
@@ -101,8 +100,6 @@ export default function HubPage() {
   };
   const [runtimes, setRuntimes] = useState<PageData<HubRuntime>>(emptyPage);
   const [users, setUsers] = useState<PageData<HubUser>>(emptyPage);
-  const [credentials, setCredentials] =
-    useState<PageData<HubCredential>>(emptyPage);
   const [audit, setAudit] = useState<PageData<HubAuditEvent>>(emptyPage);
   const [settings, setSettings] = useState<HubSettings | null>(null);
   const [dockerImages, setDockerImages] =
@@ -117,8 +114,6 @@ export default function HubPage() {
   const [userQuery, setUserQuery] = useState("");
   const [userRole, setUserRole] = useState<string>();
   const [userDisabled, setUserDisabled] = useState<string>();
-  const [credentialQuery, setCredentialQuery] = useState("");
-  const [credentialScope, setCredentialScope] = useState<string>();
   const [auditQuery, setAuditQuery] = useState("");
   const [auditAction, setAuditAction] = useState<string>();
   const [loading, setLoading] = useState(true);
@@ -126,10 +121,9 @@ export default function HubPage() {
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [runtimeModalOpen, setRuntimeModalOpen] = useState(false);
   const [userModalOpen, setUserModalOpen] = useState(false);
-  const [credentialModalOpen, setCredentialModalOpen] = useState(false);
+  const [environmentUser, setEnvironmentUser] = useState<string>();
   const [runtimeForm] = Form.useForm();
   const [userForm] = Form.useForm();
-  const [credentialForm] = Form.useForm();
   const [settingsForm] = Form.useForm<SettingsFormValues>();
   const dockerDataRequest = useRef<Promise<void> | null>(null);
 
@@ -258,24 +252,6 @@ export default function HubPage() {
     }
   }, [loadDockerData, settingsForm]);
 
-  const loadCredentials = useCallback(
-    async (page = 1) => {
-      const result = await hubApi.listCredentials({
-        page,
-        pageSize: PAGE_SIZE,
-        query: credentialQuery,
-        scope: credentialScope,
-      });
-      setCredentials({
-        items: result.items,
-        page: result.page,
-        pageSize: result.page_size,
-        total: result.total,
-      });
-    },
-    [credentialQuery, credentialScope],
-  );
-
   const loadAudit = useCallback(
     async (page = 1) => {
       const result = await hubApi.listAuditEvents({
@@ -323,8 +299,6 @@ export default function HubPage() {
           ? loadRuntimes(1)
           : section === "users" && me?.role === "admin"
           ? loadUsers(1)
-          : section === "credentials"
-          ? loadCredentials(1)
           : section === "audit" && me?.role === "admin"
           ? loadAudit(1)
           : section === "settings" && me?.role === "admin"
@@ -334,12 +308,9 @@ export default function HubPage() {
     }, 250);
     return () => window.clearTimeout(timer);
   }, [
-    credentialQuery,
-    credentialScope,
     auditAction,
     loadAudit,
     loadOverview,
-    loadCredentials,
     loadRuntimes,
     loadSettings,
     loadUsers,
@@ -355,22 +326,12 @@ export default function HubPage() {
     userRole,
   ]);
 
-  const runtimeOptions = useMemo(
-    () =>
-      runtimes.items.map((runtime) => ({
-        label: runtime.runtime_id,
-        value: `runtime:${runtime.runtime_id}`,
-      })),
-    [runtimes.items],
-  );
-
   const refreshSection = async () => {
     setRefreshing(true);
     try {
       if (section === "overview") await loadOverview();
       if (section === "runtimes") await loadRuntimes(runtimes.page);
       if (section === "users") await loadUsers(users.page);
-      if (section === "credentials") await loadCredentials(credentials.page);
       if (section === "audit") await loadAudit(audit.page);
       if (section === "settings") await loadSettings();
     } catch (error) {
@@ -470,10 +431,20 @@ export default function HubPage() {
 
   const runRuntimeAction = async (
     runtimeId: string,
-    action: "start" | "stop" | "disable" | "rebuild" | "delete",
+    action: "start" | "stop" | "disable" | "rebuild" | "delete" | "restart",
+    uid?: string,
   ) => {
     setBusyId(runtimeId);
     try {
+      if (action === "restart" && uid) {
+        const result = await hubApi.restartRuntime(uid, runtimeId);
+        if (
+          result.agents.some(
+            (a) => a.runtime_id === runtimeId && a.sync === "failed",
+          )
+        )
+          message.error(t("hub.errors.actionFailed"));
+      }
       if (action === "start") await hubApi.startRuntime(runtimeId);
       if (action === "stop") await hubApi.stopRuntime(runtimeId);
       if (action === "disable") await hubApi.disableRuntime(runtimeId);
@@ -547,24 +518,6 @@ export default function HubPage() {
     }
   };
 
-  const saveCredential = async (values: {
-    scope: string;
-    name: string;
-    value: string;
-  }) => {
-    try {
-      await hubApi.putCredential(values.scope, values.name, values.value);
-      setCredentialModalOpen(false);
-      credentialForm.resetFields();
-      await loadCredentials(1);
-      message.success(t("hub.messages.credentialStored"));
-    } catch (error) {
-      message.error(
-        error instanceof Error ? error.message : t("hub.errors.saveFailed"),
-      );
-    }
-  };
-
   const navigation = [
     ...(me?.role === "admin"
       ? [
@@ -589,11 +542,6 @@ export default function HubPage() {
       id: "runtimes" as const,
       label: t("hub.navigation.runtimes"),
       icon: Boxes,
-    },
-    {
-      id: "credentials" as const,
-      label: t("hub.navigation.credentials"),
-      icon: KeyRound,
     },
     ...(me?.role === "admin"
       ? [
@@ -671,14 +619,21 @@ export default function HubPage() {
                   title={t("hub.runtimes.title")}
                   description={t("hub.runtimes.description")}
                   action={
-                    <Button
-                      type="primary"
-                      icon={<Plus size={15} />}
-                      disabled={!runtimeAvailable}
-                      onClick={() => setRuntimeModalOpen(true)}
-                    >
-                      {t("hub.runtimes.newRuntime")}
-                    </Button>
+                    <>
+                      {me?.role === "admin" && (
+                        <Button onClick={() => setEnvironmentUser("")}>
+                          {t("nav.environments")}
+                        </Button>
+                      )}
+                      <Button
+                        type="primary"
+                        icon={<Plus size={15} />}
+                        disabled={!runtimeAvailable}
+                        onClick={() => setRuntimeModalOpen(true)}
+                      >
+                        {t("hub.runtimes.newRuntime")}
+                      </Button>
+                    </>
                   }
                 />
                 <DataPanel
@@ -754,8 +709,14 @@ export default function HubPage() {
                             <td>
                               <EntityCell
                                 icon={<Box size={16} />}
-                                title={runtime.runtime_id}
-                                detail={runtime.tenant_id}
+                                title={runtime.agent_name || runtime.runtime_id}
+                                detail={[
+                                  runtime.template_name,
+                                  runtime.runtime_id,
+                                  runtime.tenant_id,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
                               />
                             </td>
                             <td>
@@ -815,6 +776,35 @@ export default function HubPage() {
                             </td>
                             <td>
                               <div className={styles.rowActions}>
+                                {me?.role === "admin" && (
+                                  <>
+                                    <Button
+                                      size="small"
+                                      onClick={() =>
+                                        setEnvironmentUser(
+                                          runtime.owner_user_id,
+                                        )
+                                      }
+                                    >
+                                      {t("nav.environments")}
+                                    </Button>
+                                    {runtime.state === "running" && (
+                                      <Button
+                                        size="small"
+                                        loading={busyId === runtime.runtime_id}
+                                        onClick={() =>
+                                          runRuntimeAction(
+                                            runtime.runtime_id,
+                                            "restart",
+                                            runtime.owner_user_id,
+                                          )
+                                        }
+                                      >
+                                        {t("hub.environment.restart")}
+                                      </Button>
+                                    )}
+                                  </>
+                                )}
                                 {me?.role === "admin" &&
                                   (runtime.state === "running" ? (
                                     <Button
@@ -986,115 +976,6 @@ export default function HubPage() {
                 onUpdate={updateUser}
               />
             )}
-            {section === "credentials" && (
-              <section>
-                <PageHeader
-                  title={t("hub.credentials.title")}
-                  description={t("hub.credentials.description")}
-                  action={
-                    <Button
-                      type="primary"
-                      icon={<Plus size={15} />}
-                      onClick={() => setCredentialModalOpen(true)}
-                    >
-                      {t("hub.credentials.storeCredential")}
-                    </Button>
-                  }
-                />
-                <DataPanel
-                  search={credentialQuery}
-                  onSearch={setCredentialQuery}
-                  searchPlaceholder={t("hub.table.searchCredentials")}
-                  filter={
-                    <Select
-                      allowClear
-                      value={credentialScope}
-                      placeholder={t("hub.table.allScopes")}
-                      className={styles.filterSelect}
-                      onChange={setCredentialScope}
-                      options={[
-                        {
-                          value: "tenant",
-                          label: t("hub.credentialForm.allRuntimes"),
-                        },
-                        ...runtimeOptions,
-                      ]}
-                    />
-                  }
-                >
-                  <div className={styles.tableWrap}>
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>{t("hub.table.credential")}</th>
-                          <th>{t("hub.table.scope")}</th>
-                          <th>{t("hub.table.updated")}</th>
-                          <th />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {credentials.items.map((credential) => (
-                          <tr key={`${credential.scope}:${credential.name}`}>
-                            <td>
-                              <EntityCell
-                                icon={<KeyRound size={16} />}
-                                title={credential.name}
-                                detail={t("hub.credentials.encrypted")}
-                              />
-                            </td>
-                            <td className={styles.mono}>{credential.scope}</td>
-                            <td>
-                              {formatDate(credential.updated_at, i18n.language)}
-                            </td>
-                            <td>
-                              <div className={styles.rowActions}>
-                                <Button
-                                  size="small"
-                                  danger
-                                  aria-label={t("hub.credentials.deleteTitle", {
-                                    name: credential.name,
-                                  })}
-                                  icon={<Trash2 size={14} />}
-                                  onClick={() =>
-                                    modal.confirm({
-                                      title: t("hub.credentials.deleteTitle", {
-                                        name: credential.name,
-                                      }),
-                                      content: t(
-                                        "hub.credentials.deleteDescription",
-                                      ),
-                                      okText: t(
-                                        "confirmation.deleteCredential",
-                                      ),
-                                      autoFocusButton: "cancel",
-                                      okButtonProps: { danger: true },
-                                      onOk: async () => {
-                                        await hubApi.deleteCredential(
-                                          credential.scope,
-                                          credential.name,
-                                        );
-                                        await loadCredentials(credentials.page);
-                                      },
-                                    })
-                                  }
-                                />
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                        {credentials.items.length === 0 && (
-                          <EmptyRow
-                            colSpan={4}
-                            message={t("hub.credentials.emptyTitle")}
-                          />
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                  <PageFooter page={credentials} onChange={loadCredentials} />
-                </DataPanel>
-              </section>
-            )}
             {section === "audit" && me?.role === "admin" && (
               <section>
                 <PageHeader
@@ -1132,6 +1013,7 @@ export default function HubPage() {
                         "image.pull",
                         "user.create",
                         "user.update",
+                        "environment.update",
                         "credential.store",
                         "credential.delete",
                         "settings.update",
@@ -1196,6 +1078,15 @@ export default function HubPage() {
         )}
       </HubShell>
 
+      {environmentUser !== undefined && (
+        <EnvironmentModal
+          initialUser={environmentUser}
+          onClose={() => {
+            setEnvironmentUser(undefined);
+            void refreshSection();
+          }}
+        />
+      )}
       <Modal
         title={t("hub.runtimeForm.title")}
         open={runtimeModalOpen}
@@ -1276,56 +1167,6 @@ export default function HubPage() {
           </Form.Item>
           <Button type="primary" htmlType="submit" block>
             {t("hub.userForm.submit")}
-          </Button>
-        </Form>
-      </Modal>
-
-      <Modal
-        title={t("hub.credentialForm.title")}
-        open={credentialModalOpen}
-        onCancel={() => setCredentialModalOpen(false)}
-        footer={null}
-        destroyOnHidden
-      >
-        <Form
-          form={credentialForm}
-          layout="vertical"
-          initialValues={{ scope: "tenant" }}
-          onFinish={saveCredential}
-        >
-          <Form.Item label={t("hub.credentialForm.scope")} name="scope">
-            <Select
-              options={[
-                {
-                  value: "tenant",
-                  label: t("hub.credentialForm.allRuntimes"),
-                },
-                ...runtimeOptions,
-              ]}
-            />
-          </Form.Item>
-          <Form.Item
-            label={t("hub.credentialForm.environmentName")}
-            name="name"
-            rules={[
-              { required: true, message: t("hub.validation.required") },
-              {
-                pattern: /^[A-Z][A-Z0-9_]{0,127}$/,
-                message: t("hub.validation.credentialNameInvalid"),
-              },
-            ]}
-          >
-            <Input placeholder="OPENAI_API_KEY" />
-          </Form.Item>
-          <Form.Item
-            label={t("hub.credentialForm.secretValue")}
-            name="value"
-            rules={[{ required: true, message: t("hub.validation.required") }]}
-          >
-            <Input.Password />
-          </Form.Item>
-          <Button type="primary" htmlType="submit" block>
-            {t("hub.credentialForm.submit")}
           </Button>
         </Form>
       </Modal>
