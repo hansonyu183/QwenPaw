@@ -262,7 +262,18 @@ class RuntimeService:
             prepare_workspace_paths(starting, previous_workspace)
             failure_metadata = starting.metadata
             credentials = self.credential_provider(starting)
-            running = provisioner.start(starting, credentials)
+            try:
+                running = provisioner.start(starting, credentials)
+            except Exception as exc:
+                # Persist and log only diagnostics that contain no launch secrets.
+                if any(
+                    value and value in str(exc)
+                    for value in credentials.values()
+                ):
+                    raise RuntimeError(
+                        "Managed runtime launch failed",
+                    ) from None
+                raise
         except Exception as exc:
             self.registry.save(
                 replace(

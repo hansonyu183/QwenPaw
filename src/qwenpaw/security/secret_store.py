@@ -361,12 +361,22 @@ def _get_fernet():
     if _cached_fernet is not None:
         return _cached_fernet
 
+    _cached_fernet = secret_cipher(_get_master_key())
+    return _cached_fernet
+
+
+def secret_cipher(raw: bytes):
+    """Build the native store cipher without touching process-global keys."""
     from cryptography.fernet import Fernet
 
-    raw = _get_master_key()
-    fernet_key = base64.urlsafe_b64encode(raw[:32])
-    _cached_fernet = Fernet(fernet_key)
-    return _cached_fernet
+    return Fernet(base64.urlsafe_b64encode(raw[:32]))
+
+
+def decrypt_token(cipher, value: str) -> str:
+    """Strict decryption for an already identified encrypted value."""
+    return cipher.decrypt(value[len(_ENC_PREFIX) :].encode("ascii")).decode(
+        "utf-8",
+    )
 
 
 def encrypt(plaintext: str) -> str:
@@ -389,9 +399,7 @@ def decrypt(value: str) -> str:
     if not value or not value.startswith(_ENC_PREFIX):
         return value
     try:
-        f = _get_fernet()
-        token = value[len(_ENC_PREFIX) :].encode("ascii")
-        return f.decrypt(token).decode("utf-8")
+        return decrypt_token(_get_fernet(), value)
     except Exception:
         logger.warning(
             "Failed to decrypt value (master key changed or data corrupted?)"

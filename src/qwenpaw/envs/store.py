@@ -10,6 +10,7 @@ Persistence strategy (two layers):
 """
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 import os
@@ -222,6 +223,8 @@ def _load_envs_unlocked(
     *,
     fail_on_os_error: bool = False,
 ) -> dict[str, str]:
+    if os.environ.get("QWENPAW_RUNTIME_ID"):
+        raise ValueError("Environment is managed by Hub")
     if path.exists() and not path.is_file():
         logger.error(
             "envs.json path exists but is not a regular file: %s",
@@ -254,6 +257,30 @@ def _load_envs_unlocked(
     return {}
 
 
+def environment_manifest(values: dict[str, str], token: str) -> str:
+    """Bind the launch key list to its values without a plaintext copy."""
+    payload = json.dumps(values, sort_keys=True).encode()
+    digest = hmac.digest(token.encode(), payload, "sha256").hex()
+    return json.dumps([sorted(values), digest])
+
+
+def _injected_environment():
+    manifest = os.environ.get("QWENPAW_HUB_ENVIRONMENT")
+    if not manifest:
+        return {}
+    names, _ = json.loads(manifest)
+    values = {k: os.environ[k] for k in names if k in os.environ}
+    if (
+        environment_manifest(
+            values,
+            os.environ["QWENPAW_RUNTIME_INTERNAL_TOKEN"],
+        )
+        != manifest
+    ):
+        raise ValueError("Managed environment injection failed")
+    return values
+
+
 def load_envs(
     path: Optional[Path] = None,
 ) -> dict[str, str]:
@@ -261,6 +288,8 @@ def load_envs(
 
     Legacy plaintext values are detected and re-encrypted on disk.
     """
+    if os.environ.get("QWENPAW_RUNTIME_ID"):
+        return _injected_environment()
     path, migrate_legacy = _resolve_envs_path(path)
     with get_sync_path_lock(path):
         if migrate_legacy:
@@ -294,8 +323,6 @@ def _save_envs_unlocked(
             # Preserve legacy data during unrelated edits without injecting it.
             if key not in old or old[key] != value:
                 raise ValueError(f"Environment variable is managed: {key}")
-        elif is_managed_control_key(key):
-            raise ValueError(f"Environment variable is managed: {key}")
     if path.exists() and not path.is_file():
         raise IsADirectoryError(
             f"envs.json path exists but is not a regular file: {path}",
@@ -379,6 +406,8 @@ def load_envs_into_environ() -> dict[str, str]:
     with restore_process_lock():
         cleanup_stale_restore_artifacts(_BOOTSTRAP_SECRET_DIR)
         envs = load_envs()
+    if os.environ.get("QWENPAW_RUNTIME_ID"):
+        return envs
     blocked_internal = [key for key in envs if is_internal_env_key(key)]
     for key in blocked_internal:
         logger.warning(

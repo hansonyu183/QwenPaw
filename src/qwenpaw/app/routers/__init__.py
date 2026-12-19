@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """API routers."""
 
+import os
+
 from fastapi import APIRouter
 
 from .agents import router as agents_router
@@ -65,7 +67,8 @@ router.include_router(skills_router)
 router.include_router(skills_stream_router)
 router.include_router(tools_router)
 router.include_router(workspace_router)
-router.include_router(envs_router)
+if not os.environ.get("QWENPAW_RUNTIME_ID"):
+    router.include_router(envs_router)
 router.include_router(token_usage_router)
 router.include_router(avatars_router)
 router.include_router(agent_stats_router)

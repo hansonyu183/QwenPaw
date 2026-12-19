@@ -33,6 +33,17 @@ class Member:
         r.raise_for_status()
         return r.json() if r.content else None
 
+    def environment(self, user, **changes):
+        path = f"hub/admin/users/{user.uid}/environment"
+        current = self.call(path)
+        if not changes:
+            return current
+        return self.call(
+            path,
+            dict(revision=current["revision"], changes=changes),
+            "PUT",
+        )
+
     def agent(self):
         (item,) = self.call("hub/agents")["agents"]
         return item
@@ -166,13 +177,13 @@ def upstream(request, calls) -> httpx.Response:
     )
 
 
-def personal_data(user):
+def personal_data(admin, user):
     return (
         [
             user.call(f"workspace/files/{file}.md")["content"]
             for file in ("notes", "PROFILE", "MEMORY")
         ],
-        [c["name"] for c in user.call("hub/credentials")["items"]],
+        admin.environment(user)["keys"],
     )
 
 
@@ -246,11 +257,7 @@ def test_template_onboarding(tmp_path):
                     {"content": user.uid},
                     "PUT",
                 )
-            user.call(
-                "hub/credentials",
-                {"name": "PERSONAL_KEY", "value": uuid4().hex},
-                "PUT",
-            )
+            admin.environment(user, PERSONAL_KEY=uuid4().hex)
 
         def protected_state():
             return (
@@ -288,7 +295,7 @@ def test_template_onboarding(tmp_path):
         ]:
             a.call(path, data, method, denied=True)
         assert protected_state() == before
-        data_before = [personal_data(user) for user in (a, b)]
+        data_before = [personal_data(admin, user) for user in (a, b)]
         pid_b = b.runtime()["pid"]
         admin.reassign(a, key)
         assert snapshot(a) == (["default"], "en", "current")
@@ -303,7 +310,7 @@ def test_template_onboarding(tmp_path):
                 base["prompt"],
             )
             user.runtime()
-        assert [personal_data(user) for user in (a, b)] == data_before
+        assert [personal_data(admin, user) for user in (a, b)] == data_before
 
 
 def configure_models(admin):
@@ -378,11 +385,7 @@ def test_agent_grants_and_runtime_isolation(tmp_path):
 
         a, b = member("alice"), member("bob")
         models = configure_models(admin)
-        a.call(
-            "hub/credentials",
-            dict(name="NO_PROXY", value="127.0.0.1,localhost"),
-            "PUT",
-        )
+        admin.environment(a, NO_PROXY="127.0.0.1,localhost")
         url = "hub/agents"
         (first,) = a.call(url)["agents"]
         base = first["template_id"]
@@ -487,11 +490,7 @@ def test_legacy_personal_runtime_upgrade(tmp_path):
         )
         user = Member(client, login)
         configure_models(user)
-        user.call(
-            "hub/credentials",
-            dict(name="NO_PROXY", value="127.0.0.1,localhost"),
-            "PUT",
-        )
+        user.environment(user, NO_PROXY="127.0.0.1,localhost")
         user.call("workspace/files/notes.md", dict(content="retained"), "PUT")
         user.chat(calls, "Flash")
         used = user.usage()["actual"]
@@ -643,11 +642,7 @@ def test_native_template_draft(tmp_path, monkeypatch):
             .raise_for_status()
             .json(),
         )
-        alice.call(
-            "hub/credentials",
-            dict(name="NO_PROXY", value="127.0.0.1,localhost"),
-            "PUT",
-        )
+        admin.environment(alice, NO_PROXY="127.0.0.1,localhost")
         for path in (
             "skills",
             "tools",
@@ -880,3 +875,86 @@ def test_upgrade_template_exceptions(tmp_path):
         ]["config"]["api_key"]
         == "private"
     )
+
+
+@pytest.mark.skipif(
+    os.getenv("QWENPAW_LOCAL_RUNTIME_E2E") != "1",
+    reason="requires native Local sandbox",
+)
+def test_user_environment_delivery(tmp_path, monkeypatch):
+    import psutil
+    from qwenpaw.hub.control_app import create_hub_app
+
+    hub = create_hub_app(
+        root_dir=tmp_path,
+        model_transport=httpx.MockTransport(lambda req: upstream(req, [])),
+    )
+    with TestClient(hub, client=("127.0.0.1", 1234)) as client:
+        admin = Member(
+            client,
+            client.post(
+                "/api/auth/register",
+                json=dict(username="owner", password=uuid4().hex),
+            )
+            .raise_for_status()
+            .json(),
+        )
+        configure_models(admin)
+        login = dict(username="alice", password=uuid4().hex)
+        admin.call("hub/admin/users", login)
+        a = Member(
+            client,
+            client.post("/api/auth/login", json=login)
+            .raise_for_status()
+            .json(),
+        )
+        first = a.agent()
+        rid = first["runtime_id"]
+        admin.environment(a, SHARED_TEST="first")
+        a.call("workspace/files/SOUL.md")
+        a.call(
+            "hub/agents",
+            dict(name="Second", template_id=first["template_id"]),
+        )
+        second = a.call("hub/agents")["agents"][-1]["runtime_id"]
+        admin.call("workspace/files/SOUL.md")
+        service = hub.state.runtime_service
+
+        def value(runtime):
+            return (
+                psutil.Process(service.get(runtime).pid)
+                .environ()
+                .get("SHARED_TEST")
+            )
+
+        assert value(rid) == value(second) == "first"
+        assert value(admin.agent()["runtime_id"]) is None
+        original = service.status
+
+        def disconnected(target):
+            if target == second:
+                raise httpx.ConnectError("private-value")
+            return original(target)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(service, "status", disconnected)
+            result = admin.environment(a, SHARED_TEST="private-value")
+        assert "private-value" not in str(result)
+        assert {r["runtime_id"]: r["sync"] for r in result["agents"]} == {
+            rid: "verified",
+            second: "failed",
+        }
+        assert value(rid) == "private-value" and value(second) == "first"
+        stable = service.get(rid).pid
+        admin.call(f"hub/admin/users/{a.uid}/environment/{second}/restart", {})
+        assert (
+            service.get(rid).pid == stable and value(second) == "private-value"
+        )
+        admin.call(f"hub/runtimes/{second}/stop", {})
+        admin.environment(a, SHARED_TEST=None)
+        assert value(rid) is None and service.get(second).pid is None
+        admin.call(f"hub/runtimes/{second}/start", {})
+        assert value(second) is None
+        assert "private-value" not in str(
+            admin.call("hub/admin/audit?page_size=100"),
+        )

@@ -60,12 +60,15 @@ def require_personal_route(
         and parts[1] not in {"default", "backends", "memory"}
     ):
         raise HTTPException(403, "Unmanaged Agent")
+    if parts[:2] == ["hub", "credentials"]:
+        raise HTTPException(403, "Environment is managed by Hub")
     if parts[:2] == ["hub", "admin"]:
         raise HTTPException(404, "Unknown Hub operation")
     resource = parts[2:] if parts[:2] == ["agents", "default"] else parts
     if any(p in {".", ".."} for p in parts) or "%" in path or "\\" in path:
         raise HTTPException(403, "Invalid path")
     if resource and resource[0] in {
+        "envs",
         "skills",
         "tools",
         "mcp",
@@ -85,7 +88,7 @@ def require_personal_route(
         path = "/".join(parts)
         if admin and parts[0] not in {"copy", "toggle", "portability"}:
             return
-    if parts[0] in {"console", "chats", "cron", "envs"}:
+    if parts[0] in {"console", "chats", "cron"}:
         return
     if parts[:2] == ["workspace", "memory"] and method == "PUT":
         return

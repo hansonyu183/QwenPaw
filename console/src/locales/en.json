@@ -47,7 +47,6 @@
     "createAndSwitchBranch": "Create and switch",
     "deleteAgent": "Delete agent",
     "deleteClient": "Delete client",
-    "deleteCredential": "Delete credential",
     "deleteDraft": "Delete draft",
     "deleteGroup": "Delete group",
     "deleteIntegration": "Delete integration",
@@ -5010,7 +5009,6 @@
       "overview": "System overview",
       "runtimes": "Runtimes",
       "users": "Users",
-      "credentials": "Credentials",
       "audit": "Audit log",
       "settings": "System settings"
     },
@@ -5055,15 +5053,13 @@
     "messages": {
       "runtimeCreated": "Runtime created",
       "accountCreated": "Account created",
-      "credentialStored": "Credential stored",
       "settingsSaved": "Hub settings saved",
       "imagePulled": "Docker image pull completed"
     },
     "validation": {
       "required": "This field is required",
       "runtimeIdInvalid": "Use 1–64 letters, numbers, dots, underscores or hyphens, starting with a letter or number",
-      "passwordMin": "Password must contain at least eight characters",
-      "credentialNameInvalid": "Use an uppercase environment variable name, such as OPENAI_API_KEY"
+      "passwordMin": "Password must contain at least eight characters"
     },
     "runtimes": {
       "eyebrow": "Hub administration",
@@ -5112,18 +5108,6 @@
       "currentAccountProtected": "Current account protected",
       "empty": "No users match these filters"
     },
-    "credentials": {
-      "eyebrow": "Tenant-scoped vault",
-      "title": "Credentials",
-      "description": "Store provider keys inside an explicit tenant or runtime scope. Secret values are encrypted and never returned by the API.",
-      "storeCredential": "Store credential",
-      "updated": "Updated {{date}}",
-      "deleteTitle": "Delete {{name}}?",
-      "deleteDescription": "Runtimes using this credential may stop working.",
-      "emptyTitle": "Vault is empty",
-      "emptyDescription": "Store a tenant or runtime-scoped API key.",
-      "encrypted": "Encrypted at rest; plaintext cannot be read"
-    },
     "overview": {
       "eyebrow": "System status",
       "title": "Hub system overview",
@@ -5149,14 +5133,12 @@
     "table": {
       "searchRuntimes": "Search runtimes, owners or endpoints",
       "searchUsers": "Search usernames or user IDs",
-      "searchCredentials": "Search credential names or scopes",
       "searchAudit": "Search actors or resources",
       "allStates": "All states",
       "allOwners": "All owners",
       "allExecutions": "All execution types",
       "allRoles": "All roles",
       "allUserStates": "All user states",
-      "allScopes": "All scopes",
       "allActions": "All actions",
       "runtime": "Runtime",
       "status": "Status",
@@ -5167,8 +5149,6 @@
       "user": "User",
       "role": "Role",
       "created": "Created",
-      "credential": "Credential",
-      "scope": "Scope",
       "event": "Event",
       "actor": "Actor",
       "resource": "Resource",
@@ -5323,7 +5303,8 @@
       "invitation.create": "Created invitations",
       "invitation.revoke": "Revoked invitations",
       "budget.update": "Adjusted token budget",
-      "user.password_reset": "Reset user password"
+      "user.password_reset": "Reset user password",
+      "environment.update": "Update user environment"
     },
     "auditOutcomes": {
       "success": "Success",
@@ -5343,15 +5324,6 @@
       "temporaryPassword": "Temporary password",
       "role": "Role",
       "submit": "Create account"
-    },
-    "credentialForm": {
-      "title": "Store credential",
-      "hint": "Tenant scope applies to all of your runtimes. Runtime scope is a private override for one selected process.",
-      "scope": "Scope",
-      "allRuntimes": "All my runtimes",
-      "environmentName": "Environment name",
-      "secretValue": "Secret value",
-      "submit": "Encrypt and store"
     },
     "governance": {
       "analytics": {
@@ -5640,6 +5612,11 @@
         "passwordMemberOnly": "Only ordinary member passwords can be reset here.",
         "connectionDisabled": "The provider is disabled. Turn it on using the switch on its card before testing or setting a default model."
       }
+    },
+    "environment": {
+      "restart": "Restart",
+      "impact": "All Agents of this user share these variables. Saving restarts running instances and interrupts active tasks. Stopped instances load changes on their next start.",
+      "conflict": "Some existing values differ or belong to a single instance. Choose a source to share or delete each variable."
     }
   },
   "login": {

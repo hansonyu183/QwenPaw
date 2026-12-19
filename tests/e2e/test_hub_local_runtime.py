@@ -172,7 +172,7 @@ def test_hub_starts_and_proxies_local_runtime(tmp_path: Path) -> None:
                 _verify_persisted_environment(
                     client,
                     headers,
-                    items[0]["runtime_id"],
+                    items[0],
                 )
                 assert not list(hub_root.rglob(".venv"))
         except Exception as exc:  # pylint: disable=broad-exception-caught
@@ -203,33 +203,28 @@ def test_hub_starts_and_proxies_local_runtime(tmp_path: Path) -> None:
         )
 
 
-def _verify_persisted_environment(client, headers, runtime_id):
-    saved = client.patch(
-        "/api/envs",
-        headers=headers,
-        json={"PERSISTED_LOCAL_VALUE": "user-owned"},
+def _verify_persisted_environment(client, headers, record):
+    path = f"/api/hub/admin/users/{record['owner_user_id']}/environment"
+    revision = (
+        client.get(path, headers=headers).raise_for_status().json()["revision"]
     )
-    assert saved.status_code == 200, saved.text
-    blocked = client.patch(
-        "/api/envs",
+    saved = client.put(
+        path,
         headers=headers,
-        json={"PIP_TARGET": "/host"},
+        json=dict(
+            revision=revision,
+            changes={"PERSISTED_LOCAL_VALUE": "user-owned"},
+        ),
     )
-    assert blocked.status_code == 400
-    stopped = client.post(
-        f"/api/hub/runtimes/{runtime_id}/stop",
-        headers=headers,
+    assert saved.raise_for_status().json()["agents"][0]["sync"] == "verified"
+    assert "user-owned" not in saved.text
+    assert client.get("/api/envs", headers=headers).status_code == 403
+    assert (
+        client.patch(
+            "/api/envs",
+            headers=headers,
+            json={"PIP_TARGET": "/host"},
+        ).status_code
+        == 403
     )
-    assert stopped.status_code == 200, stopped.text
-    assert stopped.json()["state"] == "stopped"
-    restarted = client.post(
-        f"/api/hub/runtimes/{runtime_id}/start",
-        headers=headers,
-    )
-    assert restarted.status_code == 200, restarted.text
-    values = client.get("/api/envs", headers=headers)
-    assert values.status_code == 200, values.text
-    assert {
-        "key": "PERSISTED_LOCAL_VALUE",
-        "value": "user-owned",
-    } in values.json()
+    assert not (Path(record["secret_dir"]) / "envs.json").exists()

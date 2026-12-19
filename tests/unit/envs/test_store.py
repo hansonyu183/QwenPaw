@@ -168,3 +168,23 @@ async def test_shell_limit_catalog_hot_update_and_reset(
         assert client.post(f"/envs/{key}/reset").status_code == 200
         assert key not in store.load_envs()
         assert await ShellGuard.from_environment(10485760) is None
+
+
+def test_managed_launch_checks_injection_and_ignores_stale_file(
+    isolated_store,
+    monkeypatch,
+):
+    from qwenpaw.envs.store import environment_manifest
+
+    isolated_store.write_text('{"STALE":"enc:old"}')
+    monkeypatch.setenv("QWENPAW_RUNTIME_ID", "managed")
+    monkeypatch.setenv("QWENPAW_RUNTIME_INTERNAL_TOKEN", "system")
+    monkeypatch.setenv(
+        "QWENPAW_HUB_ENVIRONMENT",
+        environment_manifest({"APP_KEY": "new"}, "system"),
+    )
+    monkeypatch.setenv("APP_KEY", "new")
+    assert store.load_envs() == {"APP_KEY": "new"}
+    monkeypatch.setenv("APP_KEY", "old")
+    with pytest.raises(ValueError, match="injection"):
+        store.load_envs_into_environ()

@@ -18,6 +18,14 @@ Use **Model settings** to select available models, a default from that list and 
 
 Review delivery and retry individual failures in the user’s Agent list. Stopped Agents apply changes on startup. Language, prompt or resource changes may restart running Agents and interrupt work. Members can use enabled capabilities in chat.
 
+## User environment variables
+
+In **Runtimes**, administrators can open **Environment Variables** on any instance or search for a user before their first launch. Review the user and affected Agents, then edit several variables together. Existing values stay hidden. Untouched fields keep their values. Deletions take effect when you save. Saving interrupts tasks and restarts that user’s running instances. Review each result and retry individual failures. Stopped and newly created Agents load the current values at startup.
+
+Back up the Hub directory before upgrading. For legacy overrides or local variables, Hub also creates a `*.pre-environment-*.bak` snapshot and a matching `.secrets` directory. If values differ or sharing would expand access, the affected user’s instances cannot start until an administrator chooses a source or deletes the variable. The old precedence was local file (`local:ID`), instance override (`runtime:ID`), then `tenant`. The chosen value applies to all of that user’s Agents.
+
+Hub retires `/api/hub/credentials`, managed `/api/envs` and managed `qwenpaw env`. Standalone behavior is unchanged. As an administrator, GET `/api/hub/admin/users/{user_id}/environment`, then PUT to the same path with the returned `revision`, a `changes` map (string to set, `null` to delete), and a `choices` map for conflicts (returned source or `delete`). On 409, reload and review the changes. POST to `/{runtime_id}/restart` under that path to retry one instance.
+
 ## When to use Hub
 
 Hub is designed for companies, labs, and small teams that want to run QwenPaw for trusted members on their own server. Administrators can:
@@ -172,7 +180,7 @@ Registration uses `control_plane.registration.mode`: `open`, `invite`, or `close
 
 For an internal team, disable self-registration and create accounts in **User Management**. If trusted members need to register themselves, restrict access to the entry point and enable registration rate limiting. Do not open registration to unknown users.
 
-After signing in, regular users go directly to their own QwenPaw Console. They can manage their conversations, files, model settings, and integration credentials. They cannot choose the runtime backend, Docker image, or resource limits.
+After signing in, regular users go directly to their own QwenPaw Console. They can manage their conversations, files, and personal preferences. They cannot choose the runtime backend, Docker image, or resource limits.
 
 Administrators can see each user's runtime and perform these actions:
 

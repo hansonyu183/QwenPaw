@@ -251,8 +251,12 @@ def is_managed_control_key(key: str) -> bool:
     """Protect the launch contract in managed runtimes only."""
     if not os.environ.get("QWENPAW_RUNTIME_ID"):
         return False
+    return not runtime_credential_name_allowed(key)
+
+
+def runtime_credential_name_allowed(key: str) -> bool:
+    """Permit business variables and native editable settings in Hub."""
     spec = ENV_VAR_SPECS_BY_KEY.get(key)
-    return not (
-        user_environment_key_allowed(key)
-        or (spec is not None and spec.editable)
+    return user_environment_key_allowed(key) or (
+        spec is not None and spec.editable
     )

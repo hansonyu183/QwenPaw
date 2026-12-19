@@ -51,7 +51,6 @@ from .pawapp_access import (
 from .api_models import (
     AdminUserCreateBody,
     AdminUserPatchBody,
-    CredentialBody,
     CredentialsBody,
     DockerImagePullBody,
     HubSettingsBody,
@@ -64,6 +63,9 @@ from .auth import HubAuthService, HubDatabaseBusyError, HubUser
 from .platform_access import HubPlatformConnections, mount_platform_routes
 from .bootstrap import get_hub_root
 from .config import HubConfig, HubConfigStore
+from ..envs.store import environment_manifest
+from .environment_migration import migrate_environments
+from .user_environment import environment_router
 from .credentials import TenantCredentialVault
 from .provisioner import (
     RuntimeModelNetwork,
@@ -143,18 +145,12 @@ def build_runtime_service(
     docker_provisioner = DockerRuntimeProvisioner(resolved_root)
 
     def runtime_environment(record: Any) -> dict[str, str]:
-        environment = credential_vault.resolve_environment(
-            tenant_id=record.tenant_id,
-            runtime_id=record.runtime_id,
-        )
-        environment[
-            "QWENPAW_RUNTIME_INTERNAL_TOKEN"
-        ] = credential_vault.get_or_create_runtime_secret(
+        token = credential_vault.get_or_create_runtime_secret(
             tenant_id=record.tenant_id,
             runtime_id=record.runtime_id,
             name="QWENPAW_RUNTIME_INTERNAL_TOKEN",
         )
-        return environment
+        return {"QWENPAW_RUNTIME_INTERNAL_TOKEN": token}
 
     return RuntimeService(
         root_dir=resolved_root,
@@ -217,7 +213,17 @@ def create_hub_app(  # pylint: disable=too-many-statements
             return resolve_agent(db, user_id, runtime_id)
 
     def require_agent_access(record: RuntimeRecord) -> None:
-        authorized_id(record.owner_user_id, record.runtime_id)
+        with governance.connect() as db:
+            resolve_agent(db, record.owner_user_id, record.runtime_id)
+            if db.execute(
+                "SELECT 1 FROM hub_environment_migration "
+                "WHERE tenant_id=? AND pending IS NOT NULL",
+                (record.tenant_id,),
+            ).fetchone():
+                raise HTTPException(
+                    409,
+                    "Resolve environment conflicts before startup",
+                )
 
     runtime_service.require_access = require_agent_access
 
@@ -227,6 +233,9 @@ def create_hub_app(  # pylint: disable=too-many-statements
         values["QWENPAW_HUB_MODEL_URL"] = network.url(model_listener.port)
         values["QWENPAW_HUB_MODEL_TOKEN"] = model_catalog.issue_token(record)
         with governance.connect() as db:
+            # The delivery receipt must describe the same committed environment.
+            db.execute("BEGIN")
+            environment = credential_vault.environment(db, record.tenant_id)
             template = db.execute(
                 "SELECT language,prompt,receipt FROM hub_agents a "
                 "JOIN hub_templates t ON t.id=a.template_id "
@@ -237,6 +246,11 @@ def create_hub_app(  # pylint: disable=too-many-statements
             ).fetchone()
         if template is None:
             raise HTTPException(403, "Agent is not authorized")
+        values.update(environment)
+        values["QWENPAW_HUB_ENVIRONMENT"] = environment_manifest(
+            environment,
+            values["QWENPAW_RUNTIME_INTERNAL_TOKEN"],
+        )
         values["QWENPAW_HUB_TEMPLATE"] = json.dumps(
             dict(template),
             ensure_ascii=False,
@@ -276,17 +290,26 @@ def create_hub_app(  # pylint: disable=too-many-statements
             owner=owner,
         )
 
-    async def runtime_payloads(records: list[Any]) -> list[dict[str, Any]]:
-        owners = await run_in_threadpool(
-            hub_auth.get_users,
+    def runtime_payloads(records: list[Any]) -> list[dict[str, Any]]:
+        owners = hub_auth.get_users(
             {record.owner_user_id for record in records},
         )
+        with governance.connect() as db:
+            names = {
+                r[0]: dict(agent_name=r[1], template_name=r[2])
+                for r in db.execute(
+                    "SELECT a.runtime_id,a.name,t.name FROM hub_agents a "
+                    "JOIN hub_templates t ON t.id=a.template_id WHERE a.runtime_id IN (SELECT value FROM json_each(?))",
+                    (json.dumps([r.runtime_id for r in records]),),
+                )
+            }
         return [
             _runtime_payload(
                 runtime_service,
                 record,
                 owner=owners.get(record.owner_user_id),
             )
+            | names.get(record.runtime_id, {})
             for record in records
         ]
 
@@ -326,6 +349,11 @@ def create_hub_app(  # pylint: disable=too-many-statements
         )
         platform_watch = asyncio.create_task(platform_connections.watch())
         try:
+            await run_in_threadpool(
+                migrate_environments,
+                credential_vault,
+                runtime_service.registry,
+            )
             await run_in_threadpool(model_gateway.recover)
             model_networks.clear()
             for name, status in runtime_service.provisioner_statuses().items():
@@ -664,32 +692,6 @@ def create_hub_app(  # pylint: disable=too-many-statements
                     detail=f"Personal QwenPaw failed to start: {exc}",
                 ) from exc
         return record
-
-    async def validate_credential_scope(
-        scope: str,
-        user: HubUser,
-    ) -> None:
-        if scope == "tenant":
-            return
-        prefix = "runtime:"
-        if not scope.startswith(prefix):
-            raise HTTPException(
-                status_code=400,
-                detail="Invalid credential scope",
-            )
-        runtime_id = scope[len(prefix) :]
-        try:
-            record = await run_in_threadpool(
-                runtime_service.get,
-                runtime_id,
-            )
-        except KeyError as exc:
-            raise HTTPException(
-                status_code=404,
-                detail="Runtime not found",
-            ) from exc
-        if record.owner_user_id != user.user_id:
-            raise HTTPException(status_code=404, detail="Runtime not found")
 
     app.include_router(
         governance_router(
@@ -1128,77 +1130,12 @@ def create_hub_app(  # pylint: disable=too-many-statements
             "available_provisioners": sorted(runtime_service.provisioners),
         }
 
-    @app.get("/api/hub/credentials")
-    async def list_credentials(
-        user: HubUser = Depends(require_user),
-        page: int = Query(default=1, ge=1),
-        page_size: int = Query(default=20, ge=1, le=100),
-        query: str | None = Query(default=None, alias="q", max_length=128),
-        scope: str | None = Query(default=None, max_length=128),
-    ) -> dict[str, object]:
-        items, total = await run_in_threadpool(
-            credential_vault.list_metadata_page,
-            tenant_id=personal_tenant_id(user),
-            page=page,
-            page_size=page_size,
-            query=query,
-            scope=scope,
-        )
-        return _page_payload(
-            items,
-            page,
-            page_size,
-            total,
-        )
-
-    @app.put("/api/hub/credentials", status_code=204)
-    async def put_credential(
-        body: CredentialBody,
-        user: HubUser = Depends(require_user),
-    ) -> None:
-        await validate_credential_scope(body.scope, user)
-        try:
-            await run_in_threadpool(
-                credential_vault.put,
-                tenant_id=personal_tenant_id(user),
-                scope=body.scope,
-                name=body.name,
-                value=body.value,
-            )
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        await record_audit(
-            user,
-            "credential.store",
-            "credential",
-            f"{body.scope}:{body.name}",
-        )
-
-    @app.delete("/api/hub/credentials/{scope}/{name}", status_code=204)
-    async def delete_credential(
-        scope: str,
-        name: str,
-        user: HubUser = Depends(require_user),
-    ) -> None:
-        await validate_credential_scope(scope, user)
-        try:
-            await run_in_threadpool(
-                credential_vault.delete,
-                tenant_id=personal_tenant_id(user),
-                scope=scope,
-                name=name,
-            )
-        except KeyError as exc:
-            raise HTTPException(
-                status_code=404,
-                detail="Credential not found",
-            ) from exc
-        await record_audit(
-            user,
-            "credential.delete",
-            "credential",
-            f"{scope}:{name}",
-        )
+    app.include_router(
+        environment_router(
+            sync,
+            require_admin,
+        ),
+    )
 
     @app.get("/api/hub/images")
     async def list_runtime_images(
@@ -1326,7 +1263,7 @@ def create_hub_app(  # pylint: disable=too-many-statements
             provisioner=provisioner,
             owner=owner if user.is_admin else None,
         )
-        items = await runtime_payloads(records)
+        items = await run_in_threadpool(runtime_payloads, records)
         return _page_payload(items, page, page_size, total)
 
     @app.post("/api/hub/runtimes", status_code=201)

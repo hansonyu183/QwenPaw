@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import os
-import re
 import secrets
 import sqlite3
 import uuid
@@ -12,7 +11,12 @@ from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
 
-from ..utils.runtime_environment import user_environment_key_allowed
+from ..envs.registry import (
+    runtime_credential_name_allowed,
+    validate_env_key,
+    validate_env_value,
+    validate_unique_env_keys,
+)
 from .database import (
     connect_hub_database,
     ensure_tenant,
@@ -24,16 +28,11 @@ HUB_RUNTIME_KEYS = (
     "QWENPAW_HUB_MODEL_URL",
     "QWENPAW_HUB_MODEL_TOKEN",
     "QWENPAW_HUB_TEMPLATE",
+    "QWENPAW_HUB_ENVIRONMENT",
 )
 
-_CREDENTIAL_NAME_PATTERN = re.compile(r"^[A-Z][A-Z0-9_]{0,127}$")
 _SYSTEM_TENANT_ID = "__qwenpaw_hub_system__"
 _SYSTEM_SCOPE = "control"
-
-
-def runtime_credential_name_allowed(name: str) -> bool:
-    """Return whether a tenant may project a credential into a runtime."""
-    return user_environment_key_allowed(name)
 
 
 class TenantCredentialVault:
@@ -43,7 +42,6 @@ class TenantCredentialVault:
         self.database_path = database_path
         self.key_path = key_path
         self._fernet = Fernet(self._load_or_create_key())
-        self._cache: dict[tuple[str, str, str], str] = {}
         initialize_hub_database(database_path)
 
     def _connect(self) -> sqlite3.Connection:
@@ -61,149 +59,81 @@ class TenantCredentialVault:
         """Create or replace one credential inside an explicit tenant scope."""
         self._validate_scope(tenant_id, scope, name)
         if not trusted:
+            if scope != "tenant":
+                raise ValueError("Business variables require tenant scope")
             self._validate_runtime_credential_name(name)
         if not value:
             raise ValueError("Credential value cannot be empty.")
-        encrypted = self._fernet.encrypt(value.encode("utf-8")).decode("ascii")
-        now = utc_now()
         with self._connect() as connection:
             ensure_tenant(connection, tenant_id)
-            connection.execute(
-                """
-                INSERT INTO tenant_credentials(
-                    credential_id, tenant_id, scope, credential_name,
-                    encrypted_value, encryption_scheme, encryption_key_id,
-                    secret_type, metadata_json, revision, created_at,
-                    updated_at
-                ) VALUES (?, ?, ?, ?, ?, 'fernet-v1', 'local-vault',
-                    'environment', '{"schema_version":1}', 1, ?, ?)
-                ON CONFLICT(tenant_id, scope, credential_name) DO UPDATE SET
-                    encrypted_value = excluded.encrypted_value,
-                    encryption_scheme = excluded.encryption_scheme,
-                    encryption_key_id = excluded.encryption_key_id,
-                    revision = tenant_credentials.revision + 1,
-                    updated_at = excluded.updated_at
-                """,
-                (
-                    uuid.uuid4().hex,
-                    tenant_id,
-                    scope,
-                    name,
-                    encrypted,
-                    now,
-                    now,
-                ),
-            )
-        self._cache[(tenant_id, scope, name)] = value
+            self._store(connection, tenant_id, scope, name, value)
+
+    def _store(self, connection, tenant_id, scope, name, value):
+        encrypted = self.seal(value.encode("utf-8")).decode("ascii")
+        now = utc_now()
+        connection.execute(
+            """
+            INSERT INTO tenant_credentials(
+                credential_id, tenant_id, scope, credential_name,
+                encrypted_value, encryption_scheme, encryption_key_id,
+                secret_type, metadata_json, revision, created_at,
+                updated_at
+            ) VALUES (?, ?, ?, ?, ?, 'fernet-v1', 'local-vault',
+                'environment', '{"schema_version":1}', 1, ?, ?)
+            ON CONFLICT(tenant_id, scope, credential_name) DO UPDATE SET
+                encrypted_value = excluded.encrypted_value,
+                encryption_scheme = excluded.encryption_scheme,
+                encryption_key_id = excluded.encryption_key_id,
+                revision = tenant_credentials.revision + 1,
+                updated_at = excluded.updated_at
+            """,
+            (
+                uuid.uuid4().hex,
+                tenant_id,
+                scope,
+                name,
+                encrypted,
+                now,
+                now,
+            ),
+        )
 
     def get(self, *, tenant_id: str, scope: str, name: str) -> str | None:
         """Resolve only the exact tenant-qualified credential key."""
         self._validate_scope(tenant_id, scope, name)
-        cache_key = (tenant_id, scope, name)
-        if cache_key in self._cache:
-            return self._cache[cache_key]
         with self._connect() as connection:
             row = connection.execute(
                 """
                 SELECT encrypted_value FROM tenant_credentials
                 WHERE tenant_id = ? AND scope = ? AND credential_name = ?
                 """,
-                cache_key,
+                (tenant_id, scope, name),
             ).fetchone()
         if row is None:
             return None
         try:
-            value = self._fernet.decrypt(
+            value = self.unseal(
                 str(row["encrypted_value"]).encode("ascii"),
             ).decode("utf-8")
         except InvalidToken as exc:
             raise RuntimeError(
                 f"Credential cannot be decrypted: {tenant_id}/{scope}/{name}",
             ) from exc
-        self._cache[cache_key] = value
         return value
-
-    def list_metadata(self, *, tenant_id: str) -> list[dict[str, str]]:
-        """List credential names without returning secret values."""
-        with self._connect() as connection:
-            rows = connection.execute(
-                """
-                SELECT scope, credential_name, created_at, updated_at
-                FROM tenant_credentials WHERE tenant_id = ?
-                ORDER BY scope, credential_name
-                """,
-                (tenant_id,),
-            ).fetchall()
-        return [
-            {
-                "scope": str(row["scope"]),
-                "name": str(row["credential_name"]),
-                "created_at": str(row["created_at"]),
-                "updated_at": str(row["updated_at"]),
-            }
-            for row in rows
-        ]
-
-    def list_metadata_page(
-        self,
-        *,
-        tenant_id: str,
-        page: int,
-        page_size: int,
-        query: str | None = None,
-        scope: str | None = None,
-    ) -> tuple[list[dict[str, str]], int]:
-        """Return one filtered credential metadata page."""
-        clauses = ["tenant_id = ?"]
-        parameters: list[object] = [tenant_id]
-        if query:
-            clauses.append(
-                "(credential_name LIKE ? OR scope LIKE ?)",
-            )
-            pattern = f"%{query}%"
-            parameters.extend([pattern, pattern])
-        if scope:
-            clauses.append("scope = ?")
-            parameters.append(scope)
-        where = f" WHERE {' AND '.join(clauses)}"
-        with self._connect() as connection:
-            total_row = connection.execute(
-                "SELECT COUNT(*) AS count FROM tenant_credentials" f"{where}",
-                parameters,
-            ).fetchone()
-            rows = connection.execute(
-                "SELECT scope, credential_name, created_at, updated_at "
-                f"FROM tenant_credentials{where} "
-                "ORDER BY updated_at DESC, scope, credential_name "
-                "LIMIT ? OFFSET ?",
-                (*parameters, page_size, (page - 1) * page_size),
-            ).fetchall()
-        items = [
-            {
-                "scope": str(row["scope"]),
-                "name": str(row["credential_name"]),
-                "created_at": str(row["created_at"]),
-                "updated_at": str(row["updated_at"]),
-            }
-            for row in rows
-        ]
-        return items, int(total_row["count"])
 
     def delete(self, *, tenant_id: str, scope: str, name: str) -> None:
         """Delete one exact tenant-qualified credential."""
         self._validate_scope(tenant_id, scope, name)
-        cache_key = (tenant_id, scope, name)
         with self._connect() as connection:
             cursor = connection.execute(
                 """
                 DELETE FROM tenant_credentials
                 WHERE tenant_id = ? AND scope = ? AND credential_name = ?
                 """,
-                cache_key,
+                (tenant_id, scope, name),
             )
             if cursor.rowcount != 1:
-                raise KeyError(cache_key)
-        self._cache.pop(cache_key, None)
+                raise KeyError((tenant_id, scope, name))
 
     def delete_runtime_credentials(
         self,
@@ -223,26 +153,51 @@ class TenantCredentialVault:
                 "DELETE FROM tenant_credentials WHERE tenant_id=? AND scope=?",
                 (tenant, scope),
             )
-            for key in list(self._cache):
-                if key[:2] == (tenant, scope):
-                    del self._cache[key]
 
     def resolve_environment(
         self,
         *,
         tenant_id: str,
-        runtime_id: str,
     ) -> dict[str, str]:
-        """Resolve tenant credentials with runtime-specific overrides."""
-        stored = self._resolve_scope(tenant_id, "tenant")
-        stored.update(
-            self._resolve_scope(tenant_id, f"runtime:{runtime_id}"),
-        )
+        """Read one committed generation, including writes from other vaults."""
+        with self._connect() as db:
+            return self.environment(db, tenant_id)
+
+    def seal(self, raw: bytes) -> bytes:
+        return self._fernet.encrypt(raw)
+
+    def unseal(self, token: bytes) -> bytes:
+        return self._fernet.decrypt(token)
+
+    def environment(self, db, tenant_id):
         return {
-            name: value
-            for name, value in stored.items()
+            name: self.unseal(cipher.encode()).decode()
+            for name, cipher in db.execute(
+                "SELECT credential_name, encrypted_value FROM tenant_credentials "
+                "WHERE tenant_id=? AND scope='tenant' ORDER BY credential_name",
+                (tenant_id,),
+            )
             if runtime_credential_name_allowed(name)
         }
+
+    def change_environment(self, db, tenant_id, keys, changes):
+        current = set(keys)
+        for key, value in changes.items():
+            validate_env_key(key)
+            self._validate_runtime_credential_name(key)
+            if value is None:
+                current.discard(key)
+                db.execute(
+                    "DELETE FROM tenant_credentials WHERE tenant_id=? AND scope='tenant' AND credential_name=?",
+                    (tenant_id, key),
+                )
+                continue
+            validate_env_value(key, value)
+            if len(key) > 128 or len(value) > 65536 or "\0" in value:
+                raise ValueError("Invalid environment variable")
+            self._store(db, tenant_id, "tenant", key, value)
+            current.add(key)
+        validate_unique_env_keys(current)
 
     def get_or_create_system_secret(self, name: str) -> str:
         """Store control-plane keys in the encrypted system tenant scope."""
@@ -311,24 +266,6 @@ class TenantCredentialVault:
             name=name,
         )
 
-    def _resolve_scope(self, tenant_id: str, scope: str) -> dict[str, str]:
-        with self._connect() as connection:
-            rows = connection.execute(
-                """
-                SELECT credential_name FROM tenant_credentials
-                WHERE tenant_id = ? AND scope = ?
-                ORDER BY credential_name
-                """,
-                (tenant_id, scope),
-            ).fetchall()
-        resolved: dict[str, str] = {}
-        for row in rows:
-            name = str(row["credential_name"])
-            value = self.get(tenant_id=tenant_id, scope=scope, name=name)
-            if value is not None:
-                resolved[name] = value
-        return resolved
-
     def _load_or_create_key(self) -> bytes:
         self.key_path.parent.mkdir(parents=True, exist_ok=True)
         if self.key_path.is_file():
@@ -352,10 +289,9 @@ class TenantCredentialVault:
     def _validate_scope(tenant_id: str, scope: str, name: str) -> None:
         if not tenant_id or not scope:
             raise ValueError("tenant_id and scope are required.")
-        if not _CREDENTIAL_NAME_PATTERN.fullmatch(name):
+        if not name.isascii() or not name.isidentifier() or len(name) > 128:
             raise ValueError(
-                "Credential name must be an uppercase environment "
-                "variable name.",
+                "Credential name must be an environment variable name.",
             )
 
     @staticmethod

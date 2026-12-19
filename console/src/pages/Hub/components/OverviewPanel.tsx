@@ -11,7 +11,6 @@ import {
   ChevronRight,
   HardDrive,
   MemoryStick,
-  KeyRound,
   ScrollText,
   ShieldAlert,
   Users,
@@ -172,14 +171,6 @@ export default function OverviewPanel({ overview, onNavigate }: Props) {
             <span>
               <strong>{t("hub.governance.models.title")}</strong>
               <small>{t("hub.governance.models.organizationTitle")}</small>
-            </span>
-            <ChevronRight size={16} />
-          </button>
-          <button type="button" onClick={() => onNavigate("credentials")}>
-            <KeyRound size={20} />
-            <span>
-              <strong>{t("hub.navigation.credentials")}</strong>
-              <small>{t("hub.credentials.encrypted")}</small>
             </span>
             <ChevronRight size={16} />
           </button>

@@ -162,6 +162,12 @@ class MemberSync:
         )
 
     def deliver(self, actor, receipts, *, retry=False, refresh=None):
+        self.raise_failures(
+            self.apply(actor, receipts, retry=retry, refresh=refresh),
+        )
+
+    def apply(self, actor, receipts, *, retry=False, refresh=None):
+        """Apply all staged receipts and persist individual outcomes."""
         failures = {}
         for runtime_id, receipt in receipts.items():
             status, reason = "pending", None
@@ -210,7 +216,7 @@ class MemberSync:
             )
             if saved and reason:
                 failures[runtime_id] = reason
-        self.raise_failures(failures)
+        return failures
 
     @staticmethod
     def raise_failures(failures):

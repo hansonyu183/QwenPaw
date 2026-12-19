@@ -6,7 +6,6 @@ export type Section =
   | "runtimes"
   | "users"
   | "templates"
-  | "credentials"
   | "audit"
   | "settings";
 

@@ -437,6 +437,12 @@ CREATE TABLE IF NOT EXISTS runtimes (
     deleted_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS hub_environment_migration (
+    tenant_id TEXT PRIMARY KEY,
+    pending BLOB,
+    cleanup TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS tenant_credentials (
     credential_id TEXT PRIMARY KEY,
     tenant_id TEXT NOT NULL,

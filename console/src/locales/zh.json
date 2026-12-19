@@ -47,7 +47,6 @@
     "createAndSwitchBranch": "创建并切换",
     "deleteAgent": "删除智能体",
     "deleteClient": "删除客户端",
-    "deleteCredential": "删除凭据",
     "deleteDraft": "删除草稿",
     "deleteGroup": "删除分组",
     "deleteIntegration": "删除接入",
@@ -4835,7 +4834,6 @@
       "overview": "运行概览",
       "runtimes": "运行环境",
       "users": "用户",
-      "credentials": "凭据",
       "audit": "审计日志",
       "settings": "系统设置"
     },
@@ -4880,15 +4878,13 @@
     "messages": {
       "runtimeCreated": "运行环境已创建",
       "accountCreated": "账号已创建",
-      "credentialStored": "凭据已保存",
       "settingsSaved": "Hub 设置已保存",
       "imagePulled": "Docker 镜像拉取完成"
     },
     "validation": {
       "required": "此项为必填项",
       "runtimeIdInvalid": "请输入 1–64 位字母、数字、点、下划线或连字符，并以字母或数字开头",
-      "passwordMin": "密码至少需要八个字符",
-      "credentialNameInvalid": "请输入大写环境变量名称，例如 OPENAI_API_KEY"
+      "passwordMin": "密码至少需要八个字符"
     },
     "runtimes": {
       "eyebrow": "Hub 管理中心",
@@ -4937,18 +4933,6 @@
       "currentAccountProtected": "当前账户已保护",
       "empty": "没有符合条件的用户"
     },
-    "credentials": {
-      "eyebrow": "租户级保管箱",
-      "title": "凭据",
-      "description": "将 Provider 密钥保存到明确的租户或运行环境作用域。密钥值会加密保存，API 永不返回明文。",
-      "storeCredential": "保存凭据",
-      "updated": "更新于 {{date}}",
-      "deleteTitle": "删除 {{name}}？",
-      "deleteDescription": "使用此凭据的运行环境可能会停止工作。",
-      "emptyTitle": "保管箱为空",
-      "emptyDescription": "保存租户级或运行环境级 API Key。",
-      "encrypted": "已加密保存，不可读取明文"
-    },
     "overview": {
       "eyebrow": "运行状态",
       "title": "Hub 运行概览",
@@ -4974,14 +4958,12 @@
     "table": {
       "searchRuntimes": "搜索实例、用户或端点",
       "searchUsers": "搜索用户名或用户 ID",
-      "searchCredentials": "搜索凭据名称或作用域",
       "searchAudit": "搜索操作人或资源",
       "allStates": "全部状态",
       "allOwners": "全部所有者",
       "allExecutions": "全部运行方式",
       "allRoles": "全部角色",
       "allUserStates": "全部用户状态",
-      "allScopes": "全部作用域",
       "allActions": "全部操作",
       "runtime": "运行实例",
       "status": "状态",
@@ -4992,8 +4974,6 @@
       "user": "用户",
       "role": "角色",
       "created": "创建时间",
-      "credential": "凭据",
-      "scope": "作用域",
       "event": "事件",
       "actor": "操作人",
       "resource": "目标资源",
@@ -5148,7 +5128,8 @@
       "invitation.create": "创建邀请",
       "invitation.revoke": "撤销邀请",
       "budget.update": "调整 Token 额度",
-      "user.password_reset": "重置用户密码"
+      "user.password_reset": "重置用户密码",
+      "environment.update": "更新用户环境变量"
     },
     "auditOutcomes": {
       "success": "成功",
@@ -5168,15 +5149,6 @@
       "temporaryPassword": "临时密码",
       "role": "角色",
       "submit": "创建账号"
-    },
-    "credentialForm": {
-      "title": "保存凭据",
-      "hint": "租户作用域适用于你的全部运行环境；运行环境作用域可为单个进程提供私有覆盖。",
-      "scope": "作用域",
-      "allRuntimes": "我的全部运行环境",
-      "environmentName": "环境变量名称",
-      "secretValue": "密钥值",
-      "submit": "加密并保存"
     },
     "governance": {
       "analytics": {
@@ -5465,6 +5437,11 @@
         "passwordMemberOnly": "这里只能重置普通成员的密码。",
         "connectionDisabled": "供应商已停用。请在供应商卡片上打开开关后，再测试或设为默认模型。"
       }
+    },
+    "environment": {
+      "restart": "重启",
+      "impact": "该用户的所有 Agent 共享这些变量。保存会重启运行中的实例并中断当前任务，已停止的实例下次启动时加载。",
+      "conflict": "旧变量存在不同值或仅限单个实例。请逐项选择要共享的来源，或删除该变量。"
     }
   },
   "login": {

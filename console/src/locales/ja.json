@@ -47,7 +47,6 @@
     "createAndSwitchBranch": "作成して切り替え",
     "deleteAgent": "エージェントを削除",
     "deleteClient": "クライアントを削除",
-    "deleteCredential": "資格情報を削除",
     "deleteDraft": "下書きを削除",
     "deleteGroup": "グループを削除",
     "deleteIntegration": "連携を削除",
@@ -3911,7 +3910,6 @@
       "overview": "稼働状況",
       "runtimes": "ランタイム",
       "users": "ユーザー",
-      "credentials": "認証情報",
       "audit": "監査ログ",
       "settings": "システム設定"
     },
@@ -3956,15 +3954,13 @@
     "messages": {
       "runtimeCreated": "ランタイムが作成されました",
       "accountCreated": "アカウントが作成されました",
-      "credentialStored": "保存された認証情報",
       "settingsSaved": "ハブ設定が保存されました",
       "imagePulled": "Docker イメージのプルが完了しました"
     },
     "validation": {
       "required": "この項目は必須です",
       "runtimeIdInvalid": "文字または数字で始まる 1 ～ 64 の文字、数字、ドット、アンダースコア、またはハイフンを使用します",
-      "passwordMin": "パスワードには少なくとも 8 文字を含める必要があります",
-      "credentialNameInvalid": "OPENAI_API_KEY などの大文字の環境変数名を使用します。"
+      "passwordMin": "パスワードには少なくとも 8 文字を含める必要があります"
     },
     "runtimes": {
       "eyebrow": "Hub 管理",
@@ -4013,18 +4009,6 @@
       "currentAccountProtected": "現在のアカウントは保護されています",
       "empty": "これらのフィルターに一致するユーザーはいません"
     },
-    "credentials": {
-      "eyebrow": "テナント限定のコンテナー",
-      "title": "認証情報",
-      "description": "プロバイダー キーを明示的なテナントまたはランタイム スコープ内に保存します。シークレット値は暗号化され、API によって返されることはありません。",
-      "storeCredential": "認証情報を保存",
-      "updated": "{{date}} に更新",
-      "deleteTitle": "{{name}}を削除しますか？",
-      "deleteDescription": "この資格情報を使用するランタイムは動作を停止する可能性があります。",
-      "emptyTitle": "金庫は空です",
-      "emptyDescription": "テナントまたはランタイムスコープの API キーを保存します。",
-      "encrypted": "保存時は暗号化されます。平文は読み取れません"
-    },
     "overview": {
       "eyebrow": "システム状態",
       "title": "Hub の稼働状況",
@@ -4050,14 +4034,12 @@
     "table": {
       "searchRuntimes": "ランタイム、所有者、またはエンドポイントを検索する",
       "searchUsers": "ユーザー名またはユーザー ID を検索する",
-      "searchCredentials": "認証情報の名前またはスコープを検索する",
       "searchAudit": "アクターまたはリソースを検索する",
       "allStates": "すべての状態",
       "allOwners": "すべての所有者",
       "allExecutions": "すべての実行タイプ",
       "allRoles": "すべての役割",
       "allUserStates": "すべてのユーザー状態",
-      "allScopes": "すべてのスコープ",
       "allActions": "すべてのアクション",
       "runtime": "ランタイム",
       "status": "状態",
@@ -4068,8 +4050,6 @@
       "user": "ユーザー",
       "role": "役割",
       "created": "作成日時",
-      "credential": "認証情報",
-      "scope": "スコープ",
       "event": "イベント",
       "actor": "操作者",
       "resource": "リソース",
@@ -4224,7 +4204,8 @@
       "invitation.create": "招待コードを生成",
       "invitation.revoke": "招待コードを取り消し",
       "budget.update": "トークン予算を調整",
-      "user.password_reset": "ユーザーのパスワードをリセット"
+      "user.password_reset": "ユーザーのパスワードをリセット",
+      "environment.update": "ユーザーの環境変数を更新"
     },
     "auditOutcomes": {
       "success": "成功",
@@ -4244,15 +4225,6 @@
       "temporaryPassword": "仮パスワード",
       "role": "役割",
       "submit": "アカウントを作成する"
-    },
-    "credentialForm": {
-      "title": "認証情報を保存",
-      "hint": "テナント スコープはすべてのランタイムに適用されます。ランタイム スコープは、選択した 1 つのプロセスのプライベート オーバーライドです。",
-      "scope": "範囲",
-      "allRuntimes": "私のすべてのランタイム",
-      "environmentName": "環境名",
-      "secretValue": "秘密の値",
-      "submit": "暗号化して保存する"
     },
     "governance": {
       "analytics": {
@@ -4541,6 +4513,11 @@
         "passwordMemberOnly": "ここでは一般メンバーのパスワードのみリセットできます。",
         "connectionDisabled": "プロバイダーが無効です。カードのスイッチで有効にしてから、テストまたは既定モデルの設定を行ってください。"
       }
+    },
+    "environment": {
+      "restart": "再起動",
+      "impact": "このユーザーの全 Agent で共有します。保存すると稼働中のインスタンスが再起動し、タスクが中断されます。停止中の場合は次回起動時に反映されます。",
+      "conflict": "値が異なるか、特定のインスタンス専用です。共有する設定元を選ぶか、変数を削除してください。"
     }
   },
   "login": {
