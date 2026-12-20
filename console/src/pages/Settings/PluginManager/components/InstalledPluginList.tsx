@@ -70,7 +70,9 @@ export function InstalledPluginList({
   const isMobile = useIsMobile();
 
   const renderActivation = (plugin: PluginInfo) =>
-    !plugin.enabled || !plugin.loaded || plugin.status === "failed" ? (
+    !plugin.enabled ||
+    (!plugin.loaded && plugin.status !== "configured") ||
+    plugin.status === "failed" ? (
       <Button
         loading={enablingId === plugin.id}
         disabled={enablingId !== null && enablingId !== plugin.id}

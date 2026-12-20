@@ -196,6 +196,29 @@ def test_role_cannot_inject_instance_fields_or_secrets(admin):
     assert response.status_code == 422 and "private" not in response.text
 
 
+def test_plugin_inventory_without_local_startup(admin, monkeypatch):
+    from qwenpaw.hub.template_drafts import Draft
+    from qwenpaw.plugins import download_catalog
+
+    monkeypatch.setattr(Draft, "start", lambda self: pytest.fail("cold start"))
+    monkeypatch.setattr(
+        download_catalog,
+        "_build_remote_plugin_catalog",
+        lambda installed: {"plugins": []},
+    )
+    draft = admin.call(TEMPLATES + "/drafts", {"plugins": True})["id"]
+    api = f"{TEMPLATES}/drafts/{draft}/api/plugins"
+    plugins = {p["id"]: p for p in admin.call(api)}
+    mcp = plugins["qwenpaw-mcp"]
+    assert mcp["enabled"] and not mcp["loaded"]
+    catalog = admin.call(api + "/catalog")["plugins"]
+    assert any(
+        p["plugin_id"] == "qwenpaw-mcp"
+        and p["installed_version"] == mcp["version"]
+        for p in catalog
+    )
+
+
 @pytest.mark.skipif(
     os.getenv("QWENPAW_LOCAL_RUNTIME_E2E") != "1",
     reason="requires native Local sandbox",

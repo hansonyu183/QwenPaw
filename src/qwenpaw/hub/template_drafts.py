@@ -5,6 +5,7 @@ import secrets
 import tempfile
 import threading
 import time
+from functools import cached_property
 from pathlib import Path
 from uuid import uuid4
 
@@ -40,6 +41,29 @@ class Draft:
         self.directory = None
         self.closed = False
         self.token = secrets.token_urlsafe()
+
+    @cached_property
+    def inventory(self):
+        """Read platform metadata until the first native operation."""
+        from .resource_plugins import plugin_manifest
+
+        rows = []
+        for key, item in sorted(self.plugins.items()):
+            manifest, _, _ = plugin_manifest(key, item["archive"])
+            rows.append(
+                {
+                    "id": manifest.id,
+                    "name": manifest.name,
+                    "version": manifest.version,
+                    "description": manifest.description,
+                    "author": manifest.author,
+                    "plugin_type": manifest.plugin_type,
+                    "enabled": item["enabled"],
+                    "loaded": False,
+                    "status": "configured",
+                },
+            )
+        return rows
 
     def start(self):
         local = self.service.provisioners.get("local")
@@ -206,22 +230,42 @@ class Drafts:
 
             def forward():
                 with item.lock:
-                    result = item.request(
-                        request.method,
-                        path,
-                        params=request.query_params.multi_items(),
-                        content=data,
-                        headers={
-                            "Content-Type": request.headers.get(
-                                "content-type",
-                                "application/json",
-                            ),
-                        },
-                    )
-                    return Response(
-                        result.content,
-                        result.status_code,
-                        media_type=result.headers.get("content-type"),
-                    )
+                    if (
+                        plugin_mode
+                        and request.method == "GET"
+                        and path in {"plugins", "plugins/catalog"}
+                        and item.record is None
+                        and not item.closed
+                    ):
+                        if path == "plugins":
+                            return item.inventory
+                        installed = {
+                            p["id"]: p["version"] for p in item.inventory
+                        }
+                    else:
+                        return proxy()
+                # CDN requests must not hold up the first edit or cancellation.
+                from ..plugins.download_catalog import build_plugin_catalog
+
+                return build_plugin_catalog(managed=True, installed=installed)
+
+            def proxy():
+                result = item.request(
+                    request.method,
+                    path,
+                    params=request.query_params.multi_items(),
+                    content=data,
+                    headers={
+                        "Content-Type": request.headers.get(
+                            "content-type",
+                            "application/json",
+                        ),
+                    },
+                )
+                return Response(
+                    result.content,
+                    result.status_code,
+                    media_type=result.headers.get("content-type"),
+                )
 
             return await run_in_threadpool(forward)
