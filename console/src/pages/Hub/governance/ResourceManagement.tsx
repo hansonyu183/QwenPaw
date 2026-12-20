@@ -14,6 +14,7 @@ import {
   Alert,
 } from "antd";
 import { governanceRequest as request } from "@/api/modules/hubGovernance";
+import { subscribeToPluginChanges } from "@/utils/pluginChangeEvents";
 import { endpoint } from "./useTemplates";
 import { useTranslation } from "react-i18next";
 import {
@@ -239,7 +240,8 @@ function PackageImport({
   close: () => void;
 }) {
   const { t } = useTranslation();
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
+  const [dirty, setDirty] = useState(false);
   const [draft, setDraft] = useState<string>();
   const imported = useRef(false);
   const { busy, submit } = useGovernanceSave(() => {
@@ -271,25 +273,57 @@ function PackageImport({
         );
     };
   }, [message, close, plugins]);
+  const save = () =>
+    submit(resourcesPath + "/import", "POST", {
+      draft_id: draft,
+      id: item?.id,
+      revision: item?.revision,
+    });
+  const cancel = () => {
+    if (busy) return;
+    if (!dirty) return close();
+    modal.confirm({
+      centered: true,
+      title: t("common.discardChangesTitle"),
+      content: t("common.discardChangesContent"),
+      okText: t("common.discardAndClose"),
+      okButtonProps: { danger: true },
+      cancelText: t("common.keepEditing"),
+      autoFocusButton: "cancel",
+      onOk: close,
+    });
+  };
   return (
     <Modal
       className={dialogs.editor}
       open
       centered
       width="94vw"
-      title={item?.key ?? t(plugins ? "nav.pluginManager" : "nav.import")}
-      onCancel={() => !busy && close()}
+      title={
+        plugins ? (
+          <Flex align="center" gap={12}>
+            {t("nav.pluginManager")}
+            <Button
+              type="primary"
+              disabled={!draft}
+              loading={busy}
+              onClick={save}
+            >
+              {t("common.save")}
+            </Button>
+            {dirty && <Tag color="warning">{t("workspace.unsaved")}</Tag>}
+          </Flex>
+        ) : (
+          item?.key ?? t("nav.import")
+        )
+      }
+      footer={plugins ? null : undefined}
+      onCancel={cancel}
       maskClosable={false}
       okText={t("common.save")}
       okButtonProps={{ disabled: !draft }}
       confirmLoading={busy}
-      onOk={() =>
-        submit(resourcesPath + "/import", "POST", {
-          draft_id: draft,
-          id: item?.id,
-          revision: item?.revision,
-        })
-      }
+      onOk={save}
     >
       {item && <Impact item={item} />}
       {plugins && (
@@ -298,6 +332,11 @@ function PackageImport({
       {draft && (
         <iframe
           title={t("nav." + section)}
+          onLoad={(event) => {
+            const frame = event.currentTarget.contentWindow;
+            if (plugins && frame)
+              subscribeToPluginChanges(() => setDirty(true), frame);
+          }}
           style={{ border: 0, width: "100%", height: "65dvh" }}
           src={
             window.location.pathname +

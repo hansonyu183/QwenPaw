@@ -8,10 +8,16 @@ export function PluginStatusTag({
   plugin,
   style,
 }: {
-  plugin: Pick<PluginInfo, "loaded" | "status">;
+  plugin: Pick<PluginInfo, "loaded" | "status" | "enabled">;
   style?: CSSProperties;
 }) {
   const { t } = useTranslation();
+  if (plugin.status === "configured")
+    return (
+      <Tag color={plugin.enabled ? "success" : "default"} style={style}>
+        {t(plugin.enabled ? "common.enabled" : "common.disabled")}
+      </Tag>
+    );
   const failed = plugin.status === "failed";
   const Icon = !failed && plugin.loaded ? CheckCircle : XCircle;
   const label = failed

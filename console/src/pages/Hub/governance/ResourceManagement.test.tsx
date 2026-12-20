@@ -187,6 +187,18 @@ it("opens the shared plugin inventory as a native draft and publishes its change
     plugins: true,
   });
   expect(modal.getByText("hub.resources.pluginDraft")).toBeInTheDocument();
+  const frame = modal.getByTitle("nav.plugins") as HTMLIFrameElement;
+  fireEvent.load(frame);
+  fireEvent(frame.contentWindow!, new Event("qwenpaw:plugins-changed"));
+  fireEvent.click(modal.getByRole("button", { name: "Close" }));
+  expect(
+    await screen.findByText("common.discardChangesContent"),
+  ).toBeInTheDocument();
+  expect(request).not.toHaveBeenCalledWith(
+    "admin/templates/drafts/pDraft",
+    "DELETE",
+  );
+  fireEvent.click(screen.getByText("common.keepEditing"));
   fireEvent.click(modal.getByText("common.save"));
   await waitFor(() =>
     expect(request).toHaveBeenCalledWith("admin/resources/import", "POST", {

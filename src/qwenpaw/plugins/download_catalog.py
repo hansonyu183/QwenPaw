@@ -294,7 +294,11 @@ def _build_remote_plugin_catalog(
     return result
 
 
-def build_plugin_catalog(*, managed=False) -> dict[str, Any]:
+def build_plugin_catalog(
+    *,
+    managed=False,
+    installed: dict[str, str] | None = None,
+) -> dict[str, Any]:
     """Combine CDN releases with bundled plugins available for reinstall."""
     from ..market.builtin import get_builtin_hub_plugins_dir
     from .optional_mcp import (
@@ -306,7 +310,8 @@ def build_plugin_catalog(*, managed=False) -> dict[str, Any]:
     from .sdk_version import validate_sdk
     from .errors import SDKCompatibilityError
 
-    installed = _installed_plugin_ids()
+    if installed is None:
+        installed = _installed_plugin_ids()
     result = _build_remote_plugin_catalog(installed)
     plugins = {
         (entry["plugin_id"], entry["version"]): entry
