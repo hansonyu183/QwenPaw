@@ -5,6 +5,7 @@ import re
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from .capabilities import mcp_target, store_resources, package, skill_source
@@ -91,8 +92,7 @@ def inventory(db):
     return rows
 
 
-def current(rows, rid, revision=None):
-    row = rows.get(rid)
+def current(row, revision=None):
     if not row:
         raise HTTPException(404, "Unknown resource")
     if revision is not None and row["revision"] != revision:
@@ -327,7 +327,7 @@ def publish_plugin(db, key, item, agents):
     return rid
 
 
-def resource_router(sync, drafts, require_admin):
+def resource_router(sync, drafts, require_admin, plugin_admins):
     router = APIRouter(
         prefix="/api/hub/admin/resources",
         dependencies=[Depends(require_admin)],
@@ -338,7 +338,47 @@ def resource_router(sync, drafts, require_admin):
     def resources():
         with store.connect() as db:
             db.execute("BEGIN")
-            return list(inventory(db).values())
+            rows = list(inventory(db).values())
+        for row in rows:
+            if plugin_admins.for_resource(row):
+                row["admin_page"] = True
+        return rows
+
+    def plugin_admin(rid: str, revision: str):
+        with store.connect() as db:
+            row = db.execute(
+                "SELECT key,enabled,revision FROM hub_resources WHERE id=?",
+                (rid,),
+            ).fetchone()
+        admin = plugin_admins.for_resource(current(row, revision))
+        if not admin:
+            raise HTTPException(404, "Plugin administration unavailable")
+        return admin
+
+    @router.get("/{rid}/admin/page")
+    def admin_page(admin=Depends(plugin_admin)):
+        return JSONResponse(
+            {"html": admin.html},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @router.get("/{rid}/admin")
+    def read_admin(admin=Depends(plugin_admin), actor=Depends(require_admin)):
+        return JSONResponse(
+            admin.handle(actor.user_id, None),
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @router.post("/{rid}/admin")
+    def manage(
+        data: dict,
+        admin=Depends(plugin_admin),
+        actor=Depends(require_admin),
+    ):
+        return JSONResponse(
+            admin.handle(actor.user_id, data),
+            headers={"Cache-Control": "no-store"},
+        )
 
     @router.post("", status_code=201)
     def create(body: Create, actor=Depends(require_admin)):
@@ -408,7 +448,7 @@ def resource_router(sync, drafts, require_admin):
                     if draft.plugins is not None:
                         rid = publish_plugin(db, key, item, agents)
                     elif body.id:
-                        row = current(catalog(db), body.id, body.revision)
+                        row = current(catalog(db).get(body.id), body.revision)
                         if row["key"] != key:
                             raise HTTPException(409, "Skill identity mismatch")
                         rid = body.id
@@ -452,7 +492,7 @@ def resource_router(sync, drafts, require_admin):
         with store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             rows = catalog(db)
-            row = current(rows, rid, body.revision)
+            row = current(rows.get(rid), body.revision)
             key = row["key"]
             if not key.startswith(("skill/", "tool/", "mcp/")):
                 raise HTTPException(422, "Unsupported global resource")
@@ -509,7 +549,7 @@ def resource_router(sync, drafts, require_admin):
         with store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             rows = catalog(db)
-            row = current(rows, rid, body.revision)
+            row = current(rows.get(rid), body.revision)
             if row["key"].startswith("plugin/"):
                 raise HTTPException(409, "Use platform plugin management")
             spec = definition_for(
@@ -558,7 +598,7 @@ def resource_router(sync, drafts, require_admin):
         with store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             rows = inventory(db)
-            row = current(rows, rid, revision)
+            row = current(rows.get(rid), revision)
             refs = row["templates"]
             deps = [
                 r["key"]
@@ -589,7 +629,7 @@ def resource_router(sync, drafts, require_admin):
     def credentials(rid, uid, actor=None, change=None):
         with store.connect() as db:
             db.execute("BEGIN IMMEDIATE" if change else "BEGIN")
-            row = current(catalog(db), rid)
+            row = current(catalog(db).get(rid))
             auth = row["definition"].get("auth", "none")
             if auth == "none" or (auth == "platform") != (uid == "platform"):
                 raise HTTPException(422, "Credential scope does not match")

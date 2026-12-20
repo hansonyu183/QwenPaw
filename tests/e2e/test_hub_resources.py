@@ -577,3 +577,73 @@ def test_global_service_can_be_paused_while_plugin_is_disabled(
         ).status_code
         == 422
     )
+
+
+def test_plugin_admin_is_bound_to_enabled_resource_revision(admin, tmp_path):
+    from qwenpaw.hub.database import connect_hub_database
+    from qwenpaw.hub.plugin_admin import PluginAdmin
+
+    client = admin.client
+    registry = client.app.state.plugin_admins
+    plugin = next(
+        row
+        for row in admin.call(RESOURCES)
+        if row["key"] == "plugin/qwenpaw-mcp"
+    )
+    assert "admin_page" not in plugin
+    registry.register(
+        PluginAdmin(
+            "qwenpaw-mcp",
+            "<title>Example</title>",
+            lambda actor, data: {"actor": actor, "value": data},
+        ),
+    )
+    rows = admin.call(RESOURCES)
+    assert [r["id"] for r in rows if r.get("admin_page")] == [plugin["id"]]
+    base = "/api/" + RESOURCES + "/" + plugin["id"] + "/admin"
+    params = {"revision": plugin["revision"]}
+    page = client.get(base + "/page", params=params, headers=admin.headers)
+    assert page.json() == {"html": "<title>Example</title>"}
+    assert page.headers["cache-control"] == "no-store"
+    assert client.get(base, headers=admin.headers, params=params).json() == {
+        "actor": admin.uid,
+        "value": None,
+    }
+    auth = client.app.state.auth_service
+    password = uuid4().hex
+    auth.create_user(username="reader", password=password)
+    _, token = auth.authenticate("reader", password)
+    for method, path, body in (
+        ("GET", base + "/page", None),
+        ("GET", base, None),
+        ("POST", base, {"actor": "spoof"}),
+    ):
+        denied = client.request(
+            method,
+            path,
+            headers={"Authorization": "Bearer " + token},
+            params=params,
+            json=body,
+        )
+        assert denied.status_code == 403
+    saved = client.post(
+        base,
+        headers=admin.headers,
+        params=params,
+        json={"actor": "spoof"},
+    )
+    assert saved.json() == {"actor": admin.uid, "value": {"actor": "spoof"}}
+    with connect_hub_database(tmp_path / "control.db") as db:
+        db.execute(
+            "UPDATE hub_resources SET enabled=0,revision='new' WHERE id=?",
+            (plugin["id"],),
+        )
+    assert not any(row.get("admin_page") for row in admin.call(RESOURCES))
+    for revision, status in [(plugin["revision"], 409), ("new", 404)]:
+        response = client.post(
+            base,
+            params={"revision": revision},
+            headers=admin.headers,
+            json={},
+        )
+        assert response.status_code == status
