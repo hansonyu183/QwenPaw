@@ -460,7 +460,13 @@ def test_windows_runtime_uses_outbound_reverse_tunnel(
     assert _TunnelBroker.instances[0].closed is True
 
 
-def test_local_readiness_ignores_optional_integration_health(
+@pytest.mark.parametrize(
+    "managed, probe",
+    [(False, "version"), (True, "healthz")],
+)
+def test_local_readiness_waits_for_managed_agents(
+    managed: bool,
+    probe: str,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -497,9 +503,10 @@ def test_local_readiness_ignores_optional_integration_health(
         _record(tmp_path),
         _Process(),
         "runtime-token",
+        managed,
     )
 
-    assert requests[0].full_url == "http://127.0.0.1:9001/api/version"
+    assert requests[0].full_url == f"http://127.0.0.1:9001/api/{probe}"
     assert requests[0].get_header("X-qwenpaw-runtime-token") == (
         "runtime-token"
     )

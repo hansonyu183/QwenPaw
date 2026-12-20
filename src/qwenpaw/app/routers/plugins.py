@@ -8,6 +8,7 @@ import http.client
 import json
 import logging
 import mimetypes
+import os
 import re
 import ssl
 import tempfile
@@ -46,6 +47,7 @@ from ...plugins.registry import MemoryBackendInUseError
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/plugins", tags=["plugins"])
+status_router = APIRouter(prefix="/plugins", tags=["plugins"])
 
 
 def dependency_http_error(exc):
@@ -963,30 +965,47 @@ async def repair_plugin_dependencies(plugin_id: str, request: Request):
     }
 
 
-@router.get(
+@status_router.get(
     "/{plugin_id}/status",
     summary="Get plugin status",
     description="Return the runtime status of a single plugin.",
 )
 async def get_plugin_status(plugin_id: str, request: Request):
     """Return the runtime status of a plugin."""
+    managed = hasattr(request.app.state, "managed_capabilities")
+    if managed:
+        from ..auth import runtime_token_matches
+
+        if not runtime_token_matches(
+            os.environ.get("QWENPAW_RUNTIME_INTERNAL_TOKEN", ""),
+            request.headers.get("X-QwenPaw-Runtime-Token", ""),
+        ):
+            raise HTTPException(403, "Invalid runtime token")
     loader = getattr(request.app.state, "plugin_loader", None)
 
     from ...plugins.settings import is_plugin_enabled
 
     raw = _plugin_config_row(plugin_id)
     enabled = is_plugin_enabled(raw)
-    if loader is not None:
-        record = loader.get_loaded_plugin(plugin_id)
-        if record is not None:
-            return {
-                "id": plugin_id,
-                "loaded": True,
-                "enabled": enabled,
-                "status": getattr(record, "status", "active"),
-                "diagnostics": list(record.diagnostics or []),
-                "version": record.manifest.version,
-            }
+    record = loader.get_loaded_plugin(plugin_id) if loader else None
+    if managed:
+        return {
+            "loaded": record is not None and record.status == "active",
+            "enabled": enabled
+            and any(
+                "plugin/" + plugin_id in keys
+                for keys in request.app.state.managed_capabilities.values()
+            ),
+        }
+    if record is not None:
+        return {
+            "id": plugin_id,
+            "loaded": True,
+            "enabled": enabled,
+            "status": getattr(record, "status", "active"),
+            "diagnostics": list(record.diagnostics or []),
+            "version": record.manifest.version,
+        }
 
     # Check disk even if loader is not ready or plugin is not loaded
     from ...config.utils import get_plugins_dir

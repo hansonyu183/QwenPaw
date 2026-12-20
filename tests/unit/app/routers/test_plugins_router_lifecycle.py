@@ -337,6 +337,7 @@ def _client(
     from fastapi.testclient import TestClient
 
     from qwenpaw.app.routers.plugins import router as plugins_router
+    from qwenpaw.app.routers.plugins import status_router
     from qwenpaw.app.routers.pawapps import router as pawapps_router
 
     app = FastAPI()
@@ -346,6 +347,7 @@ def _client(
 
     app.include_router(frontend_router, prefix="/api")
     app.include_router(plugins_router, prefix="/api")
+    app.include_router(status_router, prefix="/api")
     app.include_router(pawapps_router, prefix="/api")
     return TestClient(app, raise_server_exceptions=raise_server_exceptions)
 
@@ -455,6 +457,34 @@ class TestListPluginsRoute:
 
 
 class TestGetPluginStatusRoute:
+    def test_managed_runtime_only_exposes_assignment_status(self, monkeypatch):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from qwenpaw.app.routers import router
+
+        app = FastAPI()
+        app.include_router(router, prefix="/api")
+        app.state.managed_capabilities = {"second": {"plugin/plug"}}
+        loader = app.state.plugin_loader = MagicMock()
+        record = loader.get_loaded_plugin.return_value = _record()
+        client = TestClient(app)
+        path = "/api/plugins/plug/status"
+        monkeypatch.setenv("QWENPAW_RUNTIME_INTERNAL_TOKEN", "internal")
+        assert client.get(path).status_code == 403
+        client.headers["X-QwenPaw-Runtime-Token"] = "wrong"
+        assert client.get(path).status_code == 403
+        client.headers["X-QwenPaw-Runtime-Token"] = "internal"
+        assert client.get(path).json() == {"enabled": True, "loaded": True}
+        assert client.get("/api/plugins").status_code == 403
+        response = client.post(
+            "/api/plugins/plug/enabled", json={"enabled": False}
+        )
+        assert response.status_code == 403
+        record.status = "failed"
+        assert not client.get(path).json()["loaded"]
+        app.state.managed_capabilities.clear()
+        assert not client.get(path).json()["enabled"]
+
     def test_loaded_plugin_reports_runtime_state(self):
         loader = MagicMock()
         loader.get_loaded_plugin.return_value = _record("plug")

@@ -32,6 +32,7 @@ from .messages import router as messages_router
 from .files import router as files_router
 from .settings import router as settings_router
 from .plugins import router as plugins_router
+from .plugins import status_router as plugin_status_router
 from .frontend_plugin import router as frontend_plugin_router
 from .backup import router as backup_router
 from .git import router as git_router
@@ -58,6 +59,7 @@ resource_router.include_router(plugins_router)
 router = APIRouter()
 router.include_router(assignments_router)
 router.include_router(resource_router)
+router.include_router(plugin_status_router)
 router.include_router(community_router)
 router.include_router(community_connection_router)
 router.include_router(community_report_router)

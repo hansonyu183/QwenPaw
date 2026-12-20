@@ -708,10 +708,6 @@ async def _application_lifespan(  # pylint: disable=too-many-statements,too-many
                     startup_display=startup_display,
                 )
             )
-            if hasattr(app.state, "template_receipts") and any(
-                startup_results.values(),
-            ):
-                _mark_core_agents_ready(startup_results)
             if startup_results.get("default") is False:
                 startup_display.mark_failed(
                     "Default agent failed to start",
@@ -758,6 +754,11 @@ async def _application_lifespan(  # pylint: disable=too-many-statements,too-many
 
             logger.debug("Activating loaded plugins...")
             await plugin_loader.activate_all_loaded()
+            # Managed agents need assigned tools on their first turn.
+            if hasattr(app.state, "template_receipts") and any(
+                startup_results.values(),
+            ):
+                _mark_core_agents_ready(startup_results)
             from ..plugins._providers import restore_selected_providers
 
             restore_selected_providers(plugin_loader.registry)

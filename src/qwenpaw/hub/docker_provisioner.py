@@ -255,7 +255,11 @@ class DockerRuntimeProvisioner(RuntimeProvisioner):
                 last_error=None,
                 metadata=self._runtime_metadata(record, container),
             )
-            boundary_mode = self._wait_until_ready(starting, runtime_token)
+            boundary_mode = self._wait_until_ready(
+                starting,
+                runtime_token,
+                "QWENPAW_HUB_TEMPLATE" in environment,
+            )
             self.verify_model_connection(starting, environment)
             container.reload()
             return replace(
@@ -621,9 +625,11 @@ class DockerRuntimeProvisioner(RuntimeProvisioner):
         self,
         record: RuntimeRecord,
         runtime_token: str,
+        managed: bool = False,
     ) -> str:
         deadline = time.monotonic() + self._start_timeout
-        url = f"http://{record.host}:{record.port}/api/version"
+        probe = "healthz" if managed else "version"
+        url = f"http://{record.host}:{record.port}/api/{probe}"
         last_error = "readiness endpoint was not reachable"
         while time.monotonic() < deadline:
             try:
