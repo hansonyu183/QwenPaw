@@ -461,10 +461,15 @@ def test_windows_runtime_uses_outbound_reverse_tunnel(
 
 
 @pytest.mark.parametrize(
-    "managed, probe",
-    [(False, "version"), (True, "healthz")],
+    "tenant, managed, probe",
+    [
+        ("standalone", False, "version"),
+        ("draft", True, "version"),
+        ("personal-alice", True, "healthz"),
+    ],
 )
 def test_local_readiness_waits_for_managed_agents(
+    tenant: str,
     managed: bool,
     probe: str,
     tmp_path: Path,
@@ -500,7 +505,7 @@ def test_local_readiness_waits_for_managed_agents(
     monkeypatch.setattr("urllib.request.urlopen", urlopen)
 
     provisioner._wait_until_ready(  # pylint: disable=protected-access
-        _record(tmp_path),
+        _record(tmp_path, tenant_id=tenant),
         _Process(),
         "runtime-token",
         managed,

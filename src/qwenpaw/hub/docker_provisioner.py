@@ -628,8 +628,7 @@ class DockerRuntimeProvisioner(RuntimeProvisioner):
         managed: bool = False,
     ) -> str:
         deadline = time.monotonic() + self._start_timeout
-        probe = "healthz" if managed else "version"
-        url = f"http://{record.host}:{record.port}/api/{probe}"
+        url = self.readiness_url(record, managed)
         last_error = "readiness endpoint was not reachable"
         while time.monotonic() < deadline:
             try:
