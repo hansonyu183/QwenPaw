@@ -231,8 +231,7 @@ class Drafts:
             def forward():
                 with item.lock:
                     if (
-                        plugin_mode
-                        and request.method == "GET"
+                        request.method == "GET"
                         and path in {"plugins", "plugins/catalog"}
                         and item.record is None
                         and not item.closed
