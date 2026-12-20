@@ -251,6 +251,7 @@ class LocalProcessRuntimeProvisioner(RuntimeProvisioner):
                     "QWENPAW_RUNTIME_INTERNAL_TOKEN",
                     "",
                 ),
+                "QWENPAW_HUB_TEMPLATE" in isolated.environment,
             )
             self.verify_model_connection(starting, isolated.environment)
         except Exception as exc:
@@ -403,9 +404,10 @@ class LocalProcessRuntimeProvisioner(RuntimeProvisioner):
         record: RuntimeRecord,
         process: ManagedProcess,
         runtime_token: str,
+        managed: bool = False,
     ) -> None:
         deadline = time.monotonic() + self._start_timeout
-        url = f"http://{record.host}:{record.port}/api/version"
+        url = self.readiness_url(record, managed)
         last_error = "readiness endpoint was not reachable"
         while time.monotonic() < deadline:
             exit_code = process.poll()

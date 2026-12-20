@@ -54,6 +54,14 @@ class RuntimeProvisioner(ABC):
         )
 
     @staticmethod
+    def readiness_url(record: RuntimeRecord, managed: bool) -> str:
+        """Drafts handle agent readiness separately with their own timeout."""
+        probe = (
+            "healthz" if managed and record.tenant_id != "draft" else "version"
+        )
+        return f"http://{record.host}:{record.port}/api/{probe}"
+
+    @staticmethod
     def verify_model_connection(
         record: RuntimeRecord,
         credentials: Mapping[str, str],
