@@ -477,7 +477,8 @@ class TestGetPluginStatusRoute:
         assert client.get(path).json() == {"enabled": True, "loaded": True}
         assert client.get("/api/plugins").status_code == 403
         response = client.post(
-            "/api/plugins/plug/enabled", json={"enabled": False}
+            "/api/plugins/plug/enabled",
+            json={"enabled": False},
         )
         assert response.status_code == 403
         record.status = "failed"
