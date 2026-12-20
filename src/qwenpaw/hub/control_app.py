@@ -103,6 +103,7 @@ from .static_files import (
 from .agent_routes import agent_router, user_summaries
 from .template_drafts import Drafts
 from .templates import template_router
+from .plugin_admin import PluginAdmins
 from .resource_routes import resource_router
 from .member_sync import MemberSync
 from .personal_access import (
@@ -986,7 +987,13 @@ def create_hub_app(  # pylint: disable=too-many-statements
         return await runtime_payload(restarted)
 
     sync = MemberSync(model_catalog, runtime_service, operations, runtime_url)
-    app.include_router(resource_router(sync, drafts, require_admin))
+    app.state.plugin_admins = PluginAdmins(
+        runtime_service.root_dir,
+        hub_auth,
+    )
+    app.include_router(
+        resource_router(sync, drafts, require_admin, app.state.plugin_admins),
+    )
     app.include_router(
         template_router(model_catalog, drafts, sync, require_admin),
     )

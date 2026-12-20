@@ -8,6 +8,16 @@
 
 在技能、工具或 MCP 管理中打开「全局」，系统同时启用该资源，所有现有及未来的 Agent 自动获得授权。只有平台可以设置全局资源。模板保留已有岗位参数和更窄的 MCP 工具范围，关闭「全局」后恢复原模板授权和编辑权限，资源启用状态保持不变。平台单独停用时所有 Agent 均不可用。MCP 须明确列出可用工具，新发现的工具不会自动开放。个人凭证仍按用户隔离。
 
+### 插件管理页
+
+管理员在「插件管理」的已保存资源行点击「配置」。只有启用且已注册受信管理组件的插件显示此入口。页面内的保存直接提交给管理组件，与安装草稿分开。
+
+将受信管理组件安装到 Hub 的 Python 环境，设置 `QWENPAW_HUB_PLUGIN_ADMINS` 为以空格分隔的 `module:factory` 列表后重启。组件拥有 Hub 进程权限，须由部署方审核。上传到个人插件安装器的 ZIP 不参与 Hub 代码加载。
+
+- Hub 启动时调用 `factory(root, users)`，返回 `qwenpaw.hub.plugin_admin.PluginAdmin(plugin_id, html, handle)`。同一 ID 只注册一次。`root` 是 Hub 数据目录，调用 `users()` 得到启用用户 ID 到用户名的映射。插件负责自身存储、密钥保护、业务鉴权和审计。
+- `html` 为独立页面，在只允许脚本的沙箱 iframe 内运行。监听来自 `parent` 的 `hub.pluginAdmin` 消息，取 `event.ports[0]`。每次用 `port.postMessage(data, [reply.port2])` 传入新的 `MessageChannel` 的回复端，监听 `reply.port1` 接收 `{result}` 或 `{error}`，再关闭回复端。传 `null` 读取，传 JSON 对象执行操作。页面无需持有 Hub 令牌。
+- 宿主在读取页面、读取状态和提交操作时均核对管理员身份、已保存的资源版本和启用状态。`handle(actor_id, data)` 接收当前管理员 ID 和 `None` 或操作对象，返回不含密钥的 JSON 对象。升级、停用或卸载后，旧页面须重新打开。
+
 ## 部署
 
 QwenPaw Hub 用于在一台服务器上为团队提供 QwenPaw。团队成员通过同一个地址登录，但每个人使用自己的 QwenPaw，工作区、配置、凭据和会话分别保存。

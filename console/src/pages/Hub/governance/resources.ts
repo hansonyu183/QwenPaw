@@ -38,6 +38,7 @@ export interface Resource {
   agent_count: number;
   restarts: string[];
   configured: boolean;
+  admin_page?: boolean;
 }
 export interface Grant {
   revision: string;

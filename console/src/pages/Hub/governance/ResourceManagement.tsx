@@ -29,6 +29,7 @@ import {
 import { MCPConnectionFields } from "../../Agent/MCP/components/MCPConnectionEditor";
 import { readConnection } from "../../Agent/MCP/components/connectionValue";
 import { useGovernanceSave } from "./useGovernanceSave";
+import { PluginAdmin } from "./PluginAdmin";
 import { ChannelSettings } from "./ChannelSettings";
 import { CredentialEditor } from "./ResourceCredentials";
 import styles from "./governance.module.less";
@@ -364,6 +365,7 @@ export default function ResourceManagement({
   const [editing, setEditing] = useState<Resource | "new">();
   const [importing, setImporting] = useState<Resource | "new">();
   const stopImport = useCallback(() => setImporting(undefined), []);
+  const [admin, setAdmin] = useState<Resource>();
   const [credential, setCredential] = useState<Resource>();
   const close = () => setEditing(undefined);
   const { busy, submit } = useGovernanceSave(close, load);
@@ -423,7 +425,14 @@ export default function ResourceManagement({
             title: t("hub.table.resource"),
             render: (_, item) => (
               <Flex vertical gap={4}>
-                <strong>{item.key}</strong>
+                <Flex align="center" gap={12}>
+                  <strong>{item.key}</strong>
+                  {item.admin_page && (
+                    <Button size="small" onClick={() => setAdmin(item)}>
+                      {t("common.configure")}
+                    </Button>
+                  )}
+                </Flex>
                 <small>{item.id}</small>
                 {item.definition.description}
               </Flex>
@@ -550,6 +559,7 @@ export default function ResourceManagement({
           close={stopImport}
         />
       )}
+      {admin && <PluginAdmin item={admin} close={() => setAdmin(undefined)} />}
       {credential && (
         <CredentialEditor
           item={credential}

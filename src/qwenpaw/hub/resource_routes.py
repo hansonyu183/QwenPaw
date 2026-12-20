@@ -5,6 +5,7 @@ import re
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from .capabilities import mcp_target, store_resources, package, skill_source
@@ -327,7 +328,7 @@ def publish_plugin(db, key, item, agents):
     return rid
 
 
-def resource_router(sync, drafts, require_admin):
+def resource_router(sync, drafts, require_admin, plugin_admins):
     router = APIRouter(
         prefix="/api/hub/admin/resources",
         dependencies=[Depends(require_admin)],
@@ -338,7 +339,44 @@ def resource_router(sync, drafts, require_admin):
     def resources():
         with store.connect() as db:
             db.execute("BEGIN")
-            return list(inventory(db).values())
+            rows = list(inventory(db).values())
+        for row in rows:
+            if plugin_admins.for_resource(row):
+                row["admin_page"] = True
+        return rows
+
+    def plugin_admin(rid: str, revision: str):
+        with store.connect() as db:
+            row = current(catalog(db), rid, revision)
+        admin = plugin_admins.for_resource(row)
+        if not admin:
+            raise HTTPException(404, "Plugin administration unavailable")
+        return admin
+
+    @router.get("/{rid}/admin/page")
+    def admin_page(admin=Depends(plugin_admin)):
+        return JSONResponse(
+            {"html": admin.html},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @router.get("/{rid}/admin")
+    def read_admin(admin=Depends(plugin_admin), actor=Depends(require_admin)):
+        return JSONResponse(
+            admin.handle(actor.user_id, None),
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @router.post("/{rid}/admin")
+    def manage(
+        data: dict,
+        admin=Depends(plugin_admin),
+        actor=Depends(require_admin),
+    ):
+        return JSONResponse(
+            admin.handle(actor.user_id, data),
+            headers={"Cache-Control": "no-store"},
+        )
 
     @router.post("", status_code=201)
     def create(body: Create, actor=Depends(require_admin)):

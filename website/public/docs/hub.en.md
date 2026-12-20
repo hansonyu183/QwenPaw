@@ -8,6 +8,16 @@ Set a message prefix and tool display defaults under Channels. A role template c
 
 Turning on Global under Skills, Tools or MCP also enables the resource for all current and future Agents. Only platform administrators can configure it at the platform level. Existing role parameters and narrower MCP tool lists still apply. Turning Global off restores template grants and editing without changing the enabled state. Disabling a resource blocks all Agents. MCP requires an explicit tool list. Discovery never expands it. Personal credentials remain private to each user.
 
+### Plugin administration pages
+
+Administrators can select **Configure** on a saved plugin row when the plugin is enabled and has a registered administration component. Changes made inside the page go directly to the component, independently of the installation draft.
+
+Install reviewed components in the Hub Python environment, set `QWENPAW_HUB_PLUGIN_ADMINS` to space-separated `module:factory` names and restart. These components run with Hub privileges. Runtime ZIP uploads cannot register Hub code.
+
+- At startup `factory(root, users)` returns `qwenpaw.hub.plugin_admin.PluginAdmin(plugin_id, html, handle)`. Register each ID once. The factory receives the Hub data directory and a callable returning enabled user IDs mapped to usernames. The component owns storage, secret protection, business authorization and auditing.
+- Provide self-contained HTML for a scripts-only sandboxed iframe. Listen for `hub.pluginAdmin` from `parent` and take `event.ports[0]`. For each request create a fresh MessageChannel, call `port.postMessage(data, [reply.port2])`, read `{result}` or `{error}` from `reply.port1` and close it. Send `null` to read or a JSON object to act. Hub tokens stay outside the frame.
+- Hub checks administrator identity, resource revision and enabled state on page loads, reads and commands. The callback `handle(actor_id, data)` receives the authenticated administrator ID and either `None` or the command object. Return a JSON object free of secrets. Reopen the page after plugin changes.
+
 ## Deployment
 
 QwenPaw Hub lets a team use QwenPaw on a shared server. Team members sign in at one address, but each person gets their own QwenPaw with separate workspaces, settings, credentials, and conversations.
