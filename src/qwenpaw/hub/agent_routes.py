@@ -11,7 +11,11 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import Field, StringConstraints
 
 from .resources import project
-from .agent_channels import allowed_channels, channel_router, configured_channels
+from .agent_channels import (
+    allowed_channels,
+    channel_router,
+    configured_channels,
+)
 from .model_service.api_models import StrictBody
 from .personal_access import active_templates, native_agent_id, user_runtime_id
 from .models import RuntimeStartPolicy, RuntimeState

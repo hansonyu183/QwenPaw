@@ -601,7 +601,9 @@ def test_plugin_admin_is_bound_to_enabled_resource_revision(admin, tmp_path):
         ),
     )
     rows = admin.call(RESOURCES)
-    assert [r["id"] for r in rows if r.get("credential_page")] == [plugin["id"]]
+    assert [r["id"] for r in rows if r.get("credential_page")] == [
+        plugin["id"]
+    ]
     assert [r["id"] for r in rows if r.get("admin_page")] == [plugin["id"]]
     base = "/api/" + RESOURCES + "/" + plugin["id"] + "/admin"
     params = {"revision": plugin["revision"]}
@@ -631,11 +633,19 @@ def test_plugin_admin_is_bound_to_enabled_resource_revision(admin, tmp_path):
         assert denied.status_code == 403
     scoped = dict(params, user_id=admin.uid)
     assert client.post(
-        base, headers=admin.headers, params=scoped, json={"user_id": "other"}
+        base,
+        headers=admin.headers,
+        params=scoped,
+        json={"user_id": "other"},
     ).json() == {"actor": admin.uid, "uid": admin.uid}
-    assert client.get(
-        base, headers={"Authorization": "Bearer " + token}, params=scoped
-    ).status_code == 403
+    assert (
+        client.get(
+            base,
+            headers={"Authorization": "Bearer " + token},
+            params=scoped,
+        ).status_code
+        == 403
+    )
     saved = client.post(
         base,
         headers=admin.headers,
