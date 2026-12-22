@@ -602,7 +602,7 @@ def test_plugin_admin_is_bound_to_enabled_resource_revision(admin, tmp_path):
     )
     rows = admin.call(RESOURCES)
     assert [r["id"] for r in rows if r.get("credential_page")] == [
-        plugin["id"]
+        plugin["id"],
     ]
     assert [r["id"] for r in rows if r.get("admin_page")] == [plugin["id"]]
     base = "/api/" + RESOURCES + "/" + plugin["id"] + "/admin"
