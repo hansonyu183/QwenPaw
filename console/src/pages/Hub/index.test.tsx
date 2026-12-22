@@ -49,6 +49,8 @@ vi.mock("../../api/modules/hubGovernance", () => ({
           daily: [],
           timezone: "UTC",
         }
+      : path.startsWith("agents?")
+      ? { agents: [] }
       : [],
   ),
 }));
@@ -727,6 +729,33 @@ describe("HubPage", () => {
     expect(screen.queryByText("nav.pluginManager")).toBeNull();
     for (const section of ["channels", "skills", "tools", "mcp"])
       expect(screen.queryByText("hub.resources." + section)).toBeNull();
+  });
+
+  it("switches the credentials directory between Hub users", async () => {
+    const { governanceRequest } = await import(
+      "../../api/modules/hubGovernance"
+    );
+    vi.mocked(hubApi.listUsers).mockResolvedValue(
+      page([hubUser(), hubUser({ user_id: "u2", username: "alice" })]),
+    );
+    renderHubPage();
+    fireEvent.click(await screen.findByText("hub.navigation.users"));
+    fireEvent.click(
+      await screen.findByRole("tab", { name: "hub.resources.credentials" }),
+    );
+    const picker = await screen.findByRole("combobox");
+    fireEvent.mouseDown(picker);
+    fireEvent.click(await screen.findByText("alice · u2"));
+    await waitFor(() =>
+      expect(governanceRequest).toHaveBeenCalledWith("agents?user_id=u2"),
+    );
+    fireEvent.mouseDown(picker);
+    fireEvent.click(await screen.findByText("owner · " + hubUser().user_id));
+    await waitFor(() =>
+      expect(governanceRequest).toHaveBeenCalledWith(
+        "agents?user_id=" + hubUser().user_id,
+      ),
+    );
   });
 
   it("locks the current administrator role and account status", async () => {
