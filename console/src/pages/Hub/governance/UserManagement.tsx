@@ -6,6 +6,7 @@ import {
   Modal,
   Input,
   Pagination,
+  Flex,
   Progress,
   Select,
   Skeleton,
@@ -26,6 +27,7 @@ import {
 } from "../../../api/modules/hubGovernance";
 import { useTemplates } from "./useTemplates";
 import { PersonalCredentials } from "./ResourceCredentials";
+import HubUserSelect from "../HubUserSelect";
 import HubAgents from "./HubAgents";
 import Invitations from "./Invitations";
 import PasswordReset from "./PasswordReset";
@@ -349,6 +351,12 @@ export default function UserManagement(props: Props) {
             ),
           },
           {
+            key: "credentials",
+            destroyOnHidden: true,
+            label: t("hub.resources.credentials"),
+            children: <UserCredentials />,
+          },
+          {
             key: "invitations",
             label: t("hub.governance.invitations.navigation"),
             children: <Invitations />,
@@ -546,5 +554,21 @@ export default function UserManagement(props: Props) {
         )}
       </Modal>
     </section>
+  );
+}
+
+function UserCredentials() {
+  const [user, setUser] = useState<HubUser>();
+  return (
+    <Flex vertical gap={16}>
+      <HubUserSelect onSelect={setUser} />
+      {user && (
+        <PersonalCredentials
+          key={user.user_id}
+          uid={user.user_id}
+          username={user.username}
+        />
+      )}
+    </Flex>
   );
 }

@@ -11,15 +11,12 @@ import {
   Tag,
 } from "antd";
 import { useTranslation } from "react-i18next";
-import {
-  hubApi,
-  type HubUser,
-  type UserEnvironment,
-} from "../../api/modules/hub";
+import { hubApi, type UserEnvironment } from "../../api/modules/hub";
 import {
   EnvironmentName,
   validVariableName,
 } from "../Settings/Environments/EnvironmentName";
+import HubUserSelect from "./HubUserSelect";
 import dialogs from "./dialogs.module.less";
 
 type Row = { key: string; value?: string | null; added?: boolean };
@@ -41,8 +38,6 @@ export default function EnvironmentModal({
   const { message, modal } = App.useApp();
   const [uid, setUid] = useState<string | undefined>(initialUser || undefined);
   const [browser, setBrowser] = useState<boolean>();
-  const [query, setQuery] = useState("");
-  const [users, setUsers] = useState<HubUser[]>([]);
   const [data, setData] = useState<UserEnvironment>();
   const [rows, setRows] = useState<Row[]>([]);
   const [choices, setChoices] = useState<Record<string, string>>({});
@@ -56,28 +51,20 @@ export default function EnvironmentModal({
     setError("");
   }
   useEffect(() => {
+    if (uid === undefined) return;
     let active = true;
-    const timer = setTimeout(
-      () => {
-        const request =
-          uid !== undefined
-            ? hubApi.environment(uid).then((result) => {
-                if (active) display(result);
-              })
-            : hubApi.listUsers({ query, pageSize: 100 }).then((page) => {
-                if (active) setUsers(page.items);
-              });
-        request.catch((e) => {
-          if (active) setError(e.message);
-        });
+    hubApi.environment(uid).then(
+      (result) => {
+        if (active) display(result);
       },
-      uid !== undefined ? 0 : 200,
+      (e) => {
+        if (active) setError(e.message);
+      },
     );
     return () => {
       active = false;
-      clearTimeout(timer);
     };
-  }, [uid, query]);
+  }, [uid]);
   const dirty =
     browser !== data?.browser_experimental ||
     rows.some((r) => r.added || r.value !== undefined) ||
@@ -181,17 +168,7 @@ export default function EnvironmentModal({
             <Button onClick={() => setUid("")}>
               {t("hub.environment.global")}
             </Button>
-            <Select
-              showSearch
-              filterOption={false}
-              onSearch={setQuery}
-              onChange={setUid}
-              placeholder={t("hub.table.searchUsers")}
-              options={users.map((u) => ({
-                label: u.username + " · " + u.user_id,
-                value: u.user_id,
-              }))}
-            />
+            <HubUserSelect onSelect={(user) => setUid(user.user_id)} />
           </>
         )}
         {data && (
