@@ -39,9 +39,7 @@ export default function HubUserSelect({
         showSearch
         filterOption={false}
         onSearch={setQuery}
-        onChange={(_, option) => {
-          if (!Array.isArray(option) && option) onSelect(option.user);
-        }}
+        onSelect={(_, option) => onSelect(option.user)}
         placeholder={t("hub.table.searchUsers")}
         options={users.map((user) => ({
           label: user.username + " · " + user.user_id,
