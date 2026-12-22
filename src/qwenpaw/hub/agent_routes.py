@@ -11,7 +11,11 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import Field, StringConstraints
 
 from .resources import project
-from .agent_channels import channel_router, configured_channels
+from .agent_channels import (
+    allowed_channels,
+    channel_router,
+    configured_channels,
+)
 from .model_service.api_models import StrictBody
 from .personal_access import active_templates, native_agent_id, user_runtime_id
 from .models import RuntimeStartPolicy, RuntimeState
@@ -161,16 +165,16 @@ def agent_router(
                 "LEFT JOIN hub_grants g USING(user_id,template_id) JOIN hub_agent_sync s USING(agent_id) "
                 "WHERE a.user_id=? ORDER BY a.rowid",
                 (uid,),
-            ).fetchall()
-            missing = {}
+            )
+            items = [dict(row, missing_resources=[]) for row in rows]
             if actor.is_admin:
-                for row in rows:
-                    missing[row["agent_id"]] = []
-                    project(
+                for row in items:
+                    keys = project(
                         db,
                         row["agent_id"],
-                        missing=missing[row["agent_id"]],
+                        missing=row["missing_resources"],
                     )
+                    row["allowed_channels"] = sorted(allowed_channels(keys))
         try:
             record = service.status(runtime_id)
             runtime_state = record.state.value
@@ -180,15 +184,10 @@ def agent_router(
         except Exception:
             record = None
             runtime_state = "unavailable"
-        items = []
-        for row in rows:
-            item = dict(
-                row,
-                enabled=bool(row["enabled"]),
-                authorized=bool(row["authorized"]),
-            )
-            rid = row["agent_id"]
-            item["missing_resources"] = missing.get(rid, [])
+        for item in items:
+            item["enabled"] = bool(item["enabled"])
+            item["authorized"] = bool(item["authorized"])
+            rid = item["agent_id"]
             item["runtime"] = (
                 runtime_state
                 if item["enabled"] and item["authorized"]
@@ -202,7 +201,6 @@ def agent_router(
             receipt = item.pop("receipt")
             if record and item["authorized"] and item["enabled"]:
                 sync.inspect(actor, record, receipt, item)
-            items.append(item)
         return dict(
             templates=templates,
             primary_template_id=primary,

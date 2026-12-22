@@ -38,6 +38,14 @@ def accounts(record, agent_id):
     return channels
 
 
+def allowed_channels(keys):
+    return {
+        k.split("/", 1)[1]
+        for k in keys
+        if k.startswith("channel/") and k != "channel/console"
+    }
+
+
 def configured_channels(record, agent_id):
     if not record:
         return []
@@ -291,11 +299,7 @@ def channel_router(sync, changes, require_admin):
             with sync.store.connect() as db:
                 db.execute("BEGIN")
                 resolve_agent(db, uid, rid)
-                allowed = {
-                    k.split("/", 1)[1]
-                    for k in project(db, rid, versions=True)
-                    if k.startswith("channel/") and k != "channel/console"
-                }
+                allowed = allowed_channels(project(db, rid, versions=True))
                 receipt = db.execute(
                     "SELECT receipt FROM hub_agent_sync WHERE agent_id=?",
                     (rid,),

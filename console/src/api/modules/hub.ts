@@ -13,6 +13,7 @@ export interface HubAgent {
   authorized: boolean;
   enabled: boolean;
   channels: string[];
+  allowed_channels?: string[];
   missing_resources?:string[];
   runtime: string;
   sync: string;

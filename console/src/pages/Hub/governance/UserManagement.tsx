@@ -449,8 +449,14 @@ export default function UserManagement(props: Props) {
               },
               {
                 key: "credentials",
+                destroyOnHidden: true,
                 label: t("hub.resources.credentials"),
-                children: <PersonalCredentials uid={user.user_id} />,
+                children: (
+                  <PersonalCredentials
+                    uid={user.user_id}
+                    username={user.username}
+                  />
+                ),
               },
               {
                 key: "models",

@@ -11,7 +11,8 @@ from pydantic import ImportString, TypeAdapter
 class PluginAdmin:
     plugin_id: str
     html: str
-    handle: Callable[[str, dict | None], dict]
+    handle: Callable[[str, dict | None], dict] | None
+    credentials: Callable[[str, str, dict | None], dict] | None = None
 
 
 class PluginAdmins:

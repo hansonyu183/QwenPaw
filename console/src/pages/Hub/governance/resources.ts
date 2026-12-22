@@ -39,6 +39,7 @@ export interface Resource {
   restarts: string[];
   configured: boolean;
   admin_page?: boolean;
+  credential_page?: boolean;
 }
 export interface Grant {
   revision: string;

@@ -283,7 +283,7 @@ def project(db, agent_id, *, vault=None, versions=False, missing=None):
                 missing.append(active[rid][0]["key"])
             del active[rid]
     if missing is not None:
-        return missing
+        return [row["key"] for row, *_ in active.values()]
     for rid, (row, grant, spec, secret) in active.items():
         key = row["key"]
         grant.pop("revision", None)

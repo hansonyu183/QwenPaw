@@ -236,21 +236,8 @@ export default function HubAgents({
   withoutRuntime?: boolean;
 }) {
   const { t } = useTranslation();
-  const { message } = App.useApp();
-  const [directory, setDirectory] = useState<HubDirectory>();
-  const [channelAgent, setChannelAgent] = useState<HubAgent>();
   const [editor, setEditor] = useState<Editor>();
-  const scope = owner ? "?user_id=" + encodeURIComponent(owner.user_id) : "";
-  const load = useCallback(async () => {
-    try {
-      setDirectory(await request<HubDirectory>("agents" + scope));
-    } catch (e) {
-      message.error((e as Error).message);
-    }
-  }, [scope, message]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const { directory, scope, load } = useAgentDirectory(owner?.user_id);
   const { busy, submit } = useGovernanceSave(() => {
     setEditor(undefined);
     onChange?.();
@@ -305,34 +292,6 @@ export default function HubAgents({
       {directory && !canCreate && (
         <Alert type="info" message={t("hub.templates.noGrants")} />
       )}
-      {owner && channelAgent && (
-        <Modal
-          centered
-          className={dialogs.editor}
-          open
-          width="94vw"
-          title={t("nav.channels")}
-          footer={null}
-          onCancel={() => {
-            setChannelAgent(undefined);
-            void load();
-          }}
-        >
-          <iframe
-            title={owner.username + " · " + channelAgent.name}
-            style={{ border: 0, width: "100%", height: "75vh" }}
-            src={
-              window.location.pathname +
-              "?" +
-              new URLSearchParams({
-                channelOwner: owner.user_id,
-                channelAgent: channelAgent.agent_id,
-                pane: "channels",
-              })
-            }
-          />
-        </Modal>
-      )}
       <Table<HubAgent>
         loading={busy}
         size="small"
@@ -370,15 +329,12 @@ export default function HubAgents({
               <Space direction="vertical">
                 {a.channels.join(", ") || "—"}
                 {owner && (
-                  <Button
-                    size="small"
-                    disabled={
-                      !a.authorized || !a.enabled || a.runtime !== "running"
-                    }
-                    onClick={() => setChannelAgent(a)}
-                  >
-                    {t("nav.channels")}
-                  </Button>
+                  <ChannelButton
+                    uid={owner.user_id}
+                    username={owner.username}
+                    agent={a}
+                    reload={load}
+                  />
                 )}
               </Space>
             ),
@@ -491,4 +447,77 @@ export default function HubAgents({
       )}
     </section>
   );
+}
+
+export function ChannelButton({
+  uid,
+  username,
+  agent: a,
+  reload,
+  children,
+}: {
+  uid: string;
+  username: string;
+  agent: HubAgent;
+  reload: () => Promise<void>;
+  children?: React.ReactNode;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        size="small"
+        disabled={!a.authorized || !a.enabled || a.runtime !== "running"}
+        onClick={() => setOpen(true)}
+      >
+        {children ?? t("nav.channels")}
+      </Button>
+      {open && (
+        <Modal
+          centered
+          className={dialogs.editor}
+          open
+          width="94vw"
+          title={t("nav.channels")}
+          footer={null}
+          onCancel={() => {
+            setOpen(false);
+            void reload();
+          }}
+        >
+          <iframe
+            title={username + " · " + a.name}
+            style={{ border: 0, width: "100%", height: "75vh" }}
+            src={
+              window.location.pathname +
+              "?" +
+              new URLSearchParams({
+                channelOwner: uid,
+                channelAgent: a.agent_id,
+                pane: "channels",
+              })
+            }
+          />
+        </Modal>
+      )}
+    </>
+  );
+}
+
+export function useAgentDirectory(uid?: string) {
+  const { message } = App.useApp();
+  const [directory, setDirectory] = useState<HubDirectory>();
+  const scope = uid ? "?user_id=" + encodeURIComponent(uid) : "";
+  const load = useCallback(async () => {
+    try {
+      setDirectory(await request<HubDirectory>("agents" + scope));
+    } catch (e) {
+      message.error((e as Error).message);
+    }
+  }, [scope, message]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  return { directory, scope, load };
 }
