@@ -66,11 +66,15 @@ it("masks credentials and rotates only the selected user's binding", async () =>
   request
     .mockReset()
     .mockImplementation(async (p) =>
-      p === path ? { revision: "c1", configured: true } : [erp],
+      p.startsWith("agents?")
+        ? { agents: [] }
+        : p === path
+        ? { revision: "c1", configured: true }
+        : [erp],
     );
   render(
     <App>
-      <PersonalCredentials uid="alice" />
+      <PersonalCredentials uid="alice" username="Alice" />
     </App>,
   );
   fireEvent.click(await screen.findByText("mcp/erp"));
@@ -243,4 +247,53 @@ it("edits only public channel defaults and keeps channel availability separate",
       },
     }),
   );
+});
+
+it("opens scoped plugin and Agent channel credentials for the selected user", async () => {
+  const { PersonalCredentials } = await import("./ResourceCredentials");
+  const page = "admin/resources/r2/admin/page?revision=v2&user_id=alice";
+  request.mockReset().mockImplementation(async (p) => {
+    if (p === page) return { html: "<p>test</p>" };
+    if (p === "agents?user_id=alice")
+      return {
+        agents: [
+          {
+            name: "Chat",
+            agent_id: "bot",
+            enabled: true,
+            authorized: true,
+            runtime: "running",
+            channels: [],
+            allowed_channels: ["mattermost"],
+          },
+        ],
+      };
+    return [
+      {
+        id: "r2",
+        key: "plugin/oit",
+        revision: "v2",
+        credential_page: true,
+        definition: {},
+      },
+    ];
+  });
+  render(
+    <App>
+      <PersonalCredentials uid="alice" username="Alice" />
+    </App>,
+  );
+  fireEvent.click(await screen.findByText("mattermost · Chat"));
+  expect(await screen.findByTitle("Alice · Chat")).toHaveAttribute(
+    "src",
+    expect.stringContaining(
+      "channelOwner=alice&channelAgent=bot&pane=channels",
+    ),
+  );
+  fireEvent.click(screen.getByText("plugin/oit"));
+  expect(await screen.findByTitle("plugin/oit")).toHaveAttribute(
+    "sandbox",
+    "allow-scripts",
+  );
+  expect(request).toHaveBeenCalledWith(page);
 });

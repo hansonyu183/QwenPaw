@@ -15,6 +15,8 @@ import { useTranslation } from "react-i18next";
 import { governanceRequest as request } from "@/api/modules/hubGovernance";
 import { resourcesPath, useResources, type Resource } from "./resources";
 import { useGovernanceSave } from "./useGovernanceSave";
+import { ChannelButton, useAgentDirectory } from "./HubAgents";
+import { PluginAdmin } from "./PluginAdmin";
 import dialogs from "../dialogs.module.less";
 
 export function CredentialEditor({
@@ -139,13 +141,35 @@ export function CredentialEditor({
   );
 }
 
-export function PersonalCredentials({ uid }: { uid: string }) {
+export function PersonalCredentials({
+  uid,
+  username,
+}: {
+  uid: string;
+  username: string;
+}) {
   const { resources, load } = useResources();
   const [item, setItem] = useState<Resource>();
-  const personal = resources.filter((r) => r.definition.auth === "user");
+  const { directory, load: reloadAgents } = useAgentDirectory(uid);
+  const agents =
+    directory?.agents.filter((a) => a.allowed_channels?.length) ?? [];
+  const personal = resources.filter(
+    (r) => r.credential_page || r.definition.auth === "user",
+  );
   return (
     <Flex wrap gap={10}>
-      {!personal.length && <Empty />}
+      {directory && !personal.length && !agents.length && <Empty />}
+      {agents.map((a) => (
+        <ChannelButton
+          key={a.agent_id}
+          agent={a}
+          uid={uid}
+          username={username}
+          reload={reloadAgents}
+        >
+          {a.allowed_channels?.join(", ")} · {a.name}
+        </ChannelButton>
+      ))}
       {personal.map((resource) => (
         <Button
           style={{
@@ -160,13 +184,17 @@ export function PersonalCredentials({ uid }: { uid: string }) {
           <span>{resource.key}</span> · {resource.id.slice(0, 8)}
         </Button>
       ))}
-      {item && (
-        <CredentialEditor
-          item={item}
-          uid={uid}
-          close={() => setItem(undefined)}
-          reload={load}
-        />
+      {item?.credential_page ? (
+        <PluginAdmin item={item} uid={uid} close={() => setItem(undefined)} />
+      ) : (
+        item && (
+          <CredentialEditor
+            item={item}
+            uid={uid}
+            close={() => setItem(undefined)}
+            reload={load}
+          />
+        )
       )}
     </Flex>
   );

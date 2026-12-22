@@ -262,6 +262,7 @@ def test_platform_plugin_lifecycle(admin):
         ),
         "PUT",
     )
+    assert "wechat" in admin.agent()["allowed_channels"]
     draft, api = open_plugins()
     assert "wechat" in {r["id"] for r in admin.call(api)}
     admin.call(api + "/wechat", method="DELETE")
@@ -596,9 +597,11 @@ def test_plugin_admin_is_bound_to_enabled_resource_revision(admin, tmp_path):
             "qwenpaw-mcp",
             "<title>Example</title>",
             lambda actor, data: {"actor": actor, "value": data},
+            credentials=lambda actor, uid, data: {"actor": actor, "uid": uid},
         ),
     )
     rows = admin.call(RESOURCES)
+    assert [r["id"] for r in rows if r.get("credential_page")] == [plugin["id"]]
     assert [r["id"] for r in rows if r.get("admin_page")] == [plugin["id"]]
     base = "/api/" + RESOURCES + "/" + plugin["id"] + "/admin"
     params = {"revision": plugin["revision"]}
@@ -626,6 +629,13 @@ def test_plugin_admin_is_bound_to_enabled_resource_revision(admin, tmp_path):
             json=body,
         )
         assert denied.status_code == 403
+    scoped = dict(params, user_id=admin.uid)
+    assert client.post(
+        base, headers=admin.headers, params=scoped, json={"user_id": "other"}
+    ).json() == {"actor": admin.uid, "uid": admin.uid}
+    assert client.get(
+        base, headers={"Authorization": "Bearer " + token}, params=scoped
+    ).status_code == 403
     saved = client.post(
         base,
         headers=admin.headers,

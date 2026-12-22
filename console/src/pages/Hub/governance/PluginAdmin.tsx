@@ -7,9 +7,11 @@ import dialogs from "../dialogs.module.less";
 
 export function PluginAdmin({
   item,
+  uid,
   close,
 }: {
   item: Resource;
+  uid?: string;
   close: () => void;
 }) {
   const { t } = useTranslation();
@@ -17,7 +19,10 @@ export function PluginAdmin({
   const [error, setError] = useState<string>();
   const port = useRef<MessagePort | null>(null);
   const path = resourcesPath + "/" + item.id + "/admin";
-  const query = "?revision=" + encodeURIComponent(item.revision);
+  const query =
+    "?revision=" +
+    encodeURIComponent(item.revision) +
+    (uid === undefined ? "" : "&user_id=" + encodeURIComponent(uid));
   useEffect(() => {
     governanceRequest<{ html: string }>(path + "/page" + query).then(
       (page) => setHtml(page.html),
@@ -56,7 +61,7 @@ export function PluginAdmin({
       centered
       width="94vw"
       className={dialogs.editor}
-      title={item.key + " · " + t("common.configure")}
+      title={item.key + " · " + (uid ?? t("common.configure"))}
       onCancel={close}
       maskClosable={false}
       footer={null}

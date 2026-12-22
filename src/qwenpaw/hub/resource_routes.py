@@ -2,6 +2,7 @@
 """Administrator resource inventory, impact and credential rotation."""
 import json
 import re
+from dataclasses import replace
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -340,20 +341,30 @@ def resource_router(sync, drafts, require_admin, plugin_admins):
             db.execute("BEGIN")
             rows = list(inventory(db).values())
         for row in rows:
-            if plugin_admins.for_resource(row):
-                row["admin_page"] = True
+            if admin := plugin_admins.for_resource(row):
+                if admin.handle:
+                    row["admin_page"] = True
+                if admin.credentials:
+                    row["credential_page"] = True
         return rows
 
-    def plugin_admin(rid: str, revision: str):
+    def plugin_admin(rid: str, revision: str, user_id: str | None = None):
         with store.connect() as db:
             row = db.execute(
                 "SELECT key,enabled,revision FROM hub_resources WHERE id=?",
                 (rid,),
             ).fetchone()
         admin = plugin_admins.for_resource(current(row, revision))
-        if not admin:
-            raise HTTPException(404, "Plugin administration unavailable")
-        return admin
+        if admin:
+            if user_id is None and admin.handle:
+                return admin
+            if user_id and admin.credentials:
+
+                def scoped(actor, data):
+                    return admin.credentials(actor, user_id, data)
+
+                return replace(admin, handle=scoped)
+        raise HTTPException(404, "Plugin administration unavailable")
 
     @router.get("/{rid}/admin/page")
     def admin_page(admin=Depends(plugin_admin)):
