@@ -1,3 +1,5 @@
+使用共享工程环境时，通过已安装的 `$coding` 读取 `code/AGENTS.md` 和开发、测试、验收、交付流程。遵守本仓专项规则与门禁。
+
 ## GitHub 仓库与上游权限
 
 - 本项目的默认仓库是个人 fork `hansonyu183/QwenPaw`（`origin`）。新检出先运行 `gh repo set-default hansonyu183/QwenPaw`，用 `gh repo set-default --view` 核对。日常推送、PR、Issue 和评论均指向个人 fork。
