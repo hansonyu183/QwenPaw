@@ -9,14 +9,14 @@ import pytest
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
+from qwenpaw.plugins.dependency_gate import parse_requirements_file
+
 ROOT = Path(__file__).parents[3]
 
 
-def _pin(lines, package):
+def _pin(requirements, package):
     (requirement,) = (
-        req
-        for req in map(Requirement, lines)
-        if canonicalize_name(req.name) == package
+        req for req in requirements if canonicalize_name(req.name) == package
     )
     (spec,) = requirement.specifier
     assert spec.operator == "==" and "*" not in spec.version
@@ -37,8 +37,12 @@ def test_plugin_sdk_pin(extra, package):
     if extra == "channels":
         path = ROOT / "plugins/channel/wecom/plugin.json"
         plugin = json.loads(path.read_text("utf-8"))
-        lines = plugin["optional_dependencies"]["transport"]
+        requirements = map(
+            Requirement,
+            plugin["optional_dependencies"]["transport"],
+        )
     else:
         path = ROOT / "plugins/harness" / extra / "requirements.txt"
-        lines = path.read_text("utf-8").splitlines()
-    assert _pin(lines, package) == _pin(extras[extra], package)
+        requirements = parse_requirements_file(path).requirements
+    expected = _pin(map(Requirement, extras[extra]), package)
+    assert _pin(requirements, package) == expected
