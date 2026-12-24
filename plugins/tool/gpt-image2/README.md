@@ -4,11 +4,10 @@ A QwenPaw tool plugin that enables image generation and editing using OpenAI's G
 
 ## Features
 
+See [the tool definitions](gpt_image2_tool.py) for each operation’s `size` and `quality` options and defaults.
+
 - **Generate images** from text prompts
 - **Edit/generate images** using reference images (1-16 images)
-- Support for multiple image sizes (1024x1024, 1024x1536, 1536x1024, auto)
-- Quality options: low, medium, high, auto
-- High fidelity image processing (automatic for gpt-image-2)
 - Pure backend implementation - no frontend code required
 
 ## Installation
@@ -66,8 +65,6 @@ Generate an image using OpenAI GPT Image 2 model from text prompt only.
 **Parameters:**
 
 - `prompt` (str, required): Text description of the image to generate
-- `size` (str, optional): Image size, one of "1024x1024", "1024x1792", "1792x1024" (default: "1024x1024")
-- `quality` (str, optional): Quality level, one of "low", "medium", "high", "auto" (default: "auto")
 
 **Returns:**
 
@@ -85,8 +82,6 @@ Edit or generate image using reference images with OpenAI GPT Image 2 model.
   - Local file path (e.g., `/path/to/image.png`, `./photo.jpg`)
   - Web URL (e.g., `https://example.com/image.png`)
   - Note: Local files are automatically converted to base64
-- `size` (str, optional): Image size, one of "1024x1024", "1024x1536", "1536x1024", "auto" (default: "1024x1024")
-- `quality` (str, optional): Quality level, one of "low", "medium", "high", "auto" (default: "auto")
 
 **Note:** GPT Image 2 always processes images at high fidelity and does not support the `input_fidelity` parameter.
 
@@ -103,8 +98,7 @@ Edit or generate image using reference images with OpenAI GPT Image 2 model.
 
 ## Requirements
 
-- QwenPaw >= 1.1.6
-- httpx >= 0.24.0
+- [Host version range and dependencies](plugin.json)
 - Valid OpenAI API key with access to GPT Image 2
 
 ## Pricing
