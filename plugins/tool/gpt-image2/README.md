@@ -126,12 +126,7 @@ GPT Image 2 usage is billed by OpenAI. See https://openai.com/pricing for curren
 
 ## Development
 
-This is a pure backend plugin. To modify:
-
-1. Edit `tool.py` for tool logic
-2. Edit `plugin.py` for registration logic
-3. Edit `plugin.json` for metadata
-4. Reinstall with `--force` flag
+After changing [tool logic](gpt_image2_tool.py), [registration](gpt_image2.py), or [metadata](plugin.json), reinstall with `--force`.
 
 ## License
 
