@@ -1,7 +1,7 @@
 # Qoder Harness
 
 Optional, workspace-owned Qoder backend using the public QwenPaw plugin SDK 1.1
-and `qoder-agent-sdk==1.0.9`. Install this plugin separately from the native
+and [`qoder-agent-sdk`](requirements.txt). Install this plugin separately from the native
 QwenPaw runtime. Registration declares metadata only; the first actual operation
 opens state, resolves the CLI and creates SDK clients as needed.
 
