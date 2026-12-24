@@ -109,18 +109,22 @@ describe("agent session ownership epochs", () => {
     expect(create).toHaveBeenCalledTimes(1);
   });
 
-  it("rejects a creation result from an old Agent epoch", async () => {
-    const pending = deferred<ChatSpec>();
-    vi.spyOn(api, "createChat").mockReturnValue(pending.promise);
-    sessionApi.setActiveAgent("agent-a");
-    const created = vi.fn();
-    sessionApi.onSessionCreated = created;
-    const result = sessionApi.createSession({});
-    sessionApi.setActiveAgent("agent-b");
-    pending.resolve(makeChatSpec(A_CHAT, "runtime-a"));
-    await expect(result).rejects.toMatchObject({ name: "AbortError" });
-    expect(created).not.toHaveBeenCalled();
-  });
+  it.each(["agent-b", "agent-a"])(
+    "rejects an old creation after switching away and ending on %s",
+    async (owner) => {
+      const pending = deferred<ChatSpec>();
+      vi.spyOn(api, "createChat").mockReturnValue(pending.promise);
+      sessionApi.setActiveAgent("agent-a");
+      const created = vi.fn();
+      sessionApi.onSessionCreated = created;
+      const result = sessionApi.createSession({});
+      sessionApi.setActiveAgent("agent-b");
+      if (owner === "agent-a") sessionApi.setActiveAgent(owner);
+      pending.resolve(makeChatSpec(A_CHAT, "runtime-a"));
+      await expect(result).rejects.toMatchObject({ name: "AbortError" });
+      expect(created).not.toHaveBeenCalled();
+    },
+  );
 
   it("rejects SDK calls made by an unmounted Agent before starting any request", async () => {
     const listSpy = vi.spyOn(api, "listChats").mockResolvedValue([]);
