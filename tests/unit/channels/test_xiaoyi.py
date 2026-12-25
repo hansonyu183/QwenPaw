@@ -598,7 +598,9 @@ def test_driver_and_transport_resolve_from_descriptor():
     manifest = PluginManifest.from_dict(
         json.loads((source / "plugin.json").read_text(encoding="utf-8")),
     )
-    descriptor = json.loads((source / "channel.json").read_text(encoding="utf-8"))
+    descriptor = json.loads(
+        (source / "channel.json").read_text(encoding="utf-8"),
+    )
     entry = descriptor["entrypoint"]
     driver = module("xiaoyi")
     assert driver.__name__ == entry["module"]

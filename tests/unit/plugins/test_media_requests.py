@@ -18,7 +18,9 @@ def media_tool(monkeypatch, plugin, module):
     monkeypatch.syspath_prepend(str(ROOT / plugin))
     tool = import_module(module)
     monkeypatch.setattr(
-        tool, "get_tool_config", lambda _: {"api_key": "fixture"}
+        tool,
+        "get_tool_config",
+        lambda _: {"api_key": "fixture"},
     )
     return tool
 
@@ -26,8 +28,10 @@ def media_tool(monkeypatch, plugin, module):
 def provider(monkeypatch, tool, name):
     call = Mock(
         return_value=SimpleNamespace(
-            status_code=400, message="fixture", code="test"
-        )
+            status_code=400,
+            message="fixture",
+            code="test",
+        ),
     )
     monkeypatch.setattr(tool, name, call)
     return call
@@ -101,11 +105,15 @@ async def test_wan_frame_modes(wan, first, options, types):
 async def test_wan_reference_media(wan):
     tool, send = wan
     await tool.reference_to_video_wan(
-        "fixture", [IMAGE], reference_videos=["local.mp4"]
+        "fixture",
+        [IMAGE],
+        reference_videos=["local.mp4"],
     )
     send.assert_not_called()
     await tool.reference_to_video_wan(
-        "fixture", [IMAGE], reference_videos=[CLIP]
+        "fixture",
+        [IMAGE],
+        reference_videos=[CLIP],
     )
     send.assert_called_once()
     assert send.call_args.kwargs["media"] == [
@@ -152,8 +160,9 @@ def gpt(monkeypatch):
     tool = media_tool(monkeypatch, "gpt-image2", "gpt_image2_tool")
     post = AsyncMock(
         return_value=httpx.Response(
-            400, json={"error": {"message": "fixture"}}
-        )
+            400,
+            json={"error": {"message": "fixture"}},
+        ),
     )
     monkeypatch.setattr(httpx.AsyncClient, "post", post)
     return tool, post
