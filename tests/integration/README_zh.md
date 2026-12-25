@@ -17,13 +17,13 @@ python -m pip install -e ".[dev,test,full]" -r plugins/bundle/cloudpaw/requireme
 ```
 
 ```bash
-# 全量(~3 分钟)
+# 全量
 make test-integration
 # 或直接:
 pytest tests/integration/ --no-cov
 
 # 按优先级(L3 必跑 / 每夜回归 / 全面契约)
-pytest tests/integration/ -m p0 --no-cov   # ~2 分钟,L3 必跑冒烟
+pytest tests/integration/ -m p0 --no-cov   # L3 必跑冒烟
 pytest tests/integration/ -m p1 --no-cov   # 每夜 / 合入回归
 pytest tests/integration/ -m p2 --no-cov   # 异常路径与契约
 
@@ -46,77 +46,11 @@ pytest tests/integration/test_agents.py::test_api_agents_list_create_get_delete 
 > *"如果它挂了,用户还能正常发消息并收到回复吗?"*
 > 能 → `p1` 或 `p2`;不能 → `p0`。
 
-### `p0` — 命脉(L3 必跑冒烟)
-
-挂了产品基本不可用,L3 改动必须通过。覆盖:
-
-- **消息收发主链路** — `/api/messages/send` 核心流程、默认 agent 路由
-- **Agent / Chat / Skills 核心 CRUD** — 列表、增、查、删、启停、system
-  prompt 文件
-- **全局配置** — 通道、心跳、MCP CRUD、workspace 运行时配置
-- **全局安全 Guard** — file guard、tool guard、skill scanner
-- **Tools 启停** — 直接影响 agent 运行时能力
-- **API version** — 基础健康检查
-
-运行:`pytest -m p0`(约 22 个用例,~2 分钟)。
-
-### `p1` — 降级但能用(每夜 / 合入回归)
-
-挂了体验降级,但默认值能让用户继续使用。覆盖:
-
-- **设置项与 scoped 覆盖** — 语言、音频模式、时区、转录服务,以及通道/
-  心跳/Guard 的 agent-scoped 版本
-- **Workspace 文件** — 工作/记忆目录文件 CRUD,zip 导入导出,scoped 一致性
-- **ACP / LLM 路由** — 开发者向特性
-- **Plan / Cron** — 辅助功能
-- **统计接口** — token 用量、插件/备份列表、agent 统计、auth 状态
-- **辅助 API** — 文件预览、agent 排序、批量操作
-
-运行:`pytest -m p1`(约 53 个用例)。
-
-### `p2` — 契约(全面覆盖)
-
-边界行为,不影响主流程。覆盖:
-
-- **校验拒绝** — `*_rejected` 系列(重名、非法 payload、非 zip 上传)
-- **404 处理** — `*_returns_404`、`missing_*` 系列
-- **批量部分成功** — 批量操作中部分成功的分支
-- **隔离边界** — `*_isolated_*`、跨 agent 边界用例
-- **HEAD 请求与契约** — `*_minimal_contract`、文件预览 HEAD
-- **版本元数据** — 包版本、PEP 440 合规
-
-运行:`pytest -m p2`(约 30 个用例)。
-
----
+按[标记定义](../../pyproject.toml)选择优先级。[集合检查](../../.github/workflows/tests.yml)会报告漏标和冲突。
 
 ## 文件分布
 
-| 文件 | 覆盖范围 |
-|---|---|
-| `test_agents.py` | Agent CRUD、排序、启停 |
-| `test_chats_global.py` | 全局 `/api/chats`(CRUD、批量、隔离) |
-| `test_chats_agent_scoped.py` | Agent-scoped chats |
-| `test_workspace_files.py` | 工作/记忆目录文件、zip 导入导出 |
-| `test_workspace_running_config.py` | 运行时配置(全局 + scoped) |
-| `test_workspace_agent_settings.py` | Agent-scoped workspace 设置(语言、音频、prompt、转录、记忆) |
-| `test_heartbeat.py` | 心跳配置(全局 + scoped) |
-| `test_channels_config.py` | 通道配置 + 健康/重启 |
-| `test_security_config.py` | File guard、tool guard、skill scanner |
-| `test_agent_routing_config.py` | ACP、LLM 路由、白名单、时区 |
-| `test_skills_global.py` | 全局 skills(CRUD、批量、校验) |
-| `test_skills_agent_scoped.py` | Agent-scoped skills |
-| `test_mcp.py` | MCP 客户端生命周期 |
-| `test_messages_files.py` | 发送消息 + 文件预览 |
-| `test_plan.py` | Plan 配置 |
-| `test_cron.py` | Agent-scoped cron 任务 |
-| `test_console.py` | Console 专属接口(chat stop、upload) |
-| `test_console_metadata.py` | 插件/备份/token 用量/auth/agent 统计列表 |
-| `test_settings_envs.py` | Settings + 持久化环境变量 |
-| `test_tools.py` | Tools 启停与异步执行 |
-| `test_app_startup.py` | App 就绪、console 入口/fallback |
-| `test_version.py` | 包版本元数据(不拉 app 子进程) |
-
----
+在仓库根目录运行 `python -m pytest tests/integration --collect-only -q` 查看当前文件和用例。加 `-m p0`、`-m p1` 或 `-m p2` 可按优先级筛选。
 
 ## `app_server` 工作原理
 
@@ -170,14 +104,13 @@ QWENPAW_INTEGRATION_COVERAGE=1 pytest tests/integration/ --no-cov
 
 1. **按业务子域选文件**(参考 [文件分布](#文件分布))或新建
    `test_<subdomain>.py`。
-2. **标记优先级** 用 `@pytest.mark.integration` + `p0` / `p1` / `p2`
+2. **标记优先级** 用 `p0` / `p1` / `p2`
    之一(参考 [优先级 marker](#优先级-marker))。
 3. **使用唯一资源 id**(例如 `integ_<feature>_<seq>`)。
 4. **文档化用例**,在函数顶部说明 purpose / flow / API endpoints。参考
    现有用例模板:
 
    ```python
-   @pytest.mark.integration
    @pytest.mark.p1
    def test_my_feature_put_get_roundtrip(app_server) -> None:
        """Test purpose:

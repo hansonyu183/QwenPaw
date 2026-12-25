@@ -330,15 +330,15 @@ jobs:
           # takes the fallback branch and /assets stays unmounted.
           mkdir -p console/dist
 
-      - name: Fail on unclassified integration tests
+      - name: Require exactly one integration priority
         if: matrix.shard == 'p0' || matrix.shard == 'custom'
         shell: bash
         run: |
           rc=0
           python -m pytest tests/integration --collect-only -q \
-            -m "integration and not (p0 or p1 or p2)" || rc=$?
+            -m "integration and (not (p0 or p1 or p2) or (p0 and p1) or (p0 and p2) or (p1 and p2))" || rc=$?
           if [ "$rc" -ne 5 ]; then
-            echo "::error::Integration tests lack priority markers or collection failed"
+            echo "::error::Integration tests have missing or conflicting priorities, or collection failed"
             exit 1
           fi
 
