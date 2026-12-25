@@ -4,7 +4,7 @@ Optional `qwenpaw-harness-codex` plugin for QwenPaw SDK 1.1 / QwenPaw 2.3.0b1
 or later. It provides backend `codex`, independently of the Qoder plugin.
 
 Install this plugin explicitly through QwenPaw's plugin manager. Its pinned
-`openai-codex==0.144.4` dependency supplies the Codex executable on supported
+[`openai-codex`](requirements.txt) dependency supplies the Codex executable on supported
 platforms; a standalone executable can be selected through the `binary` setting
 or `CODEX_BINARY`. Dependency preparation belongs to explicit plugin installation
 or repair, never ordinary host startup. Listing/registering the backend does not
