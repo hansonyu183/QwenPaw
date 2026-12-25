@@ -6,14 +6,7 @@ Generate and edit images using Alibaba Cloud's Qwen-Image models via DashScope S
 
 ### `generate_image_qwen` - 文生图
 
-Generate high-quality images from text prompts. Supports complex text rendering, multi-style artwork, and fine-grained detail control.
-
-**Parameters:**
-- `prompt` (required): Image description (Chinese/English)
-- `size`: Image size in "width*height" format (default: `"2048*2048"`)
-- `n`: Number of images to generate, 1–6 (default: 1)
-- `negative_prompt`: What to exclude from the image
-- `prompt_extend`: Enable prompt auto-optimization (default: true)
+Pass a Chinese or English prompt. See the [tool signatures](qwen_image_tool.py) for sizes, model-specific output limits and prompt options. The [request tests](../../../tests/unit/plugins/test_media_requests.py) cover defaults and invalid counts.
 
 **Available models:**
 
@@ -24,25 +17,11 @@ Generate high-quality images from text prompts. Supports complex text rendering,
 | `qwen-image-max` | Highest realism |
 | `qwen-image-plus` | Diverse art styles |
 
-**Recommended sizes for qwen-image-2.0 series:**
-- `2048*2048` (1:1, default)
-- `2688*1536` (16:9)
-- `1536*2688` (9:16)
-- `2368*1728` (4:3)
-
----
+Use `width*height` for an explicit output size. The supported pixel range depends on the model.
 
 ### `edit_image_qwen` - 图像编辑
 
-Edit images or fuse multiple images using text instructions.
-
-**Parameters:**
-- `prompt` (required): Edit instruction. Use "图一"/"图二" (or "image 1"/"image 2") to refer to reference images
-- `reference_images` (required): List of image URLs or local file paths (at least 1)
-- `size`: Output image size (leave empty to auto-detect from input)
-- `n`: Number of output images (default: 1)
-- `negative_prompt`: What to exclude
-- `prompt_extend`: Enable prompt auto-optimization (default: true)
+Supply one or more reference images. Refer to them in order as “图一”, “图二” or “image 1”, “image 2”. Omit the size to follow the input.
 
 **Supported models:**
 
@@ -76,9 +55,7 @@ Each tool has independent configuration fields:
 | `timeout` | Request timeout in seconds | 120 |
 | `model` | Model name for image generation/editing | `qwen-image-2.0-pro` |
 
-**Endpoints:**
-- Beijing: `https://dashscope.aliyuncs.com/api/v1`
-- Singapore: `https://dashscope-intl.aliyuncs.com/api/v1`
+See [plugin.json](plugin.json) for regional endpoints.
 
 > Note: API key and endpoint must be from the same region.
 
