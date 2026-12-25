@@ -18,13 +18,13 @@ python -m pip install -e ".[dev,test,full]" -r plugins/bundle/cloudpaw/requireme
 ```
 
 ```bash
-# Full suite (~3 minutes)
+# Full suite
 make test-integration
 # or directly:
 pytest tests/integration/ --no-cov
 
 # By priority (PR / nightly / broad)
-pytest tests/integration/ -m p0 --no-cov   # ~2 min, PR smoke gate
+pytest tests/integration/ -m p0 --no-cov   # PR smoke gate
 pytest tests/integration/ -m p1 --no-cov   # nightly / merge regression
 pytest tests/integration/ -m p2 --no-cov   # error paths and contracts
 
@@ -56,82 +56,13 @@ adding a test, ask:
 > *"If this fails, can users still send a message and get a reply?"*
 > Yes → `p1` or `p2`. No → `p0`.
 
-### `p0` — Critical (PR smoke gate)
-
-Failure means the product is essentially unusable. L3 changes must pass these. Covers:
-
-- **Messaging main path** — `/api/messages/send` core flow, default-agent
-  routing
-- **Agent / Chat / Skills core CRUD** — list/create/get/delete, toggle
-  enabled, system prompt files
-- **Global config** — channels, heartbeat, MCP CRUD, workspace running
-  config
-- **Security guards (global)** — file guard, tool guard, skill scanner
-- **Tools toggle** — affects agent capabilities at runtime
-- **API version** — base health check
-
-Run: `pytest -m p0` (~22 tests, ~2 min).
-
-### `p1` — Supported (nightly / merge regression)
-
-Failure causes degradation but defaults still let users get by. Covers:
-
-- **Settings & scoped overrides** — language, audio mode, timezone,
-  transcription provider, scoped versions of channel/heartbeat/guards
-- **Workspace files** — working/memory file CRUD, zip up/down, scoped
-  consistency
-- **ACP / LLM routing** — developer-facing features
-- **Plan / Cron** — assistive features
-- **Statistics** — token usage, plugins/backups list, agent stats, auth
-  status
-- **Helper APIs** — files preview, agent ordering, batch operations
-
-Run: `pytest -m p1` (~53 tests).
-
-### `p2` — Contracts (broad coverage)
-
-Boundary behavior with no main-flow impact. Covers:
-
-- **Validation rejection** — `*_rejected` tests (duplicate names, invalid
-  payload, non-zip uploads)
-- **404 handling** — `*_returns_404`, `missing_*` tests
-- **Partial-success branches** — batch operations with some failures
-- **Isolation boundaries** — `*_isolated_*`, cross-agent edge cases
-- **HEAD requests & contracts** — `*_minimal_contract`, file-preview HEAD
-- **Version metadata** — package version, PEP 440 compliance
-
-Run: `pytest -m p2` (~30 tests).
-
----
+Choose a priority using the [marker definitions](../../pyproject.toml).
+The [collection check](../../.github/workflows/tests.yml) flags missing or conflicting priorities.
 
 ## Layout
 
-| File | Coverage |
-|---|---|
-| `test_agents.py` | Agent CRUD, ordering, toggle |
-| `test_chats_global.py` | Global `/api/chats` (CRUD, batch, isolation) |
-| `test_chats_agent_scoped.py` | Agent-scoped chats |
-| `test_workspace_files.py` | Working/memory files, zip up/down |
-| `test_workspace_running_config.py` | Running config (global + scoped) |
-| `test_workspace_agent_settings.py` | Agent-scoped workspace settings (language, audio, prompt, transcription, memory) |
-| `test_heartbeat.py` | Heartbeat config (global + scoped) |
-| `test_channels_config.py` | Channels config + health/restart |
-| `test_security_config.py` | File guard, tool guard, skill scanner |
-| `test_agent_routing_config.py` | ACP, LLM routing, allow-no-auth, timezone |
-| `test_skills_global.py` | Global skills (CRUD, batch, validation) |
-| `test_skills_agent_scoped.py` | Agent-scoped skills |
-| `test_mcp.py` | MCP clients lifecycle |
-| `test_messages_files.py` | Send messages + file preview |
-| `test_plan.py` | Plan config |
-| `test_cron.py` | Agent-scoped cron jobs |
-| `test_console.py` | Console-specific endpoints (chat stop, upload) |
-| `test_console_metadata.py` | Plugins / backups / token-usage / auth / agent-stats list |
-| `test_settings_envs.py` | Settings + persisted env vars |
-| `test_tools.py` | Tools toggle and async execution |
-| `test_app_startup.py` | App readiness, console entry/fallback |
-| `test_version.py` | Package version metadata (no app subprocess) |
-
----
+Run `python -m pytest tests/integration --collect-only -q` at the repository root
+to list current files and cases. Add `-m p0`, `-m p1` or `-m p2` to filter by priority.
 
 ## How `app_server` works
 
@@ -189,7 +120,7 @@ Each worker combines its own subprocess data; the controller merges all at the e
 
 1. **Pick the right file** by business subdomain (see [Layout](#layout))
    or create a new `test_<subdomain>.py`.
-2. **Tag priority** with `@pytest.mark.integration` plus one of
+2. **Tag priority** with one of
    `@pytest.mark.p0` / `p1` / `p2` (see [Priority markers](#priority-markers)).
 3. **Use unique resource ids** within the module (e.g.
    `integ_<feature>_<seq>`).
@@ -197,7 +128,6 @@ Each worker combines its own subprocess data; the controller merges all at the e
    API endpoints touched. Use existing tests as template:
 
    ```python
-   @pytest.mark.integration
    @pytest.mark.p1
    def test_my_feature_put_get_roundtrip(app_server) -> None:
        """Test purpose:
