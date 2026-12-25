@@ -41,9 +41,7 @@ Each tool has independent configuration fields:
 | `endpoint` | Regional API endpoint | `https://dashscope.aliyuncs.com/api/v1` |
 | `timeout` | Request timeout in seconds | 600 |
 
-**Endpoints:**
-- Beijing: `https://dashscope.aliyuncs.com/api/v1`
-- Singapore: `https://dashscope-intl.aliyuncs.com/api/v1`
+See [plugin.json](plugin.json) for regional endpoints.
 
 > Note: API key and endpoint must be from the same region.
 

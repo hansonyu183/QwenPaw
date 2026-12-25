@@ -55,9 +55,7 @@ Each tool has independent configuration fields:
 | `timeout` | Request timeout in seconds | 120 |
 | `model` | Model name for image generation/editing | `qwen-image-2.0-pro` |
 
-**Endpoints:**
-- Beijing: `https://dashscope.aliyuncs.com/api/v1`
-- Singapore: `https://dashscope-intl.aliyuncs.com/api/v1`
+See [plugin.json](plugin.json) for regional endpoints.
 
 > Note: API key and endpoint must be from the same region.
 

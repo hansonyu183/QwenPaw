@@ -6,9 +6,6 @@ A QwenPaw tool plugin that enables image generation and editing using OpenAI's G
 
 - **Generate images** from text prompts
 - **Edit/generate images** using reference images (1-16 images)
-- Size choices differ for generation and editing.
-
-- High fidelity image processing (automatic for gpt-image-2)
 - Pure backend implementation - no frontend code required
 
 ## Installation
@@ -61,12 +58,11 @@ Once configured and enabled, the Agent can automatically call these tools when a
 
 See [the tool functions](gpt_image2_tool.py) for the size and quality options for each operation. The [request tests](../../../tests/unit/plugins/test_media_requests.py) check both sets independently.
 
-For edits, use HTTP(S) URLs or local PNG, JPEG or WebP files. The plugin embeds local files as base64. Both tools return the resulting image and metadata.
+For edits, use HTTP(S) URLs or local PNG, JPEG or WebP files. The plugin embeds local files as base64 and uses high fidelity automatically. Both tools return the resulting image and metadata.
 
 ## Requirements
 
-- QwenPaw >= 1.1.6
-- httpx >= 0.24.0
+- [Host version range and dependencies](plugin.json)
 - Valid OpenAI API key with access to GPT Image 2
 
 ## Pricing
@@ -94,12 +90,7 @@ GPT Image 2 usage is billed by OpenAI. See https://openai.com/pricing for curren
 
 ## Development
 
-This is a pure backend plugin. To modify:
-
-1. Edit `tool.py` for tool logic
-2. Edit `plugin.py` for registration logic
-3. Edit `plugin.json` for metadata
-4. Reinstall with `--force` flag
+After changing [tool logic](gpt_image2_tool.py), [registration](gpt_image2.py), or [metadata](plugin.json), reinstall with `--force`.
 
 ## License
 
