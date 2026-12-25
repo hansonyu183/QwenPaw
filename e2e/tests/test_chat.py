@@ -9,7 +9,7 @@ P0 criteria:
 - High-priority feature verification
 
 Framework: pytest + Playwright + Page Object Pattern.
-Run: pytest tests/test_chat_p0.py -v
+Run from the repository root: python -m pytest e2e/tests/test_chat.py -v
 """
 from __future__ import annotations
 

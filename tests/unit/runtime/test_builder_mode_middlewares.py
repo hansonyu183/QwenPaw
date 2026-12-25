@@ -6,7 +6,11 @@ from __future__ import annotations
 import types
 
 import pytest
+from agentscope.middleware import MiddlewareBase
 
+from qwenpaw.agents.context.visual_compression.runtime.middleware import (
+    VisualCompressionMiddleware,
+)
 from qwenpaw.config.config import (
     AgentProfileConfig,
     LightContextConfig,
@@ -14,7 +18,9 @@ from qwenpaw.config.config import (
 )
 from qwenpaw.modes.advisor import AdvisorMiddleware, AdvisorMode
 from qwenpaw.modes.base import AgentMode
+from qwenpaw.plugins.registry import PluginRegistry
 from qwenpaw.runtime.builder import AgentBuilder
+from qwenpaw.runtime.plugin_middleware import PluginMiddlewareGuard
 
 
 class _Sentinel:
@@ -126,3 +132,40 @@ def test_advisor_middleware_absent_when_mode_disabled(agent_config):
     ctx.agent_config = agent_config
     middlewares = _build(ctx, agent_config)
     assert not any(isinstance(m, AdvisorMiddleware) for m in middlewares)
+
+
+def test_plugin_order_per_request(monkeypatch, agent_config):
+    registry = PluginRegistry()
+    monkeypatch.setattr(registry, "_middleware_registrations", [])
+    calls = []
+
+    def register(name, priority):
+        def factory(ctx, config):
+            calls.append((name, ctx.session_id, config is agent_config))
+            return MiddlewareBase() if name != "skip" else None
+
+        registry.register_middleware(name, factory, priority)
+
+    register("inner", 90)
+    register("skip", 50)
+    register("outer", 10)
+    mode = _Sentinel()
+    for session in ("one", "two"):
+        ctx = _ctx([_StaticMode("active", True, [mode])])
+        ctx.session_id = session
+        ctx.agent_config = agent_config
+        ctx.app_services = None
+        layers = _build(ctx, agent_config)
+        assert calls == [
+            ("outer", session, True),
+            ("skip", session, True),
+            ("inner", session, True),
+        ]
+        calls.clear()
+        plugins = [m for m in layers if isinstance(m, PluginMiddlewareGuard)]
+        assert [m.plugin_id for m in plugins] == ["outer", "inner"]
+        visual = next(
+            m for m in layers if isinstance(m, VisualCompressionMiddleware)
+        )
+        assert layers.index(plugins[-1]) < layers.index(visual)
+        assert layers[-1] is mode

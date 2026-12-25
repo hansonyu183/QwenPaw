@@ -6,8 +6,8 @@ A QwenPaw tool plugin that enables image generation and editing using OpenAI's G
 
 - **Generate images** from text prompts
 - **Edit/generate images** using reference images (1-16 images)
-- Support for multiple image sizes (1024x1024, 1024x1536, 1536x1024, auto)
-- Quality options: low, medium, high, auto
+- Size choices differ for generation and editing.
+
 - High fidelity image processing (automatic for gpt-image-2)
 - Pure backend implementation - no frontend code required
 
@@ -57,49 +57,11 @@ Once configured and enabled, the Agent can automatically call these tools when a
 
 **Agent**: [Calls edit_image_gpt tool with multiple reference images]
 
-## Tool Parameters
+## Tool parameters
 
-### generate_image_gpt
+See [the tool functions](gpt_image2_tool.py) for the size and quality options for each operation. The [request tests](../../../tests/unit/plugins/test_media_requests.py) check both sets independently.
 
-Generate an image using OpenAI GPT Image 2 model from text prompt only.
-
-**Parameters:**
-
-- `prompt` (str, required): Text description of the image to generate
-- `size` (str, optional): Image size, one of "1024x1024", "1024x1792", "1792x1024" (default: "1024x1024")
-- `quality` (str, optional): Quality level, one of "low", "medium", "high", "auto" (default: "auto")
-
-**Returns:**
-
-- ImageBlock with the generated image
-- TextBlock with generation metadata
-
-### edit_image_gpt
-
-Edit or generate image using reference images with OpenAI GPT Image 2 model.
-
-**Parameters:**
-
-- `prompt` (str, required): Text description of the desired image edit or generation
-- `reference_images` (List[str], required): List of 1-16 reference images. Each can be:
-  - Local file path (e.g., `/path/to/image.png`, `./photo.jpg`)
-  - Web URL (e.g., `https://example.com/image.png`)
-  - Note: Local files are automatically converted to base64
-- `size` (str, optional): Image size, one of "1024x1024", "1024x1536", "1536x1024", "auto" (default: "1024x1024")
-- `quality` (str, optional): Quality level, one of "low", "medium", "high", "auto" (default: "auto")
-
-**Note:** GPT Image 2 always processes images at high fidelity and does not support the `input_fidelity` parameter.
-
-**Returns:**
-
-- ImageBlock with the edited/generated image
-- TextBlock with editing metadata
-
-**Supported Image Formats:**
-
-- PNG (.png)
-- JPEG (.jpg, .jpeg)
-- WebP (.webp)
+For edits, use HTTP(S) URLs or local PNG, JPEG or WebP files. The plugin embeds local files as base64. Both tools return the resulting image and metadata.
 
 ## Requirements
 
