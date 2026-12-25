@@ -6,16 +6,7 @@ Generate high-quality videos using Alibaba Cloud's Wan 2.7 models via DashScope 
 
 ### `text_to_video_wan` - 文生视频
 
-Generate videos from text descriptions.
-
-**Parameters:**
-- `prompt` (required): Video description (up to 5000 chars, Chinese/English)
-- `resolution`: `"720P"` or `"1080P"` (default: `"720P"`)
-- `ratio`: `"16:9"` / `"9:16"` / `"1:1"` / `"4:3"` / `"3:4"` (default: `"16:9"`)
-- `duration`: 2–15 seconds (default: 5)
-- `negative_prompt`: What to exclude from the video
-- `audio_url`: Public HTTP/HTTPS URL for background audio (wav/mp3)
-- `prompt_extend`: Enable prompt auto-optimization (default: true)
+Use a Chinese or English prompt of up to 5,000 characters. For background audio supply a public HTTP(S) WAV or MP3 URL. See the [tool signatures](wan27_tool.py) for defaults and the [request tests](../../../tests/unit/plugins/test_media_requests.py) for duration limits and media combinations.
 
 **Multi-shot example:**
 ```
@@ -27,38 +18,11 @@ Generate videos from text descriptions.
 
 ### `image_to_video_wan` - 图生视频
 
-Generate videos from images. Supports 4 modes:
-
-| Mode | Required inputs | Description |
-|------|----------------|-------------|
-| First-frame | `first_frame_url` | Generate video starting from this image |
-| First-last-frame | `first_frame_url` + `last_frame_url` | Interpolate between two frames |
-| Audio-driven | `first_frame_url` + `driving_audio_url` | Image animated by audio |
-| Video-continuation | `first_clip_url` | Extend an existing video clip |
-
-**Parameters:**
-- `prompt` (required): Video description
-- `first_frame_url`: URL or local image path (.png/.jpg/.jpeg/.webp)
-- `last_frame_url`: URL or local image path (optional)
-- `driving_audio_url`: Public HTTP/HTTPS URL only (wav/mp3, 2-30s)
-- `first_clip_url`: Public HTTP/HTTPS URL only (for continuation)
-- `resolution`: `"720P"` or `"1080P"` (default: `"720P"`)
-- `duration`: 2–15 seconds (default: 5)
-
----
+Start with an image, optionally adding a last frame or driving audio. To continue a clip, pass an empty `first_frame_url` and a public `first_clip_url`. Images accept URLs or local PNG, JPEG and WebP files. Driving audio must be a public HTTP(S) WAV or MP3 file lasting 2–30 seconds.
 
 ### `reference_to_video_wan` - 参考生视频
 
-Generate videos with character/object reference consistency.
-
-**Parameters:**
-- `prompt` (required): Video description. Reference images as "图1", "图2", reference videos as "视频1", "视频2"
-- `reference_images` (required): List of image URLs or local file paths
-- `reference_videos`: List of public HTTP/HTTPS video URLs (optional)
-- `first_frame_url`: URL or local image path for first-frame control (optional)
-- `resolution`: `"720P"` or `"1080P"` (default: `"720P"`)
-- `ratio`: Aspect ratio (default: `"16:9"`)
-- `duration`: 2–15 seconds (default: 5)
+Supply reference images and optionally public video URLs. Refer to them by position in the prompt. An optional first frame controls the opening shot.
 
 **Prompt example:**
 ```

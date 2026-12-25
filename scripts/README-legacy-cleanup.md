@@ -92,7 +92,7 @@ python scripts/cleanup_legacy_sessions.py "/absolute/path/to/chat.db" \
 ```
 
 Target the conversation database, not `transcript_catalog.db` or the shared
-legacy `history.db`. The module is `qwenpaw.app.chats.legacy_cleanup`.
+legacy `history.db`.
 
 Cleanup checks integrity, foreign keys, migration completion, final anchor and
 running turns. It retires only obsolete `migration_approximate` revisions before
@@ -103,10 +103,7 @@ fork boundaries. VACUUM and checkpoint reclaim physical space afterward.
 
 ## Failure and retry
 
-- Failure before cleanup commit rolls back the transaction.
-- Compaction failure reports `cleanup committed; compaction incomplete`.
-  Keep services stopped and rerun; already retired states are skipped, while
-  compaction is retried. Allow space for SQLite VACUUM temporary files and WAL.
+- [Recovery tests](../tests/unit/app/chats/test_legacy_cleanup.py) cover rollback and retry. If compaction fails after commit, keep services stopped and rerun. Allow space for SQLite VACUUM temporary files and WAL.
 - Interrupted incomplete-migration removal can leave a catalog mapping without
   its main DB. Recovery validates the source and finishes removal, including
   sidecars, before initializing a replacement in `<storage>.db.migrating`.

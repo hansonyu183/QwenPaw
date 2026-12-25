@@ -33,33 +33,7 @@ QwenPaw should be recognizable without turning every page into the same template
 
 **QwenPaw's default brand orange is `#FF7F16` (RGB 255, 127, 22).** QwenPaw supports custom themes: this color defines the built-in identity, not a mandatory runtime UI color. Use the active theme's accent consistently for primary emphasis, selected states, active controls, and restrained interaction highlights. Do not introduce a competing decorative accent palette.
 
-The following values reflect the built-in theme in the active workspace's `console/src/styles/tokens.css`. Components must consume semantic tokens instead of repeating literal hex values. Theme overrides remain authoritative at runtime.
-
-| Role            | Token                  | Light theme              | Dark theme           |
-| --------------- | ---------------------- | ------------------------ | -------------------- |
-| Primary accent  | `--app-accent`         | `#FF7F16`                | `#FF9D4D`            |
-| Hover accent    | `--app-accent-hover`   | `#FF9D4D`                | `#FF9D4D`            |
-| Canvas          | `--app-bg`             | `#F9F8F4`                | `#141414`            |
-| Content surface | `--app-surface`        | `#FFFFFF`                | `#1F1F1F`            |
-| Subtle surface  | `--app-surface-subtle` | `#FAF9F7`                | `#1A1A1A`            |
-| Raised surface  | `--app-surface-raised` | `#FFFFFF`                | `#262626`            |
-| Default border  | `--app-border`         | `#EAE8E7`                | White at 12% opacity |
-| Primary text    | `--app-text`           | `#141413` at 88% opacity | White at 85% opacity |
-| Secondary text  | `--app-text-secondary` | `#141413` at 58% opacity | White at 65% opacity |
-
-`#FF9D4D` (RGB 255, 157, 77) is the lighter orange variant for hover and dark surfaces; it does not replace the canonical brand color.
-
-Derived accent tokens keep the family coherent:
-
-| Role           | Token                 | Definition                                                            |
-| -------------- | --------------------- | --------------------------------------------------------------------- |
-| Pressed accent | `--app-accent-active` | 80% current accent mixed with black                                   |
-| Accent text    | `--app-accent-text`   | Light: 72% accent mixed with black; dark: 60% accent mixed with white |
-| Selected fill  | `--app-accent-soft`   | Light: accent at 10% opacity; dark: accent at 16% opacity             |
-| Accent outline | `--app-accent-border` | Light: accent at 42% opacity; dark: accent at 50% opacity             |
-| Keyboard focus | `--app-focus-ring`    | Uses `--app-accent-text`                                              |
-
-These are sRGB mixes or transparent overlays, not additional independent brand colors. Their rendered appearance depends on the theme and underlying surface.
+See [theme tokens](console/src/styles/tokens.css) for the light and dark palettes, sRGB mixes, and focus ring. Check contrast on the actual surface after theme overrides.
 
 ### Custom themes and token precedence
 
