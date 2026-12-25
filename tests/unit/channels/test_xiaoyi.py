@@ -593,6 +593,20 @@ async def test_repeated_push_reuses_attachment_after_admission_failure(
     assert downloads == [f"file"]
 
 
+def test_driver_and_transport_resolve_from_descriptor():
+    source = ROOT / "plugins" / "channel" / "xiaoyi"
+    manifest = PluginManifest.from_dict(
+        json.loads((source / "plugin.json").read_text(encoding="utf-8")),
+    )
+    descriptor = json.loads((source / "channel.json").read_text(encoding="utf-8"))
+    entry = descriptor["entrypoint"]
+    driver = module("xiaoyi")
+    assert driver.__name__ == entry["module"]
+    assert getattr(driver, entry["qualname"]) is driver.XiaoYiDriver
+    assert descriptor["requires"] == ["transport"]
+    assert manifest.optional_dependencies["transport"] == ["aiohttp>=3.9.0"]
+
+
 def proxy_from_saved_config(tmp_path, input_config, process=None):
     source = ROOT / f"plugins" / f"channel" / f"xiaoyi"
     manifest = PluginManifest.from_dict(

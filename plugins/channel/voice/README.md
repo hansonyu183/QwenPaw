@@ -19,7 +19,7 @@ this setting. Upgrading the core alone does not replace an installed Voice
 plugin. Older Voice releases reject the `base_path` field in the forwarding
 binding for non-root deployments.
 
-The paths remain `/voice/incoming`, `/voice/ws` and `/voice/status-callback`.
+See the [callback and WebSocket tests](../../../tests/unit/channels/test_voice.py) for the paths with and without a base prefix.
 The child registers its real listener with Core and requires the frozen A3
 `forwarding` binding in the register ACK: route_query_key, route_selector,
 host_port, three paths, bridge_token and the runtime base_path (omitted at the
