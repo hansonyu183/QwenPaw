@@ -36,8 +36,6 @@ qwenpaw plugin uninstall middleware-demo-thinking-log
 
 Each plugin registers a **middleware factory** via `api.register_middleware(factory, priority=N)`.
 
-The factory is called once per request during agent assembly:
-
 ```python
 def my_factory(ctx, agent_config):
     # ctx: HookContext (session_id, agent_id, workspace_dir, ...)
@@ -50,8 +48,6 @@ def my_factory(ctx, agent_config):
 The returned middleware wraps the agent's inner reasoning loop using the
 standard AgentScope 2.0 onion model (`on_reply`, `on_reasoning`, `on_acting`).
 
-## Priority
-
-Lower priority values run as the outermost layer (execute first on the way
-in, last on the way out). The built-in middlewares use implicit ordering;
-plugin middlewares append after them sorted by priority.
+Within the plugin group, lower priorities wrap higher ones, entering first
+and exiting last. See the [assembly test](../../tests/unit/runtime/test_builder_mode_middlewares.py)
+for per-request factories and placement relative to visual compression and modes.
